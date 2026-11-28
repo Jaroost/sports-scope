@@ -13,6 +13,8 @@ import { routeStore, MAX_WAYPOINTS } from '../stores/routeStore'
 import { persistDefaultMapStyle, persistAutoSwitch, persistOverlays, sportPreferences, mapStyleChain, userPreferences } from '../userPreferences'
 import type { MapStyleId } from '../userPreferences'
 import { selectionStore } from '../stores/selectionStore'
+import { sunStore } from '../stores/sunStore'
+import { buildSunSegments, sunPaintExpression, SUN_COLORS, SUN_STATES } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
 import type { Place } from '../stores/placesStore'
 import { savedPoisStore } from '../stores/savedPoisStore'
@@ -924,12 +926,17 @@ function applyColorMode() {
   // et pentes ci-dessous restent celles de `geom`, index pour index.
   const coords: LngLat[] = displayCoords()
   const gradeMode = props.state.colorMode === 'grade'
+  // Mode soleil : seulement quand le calcul correspond à la géométrie courante ; sinon
+  // (calcul en cours) le tracé reste à sa couleur unie en attendant.
+  const sunStates = props.state.colorMode === 'sun' && sunStore.states.value?.length === geom.length
+    ? sunStore.states.value : null
   const routedFeatures: any[] = []
   const straightFeatures: any[] = []
   let paint: any = routePrefs().color
 
   if (coords.length >= 2) {
     if (gradeMode) paint = gradePaintExpression()
+    else if (sunStates) paint = sunPaintExpression()
     const flags = straightEdgeFlags()
     const altitudes = geom.map((c) => c[2])
     const distances = [0]
@@ -949,6 +956,8 @@ function applyColorMode() {
         const target = isStraight ? straightFeatures : routedFeatures
         if (gradeMode) {
           target.push(...buildGradedSegments(sub, altitudes.slice(j, k + 1), distances.slice(j, k + 1)))
+        } else if (sunStates) {
+          target.push(...buildSunSegments(sub, sunStates.slice(j, k + 1)))
         } else {
           target.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: sub }, properties: {} })
         }
@@ -2886,6 +2895,36 @@ function toggleGrade() {
   applyColorMode()
 }
 
+// Coloration soleil / ombre : exclusive avec les pentes (une seule couleur par tronçon).
+function toggleSun() {
+  props.state.colorMode = props.state.colorMode === 'sun' ? 'none' : 'sun'
+  applyColorMode()
+}
+
+// Valeur d'un <input type="datetime-local"> (heure locale, sans fuseau).
+const sunDepartureInput = computed(() => {
+  const d = sunStore.departure.value
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+})
+
+function onSunDepartureInput(e: Event) {
+  const v = (e.target as HTMLInputElement).value
+  if (v) sunStore.setDeparture(new Date(v))
+}
+
+const sunSummaryParts = computed(() => {
+  const s = sunStore.summary.value
+  if (!s) return []
+  return SUN_STATES
+    .filter((k) => s[k] >= 0.005)
+    .map((k) => ({ key: k, color: SUN_COLORS[k], pct: Math.round(s[k] * 100) }))
+})
+
+watch(() => props.state.colorMode, (mode) => sunStore.setActive(mode === 'sun'), { immediate: true })
+watch(sunStore.states, () => { if (props.state.colorMode === 'sun') applyColorMode() })
+onBeforeUnmount(() => sunStore.setActive(false))
+
 // Bascule la lecture seule manuelle. En l'activant, on referme les outils
 // d'édition ouverts (sélection, survol, tooltips) puis on reconstruit les
 // marqueurs de points et le curseur dans leur variante non éditable.
@@ -3092,6 +3131,30 @@ defineExpose({
               <i class="fa-solid" :class="state.showGrade ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
               <i class="fa-solid fa-palette fa-fw" aria-hidden="true"></i>{{ t('routes.layer_grade') }}
             </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: state.colorMode === 'sun' }" @click="toggleSun">
+              <i class="fa-solid" :class="state.colorMode === 'sun' ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-sun fa-fw" aria-hidden="true"></i>{{ t('routes.sun.layer') }}
+              <span v-if="state.colorMode === 'sun' && sunStore.loading.value" class="spinner-border spinner-border-sm ms-auto" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li v-if="state.colorMode === 'sun'">
+            <div class="dropdown-item-text px-3 py-1 small">
+              <label for="sun-departure-input" class="d-block mb-1 text-muted">{{ t('routes.sun.departure') }}</label>
+              <input id="sun-departure-input" type="datetime-local" class="form-control form-control-sm"
+                :value="sunDepartureInput" @change="onSunDepartureInput" />
+              <div v-if="sunSummaryParts.length" class="d-flex flex-wrap gap-2 mt-2">
+                <span v-for="p in sunSummaryParts" :key="p.key" class="d-inline-flex align-items-center gap-1">
+                  <span class="sun-swatch" :style="{ background: p.color }"></span>{{ t(`routes.sun.state_${p.key}`) }} {{ p.pct }} %
+                </span>
+              </div>
+              <div v-if="sunStore.states.value && !sunStore.forestAvailable.value" class="text-warning-emphasis mt-1" style="max-width: 16rem; white-space: normal;">
+                {{ t('routes.sun.forest_unavailable') }}
+              </div>
+              <div class="text-muted mt-1" style="max-width: 16rem; white-space: normal;">{{ t('routes.sun.hint') }}</div>
+            </div>
           </li>
           <li>
             <div class="dropdown-item-text px-3 py-1">

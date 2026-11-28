@@ -68,6 +68,11 @@ Rails.application.routes.draw do
   # côté Dart (cf. CompanionController).
   get "/api/companion_version", to: "companion#version"
 
+  # Masque des forêts (soleil / ombre des itinéraires). Sans préfixe de langue : des
+  # tuiles, lues à URL fixe par le front (cf. ForestTilesController).
+  get "/forest/:z/:x/:y", to: "forest_tiles#show", format: false,
+    constraints: { z: /\d{1,2}/, x: /\d{1,7}/, y: /\d{1,7}\.png/ }
+
   # Web Share Target (Android) : le service worker intercepte normalement ce POST
   # côté client (cf. public/service-worker.js) et n'atteint jamais le serveur. Cette
   # route est un filet de sécurité quand le SW n'intercepte pas (SW obsolète, lancement

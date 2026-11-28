@@ -1946,7 +1946,8 @@ async function exportImage() {
 
   try {
     await applyStyleForExport(exportStyleId.value)
-    const targetColorMode = exportShowGrade.value ? 'grade' : 'none'
+    // Le soleil / ombre n'a pas d'interrupteur dans la modale : on garde ce qui est affiché.
+    const targetColorMode = exportShowGrade.value ? 'grade' : (savedColorMode === 'sun' ? 'sun' : 'none')
     if (state.colorMode !== targetColorMode) { state.colorMode = targetColorMode; mapRef.value?.applyColorMode() }
 
     document.documentElement.style.overflow = 'hidden'

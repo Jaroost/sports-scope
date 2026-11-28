@@ -345,3 +345,11 @@
   font: 11px/1.4 monospace;
   pointer-events: none;
 }
+
+/* Pastille de légende soleil / ombre (menu Affichage). */
+.sun-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.35rem;
+  border-radius: 0.2rem;
+}

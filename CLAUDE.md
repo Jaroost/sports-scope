@@ -310,6 +310,48 @@ Désactivable dans le profil de sortie de l'appli compagnon (`climb.free_profile
 `useFreeClimbProfile.onFix` ne calcule rien et retire sa carte. La devinette du col
 (`updateFreeClimbGuess`) n'est pas touchée.
 
+## Soleil / ombre d'un itinéraire
+
+Mode de coloration `sun` du créateur (menu Affichage, exclusif avec les pentes) : chaque
+point du tracé est dit au soleil, à l'ombre du relief, sous les arbres ou de nuit **à
+l'heure où l'on y passe** (départ choisi dans le menu + distance / `avgSpeedKmh`, la même
+hypothèse que le temps estimé). `sunExposure.ts` : position du soleil (formules SunCalc,
+sans dépendance), puis rayon vers le soleil sur les tuiles terrarium (z12 jusqu'à 3 km,
+z10 jusqu'à 25 km, courbure terrestre comprise) ; deux passes, la première ne fait que
+lister les tuiles à charger. `terrainTiles.ts` est le chargeur partagé avec
+`freeClimbSummit.ts`. `stores/sunStore.ts` recalcule (regroupé sur 500 ms) quand le
+tracé, le départ ou la vitesse changent, et ne calcule que si le mode est actif ; la carte
+colore le tracé et `RouteBuilderChart.vue` ajoute une bande au pied du graphique et
+l'heure de passage au survol. Ni bâtiments ni nuages. Le relief l'emporte sur les arbres
+quand les deux font de l'ombre.
+
+### Forêts
+
+Masque des forêts OSM (`landuse=forest`, `natural=wood`) en tuiles PNG z13 (~13 m par
+pixel en Suisse), produit par `poi-sync` sur les mêmes extraits que les POI
+(`deploy/osm-pois/forest.sh` + `forest_classes.py`, appelé à la fin de `sync.sh`) :
+osmium → projection Web Mercator en Python → `gdal_rasterize -tap` (aligné sur la grille
+des tuiles) → `gdal2tiles --exclude` → bascule du lien `current` dans le volume
+`forest_tiles`. Refait seulement si un extrait, les régions, le zoom ou
+`PIPELINE_VERSION` changent (`current/.signature`) ; un échec ne touche pas aux POI.
+Suisse seule : ~40 s.
+
+Servi par `ForestTilesController` (`/forest/:z/:x/:y.png`, public, sans session, volume
+monté en lecture seule sur `/app/storage/forest`) : 200 la tuile, **204 = aucune forêt
+dans la tuile** (gdal2tiles n'écrit pas les tuiles vides — donc aussi hors couverture),
+404 = aucun masque publié. Pixel (canal gris) : 1 résineux, 2 feuillus, 3 mixte ou
+`leaf_type` absent (le cas largement majoritaire).
+
+Côté calcul (`forestTiles.ts`) : un point dans une forêt, ou dont le rayon croise des
+arbres assez proches pour le couvrir (hauteur supposée `CANOPY_M` = 20 m, portée
+≤ 500 m), est `forest`. Les feuillus (classe 2) sont nus du 1er novembre au 15 avril.
+Tuiles manquantes → seul le relief compte, et le menu le signale. Limite connue : une
+route large en forêt est dans le contour OSM, donc « sous les arbres » même à midi.
+
+- **Forcer la régénération** : `docker compose exec poi-sync /forest.sh` avec
+  `REGIONS` (sinon bumper `PIPELINE_VERSION`) ; la synchro complète
+  `docker compose exec poi-sync /sync.sh` l'enchaîne.
+
 ## Envoi d'une activité importée vers Strava
 
 `POST /api/imported_activities/:id/strava_upload` → `StravaUploadJob` → `StravaUploader`

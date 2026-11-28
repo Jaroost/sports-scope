@@ -298,4 +298,10 @@ else
   n_failed=$(( n_failed + 1 ))
 fi
 
+# Masque des forêts (soleil / ombre des itinéraires), sur les mêmes extraits. Son
+# échec ne touche pas aux POI ni au marqueur : il est seulement compté.
+if ! REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" WORK_DIR="$WORK_DIR" /forest.sh; then
+  n_failed=$(( n_failed + 1 ))
+fi
+
 [ "$n_failed" -eq 0 ]

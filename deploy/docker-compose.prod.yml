@@ -112,6 +112,8 @@ services:
       # `script/push-apk.sh` sans redéployer le site, et il survit aux mises à jour
       # de l'image.
       - companion_apk:/app/storage/companion
+      # Masque des forêts produit par poi-sync (cf. ForestTilesController).
+      - forest_tiles:/app/storage/forest:ro
     networks:
       - default
       - traefik-net
@@ -224,6 +226,8 @@ services:
       OSM_POI_SYNC_INTERVAL: ${OSM_POI_SYNC_INTERVAL:-604800}
     volumes:
       - osm_pois_data:/data
+      # Tuiles du masque des forêts (forest.sh), lues par rails.
+      - forest_tiles:/forest
     networks:
       - default
     depends_on:
@@ -243,6 +247,7 @@ volumes:
   brouter_segments:
   brouter_profiles:
   osm_pois_data:
+  forest_tiles:
   companion_apk:
 
 networks:

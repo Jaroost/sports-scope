@@ -110,6 +110,8 @@ services:
       - bundle_cache:/usr/local/bundle
       - node_modules_cache:/app/node_modules
       - /home/user/traefik-docker/certs/cert.pem:/etc/ssl/extra/traefik.crt:ro
+      # Masque des forêts produit par poi-sync (cf. ForestTilesController).
+      - forest_tiles:/app/storage/forest:ro
     extra_hosts:
       - "${KEYCLOAK_HOST:-keycloak.localtest.me}:host-gateway"
       - "${VITE_HOST:-vite.localtest.me}:host-gateway"
@@ -222,6 +224,8 @@ services:
       OSM_POI_SYNC_INTERVAL: ${OSM_POI_SYNC_INTERVAL:-604800}
     volumes:
       - osm_pois_data:/data
+      # Tuiles du masque des forêts (forest.sh), lues par rails.
+      - forest_tiles:/forest
     networks:
       - default
     depends_on:
@@ -270,6 +274,7 @@ volumes:
   brouter_segments:
   brouter_profiles:
   osm_pois_data:
+  forest_tiles:
 
 networks:
   default:

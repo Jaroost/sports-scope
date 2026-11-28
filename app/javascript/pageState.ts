@@ -12,7 +12,7 @@
 import { sportPreferences, userPreferences } from './userPreferences'
 import type { Sport } from './userPreferences'
 
-export type ColorMode = 'grade' | 'none'
+export type ColorMode = 'grade' | 'sun' | 'none'
 
 // Coloration du tracé dans l'analyse d'activité : pente, zones de fréquence cardiaque,
 // zones de puissance (les deux dernières seulement si l'activité en possède — cf.

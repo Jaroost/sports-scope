@@ -4,6 +4,8 @@ import { ref, computed, watch, nextTick, useTemplateRef } from 'vue'
 import { t } from '../i18n'
 import { routeStore } from '../stores/routeStore'
 import { selectionStore } from '../stores/selectionStore'
+import { sunStore } from '../stores/sunStore'
+import { SUN_COLORS } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
 import {
   haversine, colorForGrade, geomIdxForKm,
@@ -138,6 +140,51 @@ const gradeFillPlugin = {
     }
     ctx.restore()
   },
+}
+
+// États soleil / ombre alignés sur le tracé courant, ou null (mode inactif, calcul en cours).
+function currentSunStates() {
+  const st = sunStore.active.value ? sunStore.states.value : null
+  return st && st.length === routeStore.geometry.value.length ? st : null
+}
+
+// Bande soleil / ombre au pied du graphique, quand la carte est colorée ainsi.
+const SUN_BAND_PX = 6
+const sunBandPlugin = {
+  id: 'routeSunBand',
+  afterDatasetsDraw(chart: any) {
+    const st = currentSunStates()
+    const ds = chart.data.datasets[0]?.data
+    if (!st || !ds || ds.length !== st.length) return
+    const { ctx, chartArea } = chart
+    const xScale = chart.scales.x
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top)
+    ctx.clip()
+    let j = 0
+    while (j < ds.length - 1) {
+      let k = j + 1
+      while (k < ds.length - 1 && st[k] === st[j]) k++
+      const x0 = xScale.getPixelForValue(ds[j].x)
+      const x1 = xScale.getPixelForValue(ds[k].x)
+      if (x1 >= chartArea.left && x0 <= chartArea.right) {
+        ctx.fillStyle = SUN_COLORS[st[j]]
+        ctx.fillRect(x0, chartArea.bottom - SUN_BAND_PX, Math.max(1, x1 - x0), SUN_BAND_PX)
+      }
+      j = k
+    }
+    ctx.restore()
+  },
+}
+
+// Heure de passage au point i (départ + distance / vitesse moyenne), comme le calcul.
+function passageTime(i: number): string | null {
+  const km = selectionStore.cumDistKm[i]
+  const v = routeStore.avgSpeedKmh.value
+  if (km == null || !(v > 0)) return null
+  const d = new Date(sunStore.departure.value.valueOf() + (km / v) * 3_600_000)
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 const hoverSyncPlugin = {
@@ -352,13 +399,16 @@ async function render() {
                 const sign = grade > 0 ? '+' : ''
                 out.push(`${t('routes.grade')}: ${sign}${(grade as number).toFixed(1)}%`)
               }
+              const st = currentSunStates()
+              const time = st ? passageTime(i) : null
+              if (st && time) out.push(`${t('routes.sun.passage', { time })} · ${t(`routes.sun.state_${st[i]}`)}`)
               return out
             },
           },
         },
       },
     },
-    plugins: [gradeFillPlugin, selectionRectPlugin, hoverSyncPlugin, placeIndicatorPlugin],
+    plugins: [gradeFillPlugin, sunBandPlugin, selectionRectPlugin, hoverSyncPlugin, placeIndicatorPlugin],
   })
   attachInteractionOnce(chartEl.value)
 }
@@ -774,6 +824,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
 
 watch(selectionStore.hoverIdx, () => update())
 watch(selectionStore.selectionRange, () => update())
+watch([sunStore.states, sunStore.active], () => update())
 
 // ─── Expose ───────────────────────────────────────────────────────────────────
 

@@ -6,6 +6,7 @@ import {
   smoothEtaSpeed, arrivalStep, INITIAL_ARRIVAL_STATE,
   turnBanner, turnAlertStep, INITIAL_TURN_ALERT_STATE, TURN_PASSED_M, revealZoomStep,
   navStateFor, resyncOnTurn, turnLabel, turnsNearTap, TURN_TAP_RADIUS_PX,
+  buildCompanionPois,
 } from './navHelpers'
 import type { ArrivalState, ReachedTurn, TurnAlertState, TurnHint, ClimbInfo } from './navHelpers'
 import type { TurnPoint, Climb } from './routeHelpers'
@@ -735,5 +736,19 @@ describe('navStateFor', () => {
 
   it('n’a pas de col hors d’un col', () => {
     expect(navStateFor(base).climb).toBeNull()
+  })
+})
+
+describe('buildCompanionPois — rayon d\'alerte', () => {
+  // L'appli tient son toast d'approche au rayon du compte : sans lui, le toast et la
+  // notification de la page annonceraient un même lieu à deux distances.
+  const water = { name: 'Fontaine', type: 'drinking_water', lat: 46.5, lng: 6.6 }
+
+  it('porte le rayon d\'alerte du compte', () => {
+    expect(buildCompanionPois([water], null, {}, 250).alert_m).toBe(250)
+  })
+
+  it('transmet 0 tel quel : alertes POI coupées des deux côtés', () => {
+    expect(buildCompanionPois([water], null, {}, 0).alert_m).toBe(0)
   })
 })

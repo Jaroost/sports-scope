@@ -853,6 +853,11 @@ export interface CompanionPois {
   type: 'pois'
   filter: Record<string, boolean>
   pois: CompanionPoiPoint[]
+  // Le rayon d'alerte du compte (`points_of_interest.alert_m`), celui de la
+  // notification POI de la page : l'appli s'en sert pour son toast d'approche,
+  // sinon les deux annonces d'un même lieu tomberaient à deux distances
+  // différentes. 0 = alertes POI coupées, des deux côtés.
+  alert_m: number
 }
 
 // Plafond du nombre de POI envoyés : au-delà, la feuille de l'appli devient
@@ -865,6 +870,7 @@ export function buildCompanionPois(
   places: CompanionPoiPoint[],
   from: LngLat | null,
   filter: Record<string, boolean>,
+  alertM: number,
 ): CompanionPois {
   const sorted = from
     ? [...places].sort(
@@ -874,6 +880,7 @@ export function buildCompanionPois(
   return {
     type: 'pois',
     filter: { ...filter },
+    alert_m: alertM,
     pois: sorted.slice(0, COMPANION_POIS_MAX).map((p) => ({
       name: p.name,
       type: p.type,

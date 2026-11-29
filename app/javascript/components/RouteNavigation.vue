@@ -27,6 +27,7 @@ import type {
 import { unlockAudio, playManeuverBurst, playOffRoute, playPoi, playArrival } from '../navAudio'
 import { vibrateManeuver, vibrateApproach, vibrateOffRoute, vibratePoi, vibrateArrival, vibrateSleep } from '../navHaptics'
 import { categoryForType } from '../poiCategories'
+import { autoWakeStep, type TurnWakeState } from '../navAutoWake'
 import CompanionSensors from './CompanionSensors.vue'
 import NavTurnBanner from './NavTurnBanner.vue'
 import NavPoiBanner from './NavPoiBanner.vue'
@@ -296,7 +297,10 @@ async function searchPois(opts: { center?: [number, number] } = {}) {
 // filtre (le panneau web NavControlsPanel étant masqué dans l'appli). Silencieux
 // hors appli (companionPois court-circuite sans le canal).
 function publishCompanionPois() {
-  companionPois(buildCompanionPois(pois.visiblePlaces.value, lastPos, { ...poiVisible }))
+  companionPois(buildCompanionPois(
+    pois.visiblePlaces.value, lastPos, { ...poiVisible },
+    userPreferences().points_of_interest.alert_m,
+  ))
   // Les ravitaillements *sur le tracé* : même jeu de POI, mais projeté sur la
   // polyligne pour ne garder que ceux qui tombent devant, avec leur distance
   // le long du tracé. Vide hors tracé (geometry < 2), `companionResupply`
@@ -3061,41 +3065,18 @@ function updateTurns(): boolean {
   return fired
 }
 
-// Veille automatique pilotée par les virages :
-//   • à l'approche d'un virage (état « near », violet/orange), si on est en veille,
-//     on rallume l'écran pour montrer l'instruction ;
-//   • à la fin du maintien vert (« now »), si c'est nous qui avions rallumé, on se
-//     rendort — SAUF si un autre virage est déjà proche (état « near »), auquel cas
-//     on reste éveillé.
-function autoWakeForTurns(state: 'far' | 'near' | 'now' | null) {
-  // Mode recherche : on ne réveille pas l'écran ni ne dézoome pour un virage du tracé que
-  // l'utilisateur s'apprête à changer. Si on s'était réveillé automatiquement, on se rendort.
-  if (alertsMuted.value) {
-    if (autoWoken && !screenOff.value) {
-      autoWoken = false
-      toggleScreenOff()
-    }
-    return
-  }
-  // Hors-tracé : il n'y a plus de virage à anticiper, et la flèche de retour reste
-  // visible au-dessus du voile de veille. Si on s'était réveillé tout seul pour un
-  // virage, on se rendort (un virage encore « proche » géométriquement ne doit pas
-  // garder l'écran allumé une fois qu'on a quitté le tracé). Un réveil manuel reste
-  // éveillé.
-  if (offRoute.value) {
-    if (autoWoken && !screenOff.value) {
-      autoWoken = false
-      toggleScreenOff()     // remet en veille (on a quitté le tracé)
-    }
-    return
-  }
-  if (state === 'near' && screenOff.value) {
-    autoWoken = true
-    toggleScreenOff()       // sort de veille (et relance la boucle d'animation)
-  } else if (autoWoken && !screenOff.value && state !== 'near' && state !== 'now') {
-    autoWoken = false
-    toggleScreenOff()       // remet en veille (plus de virage proche)
-  }
+// Veille automatique pilotée par les virages : la décision vit dans navAutoWake.ts
+// (pure, testée), ici on ne fait que l'appliquer.
+function autoWakeForTurns(state: TurnWakeState) {
+  const step = autoWakeStep({
+    state,
+    screenOff: screenOff.value,
+    autoWoken,
+    alertsMuted: alertsMuted.value,
+    offRoute: offRoute.value,
+  })
+  autoWoken = step.autoWoken
+  if (step.toggle) toggleScreenOff()
 }
 
 // Mémorise un virage franchi (avec sa distance le long du tracé) pour le maintien vert.

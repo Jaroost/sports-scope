@@ -96,6 +96,11 @@ interface SleepBridgeHandlers {
   // (`ExitSleepAction` côté Dart) — le même geste que le tap sur le voile
   // noir, mais déclenché sans qu'il y ait de voile sous le doigt.
   exit(): void
+  // Réveil **automatique** demandé par l'appli, à l'approche d'un virage
+  // qu'elle a vu (chien de garde natif, ou retour sur la carte depuis une page
+  // de données) : contrairement à `exit`, la page le tient pour l'un des siens
+  // et se rendort une fois le virage passé, par la même règle (navAutoWake.ts).
+  wake(): void
 }
 
 let sleepHandlers: SleepBridgeHandlers | null = null
@@ -502,6 +507,7 @@ export function installCompanionBridge(): void {
       offlineSetBuffer(m: number): void
       sleepEnter(): void
       sleepExit(): void
+      sleepWake(): void
       setPoiFilter(visibleKeys: string[]): void
       focusPoi(lat: number, lng: number): void
       setMapStyle(id: string): void
@@ -553,6 +559,7 @@ export function installCompanionBridge(): void {
     offlineSetBuffer(m: number) { offlineHandlers?.setBuffer(Number(m)) },
     sleepEnter() { sleepHandlers?.enter() },
     sleepExit() { sleepHandlers?.exit() },
+    sleepWake() { sleepHandlers?.wake() },
     // Liste des clés de catégorie à afficher (poiCategories.ts). Une valeur
     // malformée ne doit jamais casser la navigation : on filtre et on ignore.
     setPoiFilter(visibleKeys: string[]) {

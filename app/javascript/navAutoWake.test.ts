@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { autoWakeStep, type AutoWakeInput, type TurnWakeState } from './navAutoWake'
+import { autoWakeStep, appWakeStep, type AutoWakeInput, type TurnWakeState } from './navAutoWake'
 
 // Rejoue une suite d'états de virage comme le ferait updateTurns, fix après fix, en
 // appliquant chaque bascule : rend l'état de la veille après chaque étape.
@@ -76,5 +76,33 @@ describe('autoWakeStep — veille et virage', () => {
   it('hors tracé, un réveil manuel reste éveillé', () => {
     expect(autoWakeStep({ ...base, screenOff: false, autoWoken: false, offRoute: true }))
       .toEqual({ toggle: false, autoWoken: false })
+  })
+})
+
+describe('appWakeStep — réveil demandé par l\'appli pour un virage', () => {
+  it('rallume en réveil automatique', () => {
+    expect(appWakeStep({ screenOff: true, autoWoken: false })).toEqual({ toggle: true, autoWoken: true })
+  })
+
+  it('se rendort une fois le virage passé', () => {
+    // C'était le défaut : passé par `exit` (manuel), l'écran restait allumé.
+    let { autoWoken } = appWakeStep({ screenOff: true, autoWoken: false })
+    let screenOff = false
+    for (const state of ['near', 'now', 'far'] as TurnWakeState[]) {
+      const step = autoWakeStep({ ...base, state, screenOff, autoWoken })
+      autoWoken = step.autoWoken
+      if (step.toggle) screenOff = !screenOff
+    }
+    expect(screenOff).toBe(true)
+  })
+
+  it('un écran éveillé à la main reste manuel', () => {
+    expect(appWakeStep({ screenOff: false, autoWoken: false })).toEqual({ toggle: false, autoWoken: false })
+    // … et donc n'est pas rendormi par le virage passé.
+    expect(autoWakeStep({ ...base, state: 'far', screenOff: false, autoWoken: false }).toggle).toBe(false)
+  })
+
+  it('un réveil automatique déjà en cours le reste', () => {
+    expect(appWakeStep({ screenOff: false, autoWoken: true })).toEqual({ toggle: false, autoWoken: true })
   })
 })

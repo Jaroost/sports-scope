@@ -27,7 +27,7 @@ import type {
 import { unlockAudio, playManeuverBurst, playOffRoute, playPoi, playArrival } from '../navAudio'
 import { vibrateManeuver, vibrateApproach, vibrateOffRoute, vibratePoi, vibrateArrival, vibrateSleep } from '../navHaptics'
 import { categoryForType } from '../poiCategories'
-import { autoWakeStep, type TurnWakeState } from '../navAutoWake'
+import { autoWakeStep, appWakeStep, type TurnWakeState } from '../navAutoWake'
 import CompanionSensors from './CompanionSensors.vue'
 import NavTurnBanner from './NavTurnBanner.vue'
 import NavPoiBanner from './NavPoiBanner.vue'
@@ -221,6 +221,13 @@ registerSleepHandlers({
   // Di2 retapé, page rechargée pendant que l'écran était déjà réveillé) ne
   // doit pas rendormir ce qui vient de se réveiller.
   exit: () => { if (screenOff.value) toggleScreenOffManual() },
+  // Réveil de l'appli pour un virage : automatique, donc rendormi après le
+  // virage. Passer par `exit` (manuel) laissait l'écran allumé pour de bon.
+  wake: () => {
+    const step = appWakeStep({ screenOff: screenOff.value, autoWoken })
+    autoWoken = step.autoWoken
+    if (step.toggle) toggleScreenOff()
+  },
 })
 onBeforeUnmount(() => registerSleepHandlers(null))
 

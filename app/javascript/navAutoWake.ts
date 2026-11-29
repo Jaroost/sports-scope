@@ -29,6 +29,15 @@ export interface AutoWakeStep {
   autoWoken: boolean
 }
 
+// Réveil demandé par l'appli pour un virage (`sleepWake` du pont) : rallume en
+// réveil **automatique**, que autoWakeStep rendormira une fois le virage passé.
+// Un écran déjà éveillé ne change pas de statut — un réveil manuel reste
+// manuel, l'appli ne le reprend pas au cycliste.
+export function appWakeStep(i: { screenOff: boolean; autoWoken: boolean }): AutoWakeStep {
+  if (!i.screenOff) return { toggle: false, autoWoken: i.autoWoken }
+  return { toggle: true, autoWoken: true }
+}
+
 export function autoWakeStep(i: AutoWakeInput): AutoWakeStep {
   // Recherche ou hors-tracé : si on s'était réveillé tout seul pour un virage, on se
   // rendort (un virage encore « proche » géométriquement ne doit pas garder l'écran

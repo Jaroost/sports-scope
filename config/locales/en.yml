@@ -743,6 +743,10 @@ en:
     hr_zone_bands_label: "Horizontal zones"
     show_hr_zone_bands: "Show heart-rate zones as chart background"
     hide_hr_zone_bands: "Hide heart-rate zones"
+    best_effort:
+      label: "Best average"
+      hint: "Moving-time window: pauses count neither in the duration nor in the average"
+      select: "Select the best %{minutes} min (pauses excluded)"
     click_to_select_climb: "Click to select this climb"
     click_to_select_peak_power: "Click to select the peak-power segment"
     photos_label: "Photos"

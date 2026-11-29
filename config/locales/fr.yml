@@ -743,6 +743,10 @@ fr:
     hr_zone_bands_label: "Zones horizontales"
     show_hr_zone_bands: "Afficher les zones cardiaques en fond de graphique"
     hide_hr_zone_bands: "Masquer les zones cardiaques"
+    best_effort:
+      label: "Meilleure moyenne"
+      hint: "Fenêtre de temps en mouvement : les pauses ne comptent ni dans la durée ni dans la moyenne"
+      select: "Sélectionner les meilleures %{minutes} min (sans les pauses)"
     click_to_select_climb: "Cliquer pour sélectionner la montée"
     click_to_select_peak_power: "Cliquer pour sélectionner le segment de pic de puissance"
     photos_label: "Photos"

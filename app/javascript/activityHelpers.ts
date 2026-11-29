@@ -644,6 +644,72 @@ export function totalPausedSeconds(pauses: PauseSegment[]): number {
   return pauses.reduce((sum, p) => sum + p.durationSec, 0)
 }
 
+// ─── Meilleure moyenne sur une durée (sans les pauses) ───────────────────────
+export interface BestEffort {
+  startIdx: number
+  endIdx: number
+  mean: number
+}
+
+// Part minimale de la fenêtre couverte par des mesures : en deçà, la « moyenne » ne
+// décrirait que quelques îlots entre des trous de capteur (ou des plages écartées).
+const BEST_EFFORT_MIN_COVERAGE = 0.8
+
+// Fenêtre de `durationS` secondes de temps EN MOUVEMENT dont la moyenne est la plus
+// haute. Les intervalles à l'arrêt (même critère que `detectPauses`, mais sans durée
+// minimale : un feu rouge de 15 s ne doit pas compter non plus) n'entrent ni dans la
+// durée ni dans la moyenne — une fenêtre de 20′ peut donc chevaucher une pause et
+// s'étendre d'autant sur le graphique. Moyenne pondérée par le temps, les streams
+// Strava n'étant pas toujours à 1 Hz. `null` si l'activité est trop courte.
+export function bestEffortWindow(
+  time: (number | null)[] | null | undefined,
+  values: (number | null)[] | null | undefined,
+  moving: (boolean | null)[] | null | undefined,
+  durationS: number,
+): BestEffort | null {
+  if (!Array.isArray(time) || !Array.isArray(values) || time.length < 2) return null
+  const n = Math.min(time.length, values.length)
+  const gapThreshold = samplingGapThreshold(time)
+  if (gapThreshold == null) return null
+  const hasMoving = Array.isArray(moving) && moving.length >= n
+
+  // Intervalle k = de l'échantillon k-1 à k, valeur portée par l'échantillon k.
+  const movDt = new Float64Array(n)
+  const valDt = new Float64Array(n)
+  const sumDt = new Float64Array(n)
+  for (let k = 1; k < n; k++) {
+    const dt = (time[k] as number) - (time[k - 1] as number)
+    if (!Number.isFinite(dt) || dt <= 0) continue
+    if (dt >= gapThreshold || (hasMoving && moving![k] === false)) continue
+    movDt[k] = dt
+    const v = values[k]
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      valDt[k] = dt
+      sumDt[k] = v * dt
+    }
+  }
+
+  let best: BestEffort | null = null
+  let s = 1
+  let mov = 0
+  let cov = 0
+  let sum = 0
+  for (let e = 1; e < n; e++) {
+    mov += movDt[e]; cov += valDt[e]; sum += sumDt[e]
+    // On rogne par la gauche tant que la durée reste atteinte : la fenêtre la plus
+    // courte qui couvre `durationS` en mouvement, sans pause en bordure.
+    while (s < e && mov - movDt[s] >= durationS) {
+      mov -= movDt[s]; cov -= valDt[s]; sum -= sumDt[s]
+      s++
+    }
+    if (mov < durationS || movDt[e] === 0) continue
+    if (cov < durationS * BEST_EFFORT_MIN_COVERAGE) continue
+    const mean = sum / cov
+    if (!best || mean > best.mean) best = { startIdx: s - 1, endIdx: e, mean }
+  }
+  return best
+}
+
 // ─── Signalement qualité des données ─────────────────────────────────────────
 // Repère les anomalies d'enregistrement qui faussent l'analyse — trous de capteur,
 // pics de puissance aberrants, pertes du cardio — pour que l'utilisateur ne

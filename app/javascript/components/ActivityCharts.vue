@@ -15,6 +15,7 @@ import {
   formatKm,
   downsampleIndices,
   detectPauses,
+  bestEffortWindow,
   detectRecordingGaps,
   computeElevGain,
   elevGainOptions,
@@ -113,6 +114,40 @@ const zonesUrl = computed(() => (props.source === 'imported'
   : `/strava/activities/${props.activityId}/zones`))
 const hasPowerZones = computed(() => !!zonesData.value?.power && !!zonesData.value?.ftp)
 const hasHrZones = computed(() => !!zonesData.value?.hr && !!zonesData.value?.lthr)
+
+// ─── Meilleures moyennes 10/20/30/60′ (puissance, cardio) ─────────────────────
+// Calculées une fois par jeu de streams ; un clic pose la fenêtre comme une sélection
+// ordinaire (mêmes stats, même zoom, même carte). Une durée plus longue que le temps
+// en mouvement n'a pas de bouton plutôt qu'un bouton mort.
+const BEST_EFFORT_MINUTES = [10, 20, 30, 60]
+const BEST_EFFORT_STREAMS = ['watts', 'heartrate']
+const bestEfforts = computed(() => {
+  const time = props.streams?.time?.data
+  const moving = props.streams?.moving?.data
+  const out: Record<string, { minutes: number; startIdx: number; endIdx: number; mean: number }[]> = {}
+  for (const key of BEST_EFFORT_STREAMS) {
+    const values = props.streams?.[key]?.data
+    out[key] = BEST_EFFORT_MINUTES
+      .map((minutes) => {
+        const w = bestEffortWindow(time, values, moving, minutes * 60)
+        return w ? { minutes, ...w } : null
+      })
+      .filter((w) => w != null)
+  }
+  return out
+})
+function bestEffortsFor(group) {
+  return BEST_EFFORT_STREAMS
+    .filter((key) => group.streams.includes(key) && bestEfforts.value[key]?.length > 0)
+    .map((key) => ({ key, efforts: bestEfforts.value[key] }))
+}
+function isBestEffortSelected(effort) {
+  return props.selection?.startIdx === effort.startIdx && props.selection?.endIdx === effort.endIdx
+}
+function selectBestEffort(effort) {
+  if (isBestEffortSelected(effort)) emit('clear-selection')
+  else emit('select-segment', effort.startIdx, effort.endIdx)
+}
 
 async function fetchZones() {
   if (props.activityId == null) return
@@ -2811,6 +2846,28 @@ onBeforeUnmount(() => {
                   <span class="zone-pill-label-short">{{ t('strava.zone_short_label') }}</span>
                 </button>
               </div>
+              <div
+                v-for="row in bestEffortsFor(group)"
+                :key="`best-${group.id}-${row.key}`"
+                class="zone-toggle-row best-effort-row"
+              >
+                <span class="best-effort-label" :title="t('strava.best_effort.hint')">
+                  <i :class="`fa-solid ${chartIcons[row.key]}`" :style="{ color: vdef(row.key)?.color }" aria-hidden="true"></i>
+                  <span class="zone-pill-label-full">{{ t('strava.best_effort.label') }}</span>
+                </span>
+                <button
+                  v-for="effort in row.efforts"
+                  :key="effort.minutes"
+                  type="button"
+                  class="zone-toggle-pill"
+                  :class="{ active: isBestEffortSelected(effort), 'zone-toggle-pill-hr': row.key === 'heartrate' }"
+                  :title="t('strava.best_effort.select', { minutes: effort.minutes })"
+                  @click="selectBestEffort(effort)"
+                >
+                  <strong>{{ effort.minutes }}′</strong>
+                  <span>{{ Math.round(effort.mean) }} {{ vdef(row.key)?.unit }}</span>
+                </button>
+              </div>
             </div>
           </div>
         </template>
@@ -3083,6 +3140,13 @@ onBeforeUnmount(() => {
   color: #a3202c;
 }
 .zone-toggle-pill-hr.active i { color: #dc3545; }
+.best-effort-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--bs-secondary-color);
+}
 /* Libellé complet sur grand écran ; réduit à « Zone » sur téléphone (icône + zone
    côte à côte, cf. .chart-canvas-wrap { height: 170px } juste en dessous) pour que
    les deux pastilles tiennent côte à côte sans passer à la ligne. */

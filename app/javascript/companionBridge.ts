@@ -273,7 +273,14 @@ interface VoiceDestinationBridgeHandlers {
   // absente, elle lit `name`.
   find(query: string): Promise<{ name: string; label: string; lat: number; lng: number; spoken?: string } | null>
   navigate(name: string, lat: number, lng: number): void
+  // « Recalcule l'itinéraire » dit : le détour hors-trace du bouton « Recalculer ».
+  // Rend l'issue, que l'appli lit à voix haute (cf. VoiceRerouteResult).
+  reroute(): Promise<VoiceRerouteResult>
 }
+// `on_route` : rien à recalculer, on est sur le tracé — l'appli le dit plutôt que de
+// prétendre avoir recalculé. Chaînes et non booléen : en roulant, savoir *pourquoi*
+// rien ne s'est passé (pas de GPS, pas de réseau) évite de redemander pour rien.
+export type VoiceRerouteResult = 'done' | 'on_route' | 'no_route' | 'no_fix' | 'busy' | 'offline' | 'failed'
 let voiceDestinationHandlers: VoiceDestinationBridgeHandlers | null = null
 
 export function registerVoiceDestinationHandlers(handlers: VoiceDestinationBridgeHandlers | null): void {
@@ -520,6 +527,7 @@ export function installCompanionBridge(): void {
       recenterMap(): void
       voiceFindPlace(query: string): void
       voiceNavigateTo(name: string, lat: number, lng: number): void
+      voiceReroute(): void
     }
   }
 
@@ -640,6 +648,14 @@ export function installCompanionBridge(): void {
       } catch {
         // Pas de page prête : rien à lancer.
       }
+    },
+    voiceReroute() {
+      // Réponse toujours envoyée, même sans page prête ou sur erreur : l'appli attend
+      // un verdict pour le dire (même contrat que voiceFindPlace).
+      const reply = (result: VoiceRerouteResult) =>
+        channel()?.postMessage(JSON.stringify({ type: 'voice_reroute', result }))
+      if (!voiceDestinationHandlers) { reply('no_route'); return }
+      voiceDestinationHandlers.reroute().then(reply, () => reply('failed'))
     },
   }
 

@@ -840,6 +840,16 @@ registerVoiceDestinationHandlers({
     if (placeNavActive.value) cancelPlaceNav()
     navigateTo(name, [lng, lat])
   },
+  reroute: async () => {
+    if (!hasRoute.value || geometry.length < 2) return 'no_route'
+    if (!lastPos) return 'no_fix'
+    // Sur le tracé, il n'y a pas de détour à calculer : le dire vaut mieux qu'un
+    // recalcul de bout en bout que personne n'a demandé.
+    if (!offRoute.value) return 'on_route'
+    if (rerouting.value) return 'busy'
+    if (await recalcRoute()) return 'done'
+    return rerouteError.value === t('routes.reroute_offline') ? 'offline' : 'failed'
+  },
 })
 onBeforeUnmount(() => registerVoiceDestinationHandlers(null))
 
@@ -1451,14 +1461,14 @@ async function recomputeForRoutingChange() {
   if (!done) showPoiToast(false, t('routes.reroute_failed'))
 }
 
-async function recalcRoute() {
-  if (rerouting.value || !offRoute.value || !lastPos || geometry.length < 2) return
+async function recalcRoute(): Promise<boolean> {
+  if (rerouting.value || !offRoute.value || !lastPos || geometry.length < 2) return false
   // Arme le cooldown du recalcul auto pour TOUTE tentative (auto ou manuelle, en ligne
   // comme hors-ligne) : un appui manuel décale d'autant la prochaine relance auto, et un
   // échec hors-ligne n'enchaîne pas une rafale de tentatives.
   lastAutoReroute = performance.now()
   const fromIdx = Math.max(0, Math.min(lastIdx, geometry.length - 1))
-  await rerouteToward(rejoinIndexAhead(geometry, cumDistM, lastPos, currentBearing, fromIdx))
+  return rerouteToward(rejoinIndexAhead(geometry, cumDistM, lastPos, currentBearing, fromIdx))
 }
 
 // Calcule un détour de la position courante jusqu'au sommet `rejoinIdx` du tracé, puis

@@ -2118,6 +2118,8 @@ fr:
       picnic: "Aires de pique-nique"
       toilets: "Toilettes"
       parking: "Parkings"
+      supermarkets: "Supermarchés et épiceries"
+      stations: "Gares"
       cemeteries: "Cimetières (points d'eau)"
       localities: "Localités traversées"
       radius: "Rayon de détection"
@@ -2663,8 +2665,12 @@ fr:
       voice_items:
         navigate:
           label: "Aller vers un lieu"
-          say: "« navigue vers Annecy », « emmène-moi à la gare », « direction Morzine », « itinéraire pour aller à Thônes »"
-          note: "L'amorce est obligatoire : un nom de lieu dit seul n'est pas compris. L'appli cherche le lieu puis demande confirmation."
+          say: "« navigue vers Annecy », « direction Morzine », « itinéraire pour aller à Thônes », « cherche le col du Pillon »"
+          note: "L'amorce est obligatoire (« navigue vers », « va à », « emmène-moi », « cherche », « trouve-moi »…) : un nom de lieu dit seul n'est pas compris. L'appli cherche le lieu puis demande confirmation."
+        navigate_poi:
+          label: "Aller au commerce ou service le plus proche"
+          say: "« va à la boulangerie la plus proche », « trouve-moi une Migros », « emmène-moi au restaurant proche », « va à la gare d'Auvernier », « cherche la boulangerie de la Brévine »"
+          note: "Après l'amorce, le genre de lieu en tête : seul ou suivi de « proche », « le plus proche », « près d'ici » → autour de vous ; suivi de « de / à / près de » et d'une localité → autour de cette localité. Genres connus : boulangerie, supermarché / épicerie (ou l'enseigne : Migros, Coop, Denner, Volg…), gare, restaurant / café, fontaine, toilettes, pique-nique, parking, point de vue, col, cimetière. « Col de… » et « point de vue de… » restent des noms de lieu."
         return_start:
           label: "Revenir au départ"
           say: "« ramène-moi au départ », « rentre à la maison », « retour chez moi »"

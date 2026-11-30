@@ -112,6 +112,8 @@ export interface UserPreferences {
     show_toilets: boolean
     show_picnic: boolean
     show_parking: boolean
+    show_supermarkets: boolean
+    show_stations: boolean
     radius_m: number
     alert_m: number
   }
@@ -184,6 +186,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     show_toilets: false,
     show_picnic: false,
     show_parking: false,
+    show_supermarkets: false,
+    show_stations: false,
     radius_m: 1500,
     alert_m: 100,
   },

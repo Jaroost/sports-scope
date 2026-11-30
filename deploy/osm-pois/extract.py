@@ -47,6 +47,20 @@ def classify(tags):
         return "cemetery"
     if tags.get("shop") == "bakery":
         return "bakery"
+    # Supermarchés et épiceries de dépannage confondus : pour un cycliste, c'est le
+    # même arrêt (de quoi manger et boire), et la Volg du village est souvent tagguée
+    # `convenience`.
+    if tags.get("shop") in ("supermarket", "convenience"):
+        return "supermarket"
+    # Gares et haltes ferroviaires (nœuds seulement : la way d'une gare est le
+    # bâtiment, son nœud porte déjà le nom). Le métro et le tram léger ne sont pas
+    # des gares où l'on monte avec un vélo.
+    if tags.get("railway") in ("station", "halt") and tags.get("station") not in (
+        "subway",
+        "light_rail",
+        "monorail",
+    ):
+        return "station"
     # Les sources ne sont retenues que si l'eau est potable — le filtre osmium ne
     # sait pas exprimer cette conjonction, elle était portée par la requête
     # Overpass (`node["natural"="spring"]["drinking_water"="yes"]`).
@@ -145,6 +159,13 @@ def main():
         # name vide = NULL en base : le libellé par défaut est appliqué côté Rails
         # (GeocodesController::DEFAULT_POI_NAMES), qui connaît la locale.
         name = (tags.get("name") or "").strip()
+        # L'enseigne (`brand=Migros`) est ce qu'on cherche (« la Migros la plus
+        # proche ») et ce qu'on reconnaît sur place, mais un supermarché ne la met pas
+        # toujours dans son `name` (absent, ou seulement « Peseux Centre ») : on l'y
+        # ajoute en tête quand elle n'y figure pas.
+        brand = (tags.get("brand") or "").strip()
+        if category == "supermarket" and brand and brand.lower() not in name.lower():
+            name = f"{brand} {name}".strip()
         # opening_hours vide = NULL en base : « horaires inconnus », pas « fermé ».
         opening_hours = (tags.get("opening_hours") or "").strip()
 

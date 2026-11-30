@@ -16,6 +16,8 @@ class GeocodesController < ApplicationController
     "toilets" => %w[toilets],
     "picnic" => %w[picnic],
     "parking" => %w[parking],
+    "supermarkets" => %w[supermarket],
+    "stations" => %w[station],
   }.freeze
 
   DEFAULT_TYPES = %w[localities cemeteries bakeries].freeze
@@ -33,6 +35,8 @@ class GeocodesController < ApplicationController
     "toilets" => "Toilettes",
     "picnic" => "Aire de pique-nique",
     "parking" => "Parking",
+    "supermarket" => "Épicerie",
+    "station" => "Gare",
   }.freeze
 
   def places

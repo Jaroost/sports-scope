@@ -47,7 +47,7 @@ import {
   registerVoiceDestinationHandlers, navigationRouting, mapControls,
 } from '../companionBridge'
 import { usePlaceSearch, placeShortName } from '../composables/usePlaceSearch'
-import { nearestPoiIntent, findNearestPoi, spokenDistance } from '../nearestPoi'
+import { poiIntent, findNearestPoi, poiDisplayName, spokenDistance } from '../nearestPoi'
 import { companionStore } from '../stores/companionStore'
 import { userPreferences, persistNavigationStyle, sportPreferences, setActiveSport, isLoggedIn, routeProfileForSport } from '../userPreferences'
 import type { Sport } from '../userPreferences'
@@ -815,17 +815,32 @@ const {
 const voiceSearch = usePlaceSearch()
 registerVoiceDestinationHandlers({
   find: async (query) => {
-    // « La boulangerie la plus proche » : une catégorie de POI autour de la position,
-    // pas un nom de lieu. Sans fix GPS, rien à chercher autour de soi (→ non trouvé).
-    const poiKey = nearestPoiIntent(query)
-    if (poiKey) {
-      if (!lastPos) return null
-      const poi = await findNearestPoi(poiKey, lastPos)
-      if (!poi) return null
-      return {
-        name: poi.name, label: poi.name, lat: poi.lat, lng: poi.lng,
-        spoken: `${poi.name}, à ${spokenDistance(poi.distM)}`,
+    // « La boulangerie la plus proche », « la gare d'Auvernier » : une catégorie de POI
+    // autour de la position ou d'une localité dite, pas un nom de lieu (cf. poiIntent).
+    // Sans fix GPS, rien à chercher autour de soi (→ non trouvé). Une localité introuvable,
+    // ou sans POI de ce genre dans 30 km, retombe sur la recherche par nom de toute la
+    // phrase : « restaurant du Lac » est peut-être bien un nom.
+    const intent = poiIntent(query)
+    if (intent) {
+      let center: LngLat | null = intent.near ? null : lastPos
+      if (intent.near) {
+        await voiceSearch.searchPlaces(intent.near)
+        const town = voiceSearch.searchResults.value[0]
+        voiceSearch.clearSearch()
+        const lat = parseFloat(town?.lat ?? ''), lng = parseFloat(town?.lon ?? '')
+        if (!Number.isNaN(lat) && !Number.isNaN(lng)) center = [lng, lat]
       }
+      const poi = center ? await findNearestPoi(intent.key, center, intent.brand, intent.near) : null
+      if (poi) {
+        const name = poiDisplayName(intent.key, poi.name)
+        // La distance dite est toujours depuis soi : c'est elle qui décide d'y aller.
+        const fromMe = lastPos ? haversine(lastPos, [poi.lng, poi.lat]) : null
+        return {
+          name, label: name, lat: poi.lat, lng: poi.lng,
+          spoken: fromMe === null ? name : `${name}, à ${spokenDistance(fromMe)}`,
+        }
+      }
+      if (!intent.near) return null
     }
     await voiceSearch.searchPlaces(query)
     const best = voiceSearch.searchResults.value[0]

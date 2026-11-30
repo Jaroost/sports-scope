@@ -2118,6 +2118,8 @@ en:
       picnic: "Picnic areas"
       toilets: "Toilets"
       parking: "Car parks"
+      supermarkets: "Supermarkets and grocery stores"
+      stations: "Train stations"
       cemeteries: "Cemeteries (water points)"
       localities: "Localities along the way"
       radius: "Detection radius"
@@ -2663,8 +2665,12 @@ en:
       voice_items:
         navigate:
           label: "Go to a place"
-          say: "« navigue vers Annecy », « emmène-moi à la gare », « direction Morzine », « itinéraire pour aller à Thônes »"
-          note: "The lead-in is required: a place name on its own is not understood. The app looks up the place, then asks for confirmation."
+          say: "« navigue vers Annecy », « direction Morzine », « itinéraire pour aller à Thônes », « cherche le col du Pillon »"
+          note: "The lead-in is required (« navigue vers », « va à », « emmène-moi », « cherche », « trouve-moi »…): a place name on its own is not understood. The app looks up the place, then asks for confirmation."
+        navigate_poi:
+          label: "Go to the nearest shop or service"
+          say: "« va à la boulangerie la plus proche », « trouve-moi une Migros », « emmène-moi au restaurant proche », « va à la gare d'Auvernier », « cherche la boulangerie de la Brévine »"
+          note: "After the lead-in, the kind of place first: alone or followed by « proche », « le plus proche », « près d'ici » → around you; followed by « de / à / près de » and a town → around that town. Known kinds: bakery, supermarket / grocery (or the brand: Migros, Coop, Denner, Volg…), station, restaurant / café, fountain, toilets, picnic, parking, viewpoint, pass, cemetery. « Col de… » and « point de vue de… » stay place names (the app only speaks French)."
         return_start:
           label: "Back to start"
           say: "« ramène-moi au départ », « rentre à la maison », « retour chez moi »"

@@ -588,11 +588,19 @@ ouvre le micro pour une phrase libre (`VoiceCommandAction` / `BandAction.voiceCo
 `RideShellPage._voiceCommand`, dépôt voisin). Le texte est réduit à une commande par
 `parseVoiceCommand` (`lib/ride/voice_command.dart`) : naviguer vers un lieu (amorce
 **exigée**, « navigue vers… », puis la même recherche et confirmation que « Aller à… »
-du menu), afficher une page par son titre (un titre dit seul suffit), veille, page
+du menu ; amorces « cherche », « trouve-moi » comprises), afficher une page par son titre (un titre dit seul suffit), veille, page
 suivante / précédente, marquer un tour (série `default`), minuteur (« minuteur de 5 minutes »,
 « combien sur le minuteur », « arrête le minuteur » — `parseTimerCommand`). Pas de mot d'éveil : un micro
 ouvert en continu coûterait de la batterie et serait mis en échec par le vent. Un second
 appui pendant l'échange l'annule.
+
+La recherche du lieu est faite par le site (`voiceFindPlace`). `poiIntent` (`nearestPoi.ts`)
+y reconnaît d'abord une **catégorie de POI en tête** (ou une enseigne : Migros, Coop…, cherchée
+dans le nom des supermarchés) : seule ou suivie d'une proximité (« la boulangerie », « le
+restaurant proche ») → la plus proche de la position ; suivie de « de / à / près de <localité> »
+(« la gare d'Auvernier ») → la plus proche de cette localité, géocodée par Nominatim, avec
+repli sur la recherche par nom de toute la phrase si rien n'est trouvé. Cols et points de vue
+n'ont pas cette seconde lecture (« col de la Forclaz » est un nom). Le reste part à Nominatim.
 
 Le minuteur vocal vise le **premier composant `timer` du profil** (ordre du document,
 pages du menu comprises) ; sans composant, un minuteur propre à la coquille

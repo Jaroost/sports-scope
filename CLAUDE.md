@@ -589,9 +589,22 @@ ouvre le micro pour une phrase libre (`VoiceCommandAction` / `BandAction.voiceCo
 `parseVoiceCommand` (`lib/ride/voice_command.dart`) : naviguer vers un lieu (amorce
 **exigée**, « navigue vers… », puis la même recherche et confirmation que « Aller à… »
 du menu), afficher une page par son titre (un titre dit seul suffit), veille, page
-suivante / précédente, marquer un tour (série `default`). Pas de mot d'éveil : un micro
+suivante / précédente, marquer un tour (série `default`), minuteur (« minuteur de 5 minutes »,
+« combien sur le minuteur », « arrête le minuteur » — `parseTimerCommand`). Pas de mot d'éveil : un micro
 ouvert en continu coûterait de la batterie et serait mis en échec par le vent. Un second
 appui pendant l'échange l'annule.
+
+Le minuteur vocal vise le **premier composant `timer` du profil** (ordre du document,
+pages du menu comprises) ; sans composant, un minuteur propre à la coquille
+(`StopwatchRegistry.voiceTimer`, cloche, pastille `VoiceTimerPill` en haut à droite :
+tap = acquitter, appui long = arrêter) — jamais de refus faute de composant. Une durée
+dite ne vaut qu'une fois (`TimerController.startFor`) : la remise à zéro rend celle du
+profil. Un minuteur qui tourne ou en pause n'est jamais écrasé par une nouvelle durée.
+
+L'éditeur affiche un aide-mémoire de toutes ces phrases (section « Commandes vocales »,
+`VOICE_GROUPS` dans `CompanionDashboard.vue`, libellés `companion.settings.voice_items.*`) :
+**recopié à la main**, il ne lit rien de l'appli — l'étendre quand `parseVoiceCommand`
+apprend une phrase. Il prévient si aucune touche ni case du profil ne porte `voice_command`.
 
 ### Colonnes d'une page qui défile
 

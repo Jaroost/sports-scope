@@ -100,7 +100,7 @@ const showPresetConfig = ref(false)
 // une douzaine à tenir, et le même gabarit d'en-tête pour chacune. Tout
 // remis à `false` au changement de profil (`select`).
 const SECTIONS = [
-  'pages', 'notch', 'bands', 'sensors', 'buttons', 'radar', 'battery',
+  'pages', 'notch', 'bands', 'sensors', 'buttons', 'voice', 'radar', 'battery',
   'navigation', 'map_controls', 'climb', 'workout', 'laps', 'reminders', 'traveled_path',
 ] as const
 const openSections = reactive<Record<string, boolean>>(
@@ -120,6 +120,7 @@ const SECTION_ICONS: Record<string, string> = {
   bands: 'fa-solid fa-table-columns',
   sensors: 'fa-solid fa-tower-broadcast',
   buttons: 'fa-solid fa-hand-pointer',
+  voice: 'fa-solid fa-microphone',
   radar: 'fa-solid fa-car-rear',
   battery: 'fa-solid fa-battery-half',
   navigation: 'fa-solid fa-compass',
@@ -130,6 +131,45 @@ const SECTION_ICONS: Record<string, string> = {
   reminders: 'fa-solid fa-bell',
   traveled_path: 'fa-solid fa-route',
 }
+
+// Les commandes vocales, par thème : un aide-mémoire et non un réglage — les
+// phrases sont reconnues par l'appli (`parseVoiceCommand`, dépôt voisin) et ne
+// voyagent pas dans le document. À tenir à jour quand l'appli en apprend une.
+// Chaque entrée a son libellé, ses exemples de phrases et, au besoin, une note
+// (`companion.settings.voice_items.<clé>`).
+const VOICE_GROUPS: { key: string; items: string[] }[] = [
+  { key: 'navigation', items: ['navigate', 'return_start', 'choose_route', 'cancel_route', 'reroute', 'remaining', 'next_climb'] },
+  { key: 'screen', items: ['show_page', 'next_page', 'previous_page', 'sleep'] },
+  { key: 'ride', items: ['lap', 'timer_start', 'timer_status', 'timer_stop', 'averages', 'batteries'] },
+  { key: 'workout', items: ['choose_workout', 'workout_block', 'cancel_workout'] },
+  { key: 'answers', items: ['list_pick', 'list_page', 'list_cancel', 'confirm'] },
+]
+
+function voiceNote(item: string): string {
+  return t(`companion.settings.voice_items.${item}.note`, { defaultValue: '' })
+}
+
+// Le jeton qui ouvre le micro, cherché partout où une touche ou une case peut
+// le porter (touches, sets de commandes, bandeaux, encoche) — sans lui, la
+// section prévient qu'aucune de ces phrases n'est joignable dans ce profil.
+function holdsToken(value: unknown, token: string): boolean {
+  if (value === token) return true
+  if (Array.isArray(value)) return value.some((v) => holdsToken(v, token))
+  if (value && typeof value === 'object') return Object.values(value).some((v) => holdsToken(v, token))
+  return false
+}
+const voiceReachable = computed(() => {
+  const p = preset.value as unknown as Record<string, unknown> | null
+  if (!p) return false
+  return ['buttons', 'button_sets', 'bands', 'notch'].some((key) => holdsToken(p[key], 'voice_command'))
+})
+
+// Les titres qu'on peut dire tels quels pour ouvrir une page.
+const voicePageTitles = computed(() =>
+  (preset.value?.pages || [])
+    .map((page) => (page.title || '').trim())
+    .filter((title) => title.length > 0),
+)
 
 // La gouttière sélectionnée — jamais en même temps qu'une cellule : les deux
 // panneaux de réglage (couleur du séparateur / étendue de la cellule)
@@ -3035,6 +3075,45 @@ async function save() {
         </div>
 
         <h2 class="h6 mb-0">
+          <button type="button" class="cdb-sec-head" :aria-expanded="openSections.voice"
+                  @click="toggleSection('voice')">
+            <i class="fa-solid fa-chevron-right cdb-sec-caret"
+               :class="{ 'cdb-sec-caret--open': openSections.voice }" aria-hidden="true"></i>
+            <i class="cdb-sec-icon" :class="SECTION_ICONS.voice" aria-hidden="true"></i>
+            {{ t('companion.settings.voice_title') }}
+          </button>
+        </h2>
+        <div v-if="openSections.voice" class="cdb-sec-body">
+        <p class="text-body-secondary small">{{ t('companion.settings.voice_help') }}</p>
+        <div v-if="!voiceReachable" class="alert alert-warning small py-2">
+          <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>
+          {{ t('companion.settings.voice_unreachable') }}
+        </div>
+
+        <div v-for="group in VOICE_GROUPS" :key="group.key" class="mb-3">
+          <h3 class="h6 small fw-semibold mb-1">{{ t(`companion.settings.voice_groups.${group.key}`) }}</h3>
+          <div class="table-responsive">
+            <table class="table table-sm small align-middle mb-0 cdb-voice-table">
+              <tbody>
+                <tr v-for="item in group.items" :key="item">
+                  <th scope="row" class="fw-normal">{{ t(`companion.settings.voice_items.${item}.label`) }}</th>
+                  <td>
+                    <span class="fst-italic">{{ t(`companion.settings.voice_items.${item}.say`) }}</span>
+                    <div v-if="voiceNote(item)" class="text-body-secondary">{{ voiceNote(item) }}</div>
+                    <div v-if="item === 'show_page' && voicePageTitles.length" class="mt-1">
+                      <span class="text-body-secondary me-1">{{ t('companion.settings.voice_page_titles') }}</span>
+                      <span v-for="title in voicePageTitles" :key="title"
+                            class="badge text-bg-secondary fw-normal me-1">{{ title }}</span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        </div>
+
+        <h2 class="h6 mb-0">
           <button type="button" class="cdb-sec-head" :aria-expanded="openSections.radar"
                   @click="toggleSection('radar')">
             <i class="fa-solid fa-chevron-right cdb-sec-caret"
@@ -3509,6 +3588,13 @@ async function save() {
 </template>
 
 <style scoped>
+/* Aide-mémoire des commandes vocales : l'action à gauche, à largeur fixe, les
+   phrases à droite. */
+.cdb-voice-table th {
+  width: 30%;
+  min-width: 9rem;
+}
+
 /* En-tête de section repliable : une ligne pleine largeur qu'on tape pour
    déplier, le chevron tourne quand c'est ouvert. Le `<h2 class="h6">` garde le
    style de titre, le bouton n'hérite que de la mise en page. */

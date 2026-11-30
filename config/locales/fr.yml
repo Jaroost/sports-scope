@@ -2545,7 +2545,7 @@ fr:
         weather: "Météo et précipitations pour la position GPS — de la carte animée au graphique de tendance. Vient du GPS, pas de la page : posable même sans carte."
         wind: "Le vent projeté sur le cap : sa composante de face ou de dos, et sa direction relative au déplacement."
         resupply: "Les points d'eau et de ravitaillement à venir sur le tracé, avec leur distance le long du parcours (pas à vol d'oiseau)."
-        timer: "Un minuteur : compte à rebours, le fond clignote à l'échéance et un son peut être joué."
+        timer: "Un minuteur : compte à rebours, le fond clignote à l'échéance et un son peut être joué. Il se pilote aussi à la voix (commande vocale) : « minuteur de 5 minutes », « combien sur le minuteur ? », « arrête le minuteur » — c'est le premier minuteur du profil qui répond."
         stopwatch: "Un chronomètre : un bouton démarrer / arrêter et un bouton de remise à zéro."
         fueling: "Un minuteur qui rappelle de manger, avec la cible de glucides par heure et le total conseillé."
         training_budget: "« Je continue ou je rentre ? » — la charge restante du jour, le plafond de fatigue, la fraîcheur, le risque."
@@ -2650,6 +2650,105 @@ fr:
       sensors_help: "Ce que ce profil va chercher. Un capteur coupé n'est pas déconnecté pour autant : s'il est déjà connecté, il continue de mesurer. Sans GPS, l'appli ne demande ni service au premier plan ni position — la distance et le dénivelé affichent alors un tiret."
       buttons_title: "Boutons (Di2 et télécommande)"
       buttons_help: "Ce que déclenchent les boutons satellites du D-Fly, par canal et par geste — clic simple, double-clic, appui long. Un canal non réglé garde son comportement d'origine (canal 1 = page précédente, canal 2 = page suivante) ; les canaux 3 et 4, sans réglage, ne font rien. Les touches d'une télécommande Bluetooth (volume, suivant, précédent, lecture) se règlent de la même façon : tant qu'aucune n'est assignée, l'appli n'y touche pas et la télécommande reste à la musique ; dès qu'une l'est, l'appli prend la télécommande pour toute la sortie — une touche de volume sans action continue de régler le volume, mais lecture, suivant et précédent ne pilotent plus la musique."
+      voice_title: "Commandes vocales"
+      voice_help: "Ce qu'on peut demander à l'appli à la voix. Le micro s'ouvre par une touche (Di2, télécommande) ou une case du bandeau ou de l'encoche réglée sur « Commande vocale » — pas de mot d'éveil. L'appli répond « Oui ? », puis écoute une phrase ; un second appui pendant l'échange l'annule. Les phrases se disent en français, sans souci des accents ni de l'ordre exact des mots : les exemples ne sont pas les seules formulations comprises."
+      voice_unreachable: "Aucune touche ni case de ce profil n'ouvre le micro : assignez « Commande vocale » à une touche (section Boutons) ou à une case du bandeau ou de l'encoche."
+      voice_page_titles: "Titres de ce profil :"
+      voice_groups:
+        navigation: "Navigation"
+        screen: "Pages et écran"
+        ride: "Sortie"
+        workout: "Entraînement"
+        answers: "Répondre à l'appli"
+      voice_items:
+        navigate:
+          label: "Aller vers un lieu"
+          say: "« navigue vers Annecy », « emmène-moi à la gare », « direction Morzine », « itinéraire pour aller à Thônes »"
+          note: "L'amorce est obligatoire : un nom de lieu dit seul n'est pas compris. L'appli cherche le lieu puis demande confirmation."
+        return_start:
+          label: "Revenir au départ"
+          say: "« ramène-moi au départ », « rentre à la maison », « retour chez moi »"
+          note: "Trajet vers le premier point de la sortie enregistrée (GPS requis), avec confirmation."
+        choose_route:
+          label: "Choisir un itinéraire"
+          say: "« lance un itinéraire », « mes itinéraires », « change de parcours »"
+          note: "Affiche « Mes itinéraires » ; on choisit ensuite à la voix (voir « Répondre à l'appli »)."
+        cancel_route:
+          label: "Retirer l'itinéraire"
+          say: "« arrête la navigation », « annule le guidage », « retire l'itinéraire »"
+          note: "La carte reste en navigation libre."
+        reroute:
+          label: "Recalculer l'itinéraire"
+          say: "« recalcule », « recalcule l'itinéraire »"
+          note: "Le détour pour rejoindre le tracé, comme le bouton « Recalculer » hors trace."
+        remaining:
+          label: "Ce qu'il reste"
+          say: "« combien il reste ? », « l'arrivée ? », « combien de kilomètres ? »"
+          note: "Distance et dénivelé restants sur le tracé suivi."
+        next_climb:
+          label: "Prochain col"
+          say: "« le prochain col ? », « prochaine montée »"
+        show_page:
+          label: "Afficher une page"
+          say: "« affiche Puissance », « montre-moi la carte », « va à la page Cols », ou le titre seul : « Puissance »"
+          note: "Une partie du titre suffit, et une petite faute de frappe dans le titre est tolérée. Les pages rangées derrière le menu s'ouvrent aussi."
+        next_page:
+          label: "Page suivante"
+          say: "« suivante », « page d'après »"
+        previous_page:
+          label: "Page précédente"
+          say: "« précédente », « page d'avant »"
+        sleep:
+          label: "Mettre en veille"
+          say: "« veille », « éteins l'écran », « dors »"
+        lap:
+          label: "Marquer un tour"
+          say: "« tour », « nouveau tour », « marque un tour »"
+          note: "Série de tours par défaut, seulement pendant un enregistrement."
+        timer_start:
+          label: "Lancer un minuteur"
+          say: "« minuteur de 5 minutes », « minuteur 1 minute 30 », « minuteur d'une demi-heure », « lance le minuteur »"
+          note: "Vise le premier composant Minuteur du profil ; sans composant, une pastille s'affiche en haut de l'écran et une cloche sonne à la fin. Une durée dite ne vaut qu'une fois, et un minuteur déjà lancé n'est jamais remplacé."
+        timer_status:
+          label: "Temps du minuteur"
+          say: "« combien sur le minuteur ? », « minuteur »"
+        timer_stop:
+          label: "Arrêter le minuteur"
+          say: "« arrête le minuteur », « remets le minuteur à zéro »"
+        averages:
+          label: "Moyennes"
+          say: "« mes moyennes »"
+          note: "Le bilan de la sortie enregistrée."
+        batteries:
+          label: "Batteries"
+          say: "« batteries »"
+          note: "Niveau des capteurs connectés et du téléphone. Si une page s'appelle « Batteries », « affiche les batteries » l'ouvre plutôt."
+        choose_workout:
+          label: "Choisir un entraînement"
+          say: "« lance un entraînement », « mes séances », « change de programme »"
+          note: "Affiche le catalogue ; on choisit ensuite à la voix."
+        workout_block:
+          label: "Bloc en cours"
+          say: "« combien pour ce bloc ? », « la consigne ? », « l'intervalle ? »"
+          note: "Temps restant et consigne du bloc d'entraînement en cours."
+        cancel_workout:
+          label: "Arrêter l'entraînement"
+          say: "« arrête l'entraînement », « annule la séance »"
+          note: "Détache le programme ; la sortie et l'enregistrement continuent."
+        list_pick:
+          label: "Choisir dans une liste"
+          say: "« premier », « deuxième », « dernier », « numéro 7 », « sept », ou le nom"
+          note: "« Premier », « dernier » comptent dans ce qui est affiché ; un numéro est celui écrit devant la ligne ; un nom cherche dans toute la liste."
+        list_page:
+          label: "Tourner les pages d'une liste"
+          say: "« suivante », « autres », « encore » / « précédente », « retour »"
+        list_cancel:
+          label: "Fermer une liste"
+          say: "« annule », « aucun », « rien », « non »"
+        confirm:
+          label: "Confirmer une destination"
+          say: "« oui », « ok », « d'accord », « vas-y » / « non », « annule », « laisse tomber »"
+          note: "Le non l'emporte si la phrase porte les deux ; le silence vaut non."
       button_sets_title: "Sets de commandes"
       button_sets_help: "Un set est un jeu complet de réactions aux touches, avec un nom, une icône et une couleur. L'ordre ci-dessous est l'ordre de rotation : l'action « Set de commandes suivant » (sur une touche ou en case de bandeau/encoche) passe au suivant et l'appli l'annonce par un message. La case de bandeau prend l'icône et la couleur du set en cours. Sans set, les touches ci-dessous forment l'unique jeu."
       button_set_add: "Ajouter un set"

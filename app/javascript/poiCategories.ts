@@ -50,6 +50,7 @@ export const POI_CATEGORIES: PoiCategory[] = [
   { key: 'parking',     prefField: 'show_parking',    serverTypes: ['parking'],   icon: 'fa-square-parking', color: '#1d4ed8', point: true, labelKey: 'parking' },
   { key: 'supermarkets', prefField: 'show_supermarkets', serverTypes: ['supermarket'], icon: 'fa-basket-shopping', color: '#ea580c', point: true, labelKey: 'supermarkets' },
   { key: 'stations',    prefField: 'show_stations',   serverTypes: ['station'],   icon: 'fa-train',       color: '#0f766e', point: true,  labelKey: 'stations' },
+  { key: 'fuel',        prefField: 'show_fuel',       serverTypes: ['fuel'],      icon: 'fa-gas-pump',    color: '#4d7c0f', point: true,  labelKey: 'fuel' },
   { key: 'localities',  prefField: 'show_localities', serverTypes: ['city', 'town', 'village', 'hamlet'], icon: 'fa-location-dot', color: '#475569', point: false, labelKey: 'localities' },
 ]
 

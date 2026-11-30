@@ -894,8 +894,9 @@ export function buildCompanionPois(
 
 // Les serverTypes de POI qui comptent comme un ravitaillement — de quoi refaire
 // les bidons ou les poches. Sous-ensemble des catégories de `poiCategories.ts`
-// (`NavPlace.type` = premier `serverType` de la catégorie).
-export const RESUPPLY_TYPES = new Set(['water', 'food', 'bakery', 'supermarket'])
+// (`NavPlace.type` = premier `serverType` de la catégorie). La station-service en est
+// une : son shop est souvent le seul ouvert le dimanche ou le soir.
+export const RESUPPLY_TYPES = new Set(['water', 'food', 'bakery', 'supermarket', 'fuel'])
 
 // Un arrêt possible : de quoi le nommer et dire dans combien de kilomètres il
 // tombe. `remainingM` est mesuré LE LONG DU TRACÉ (pas à vol d'oiseau), depuis

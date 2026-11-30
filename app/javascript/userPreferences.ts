@@ -114,6 +114,7 @@ export interface UserPreferences {
     show_parking: boolean
     show_supermarkets: boolean
     show_stations: boolean
+    show_fuel: boolean
     radius_m: number
     alert_m: number
   }
@@ -188,6 +189,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     show_parking: false,
     show_supermarkets: false,
     show_stations: false,
+    show_fuel: false,
     radius_m: 1500,
     alert_m: 100,
   },

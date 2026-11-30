@@ -47,6 +47,12 @@ def classify(tags):
         return "cemetery"
     if tags.get("shop") == "bakery":
         return "bakery"
+    # Stations-service, avant les épiceries : le shop d'une station est souvent tagué
+    # `shop=convenience` sur le même objet, et c'est la station qu'on veut y lire —
+    # c'est elle qui est ouverte le dimanche et tard le soir, quand tout le reste est
+    # fermé.
+    if amenity == "fuel":
+        return "fuel"
     # Supermarchés et épiceries de dépannage confondus : pour un cycliste, c'est le
     # même arrêt (de quoi manger et boire), et la Volg du village est souvent tagguée
     # `convenience`.
@@ -162,9 +168,10 @@ def main():
         # L'enseigne (`brand=Migros`) est ce qu'on cherche (« la Migros la plus
         # proche ») et ce qu'on reconnaît sur place, mais un supermarché ne la met pas
         # toujours dans son `name` (absent, ou seulement « Peseux Centre ») : on l'y
-        # ajoute en tête quand elle n'y figure pas.
+        # ajoute en tête quand elle n'y figure pas. Même chose pour les stations-service
+        # (Shell, Agrola, Coop Pronto…), souvent sans `name` du tout.
         brand = (tags.get("brand") or "").strip()
-        if category == "supermarket" and brand and brand.lower() not in name.lower():
+        if category in ("supermarket", "fuel") and brand and brand.lower() not in name.lower():
             name = f"{brand} {name}".strip()
         # opening_hours vide = NULL en base : « horaires inconnus », pas « fermé ».
         opening_hours = (tags.get("opening_hours") or "").strip()

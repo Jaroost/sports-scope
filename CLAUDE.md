@@ -596,7 +596,7 @@ appui pendant l'échange l'annule.
 
 La recherche du lieu est faite par le site (`voiceFindPlace`). `poiIntent` (`nearestPoi.ts`)
 y reconnaît d'abord une **catégorie de POI en tête** (ou une enseigne : Migros, Coop…, cherchée
-dans le nom des supermarchés) : seule ou suivie d'une proximité (« la boulangerie », « le
+dans le nom des supermarchés ; Shell, Agrola, Coop Pronto… dans celui des stations-service) : seule ou suivie d'une proximité (« la boulangerie », « le
 restaurant proche ») → la plus proche de la position ; suivie de « de / à / près de <localité> »
 (« la gare d'Auvernier ») → la plus proche de cette localité, géocodée par Nominatim, avec
 repli sur la recherche par nom de toute la phrase si rien n'est trouvé. Cols et points de vue

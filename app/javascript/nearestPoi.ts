@@ -14,6 +14,8 @@ import { POI_CATEGORIES } from './poiCategories'
 const KEYWORDS: Array<[key: string, pattern: string]> = [
   ['bakeries', 'boulangeries?|boulanger|p[âa]tisseries?'],
   ['supermarkets', 'supermarch[ée]s?|[ée]piceries?|sup[ée]rettes?|magasins?|commerces?'],
+  // Avant les gares : « station » seule n'y est pas, mais l'ordre protège d'un ajout futur.
+  ['fuel', 'stations?[ -](?:d )?essence|stations?[ -]services?|pompes? [àa] essence|essence|benzin|carburant'],
   ['stations', 'gares?|haltes?|stations? de train'],
   ['water', 'fontaines?|points? d eau|eau potable'],
   ['food', 'restaurants?|restos?|caf[ée]s?|manger|auberges?|bistrots?'],
@@ -25,12 +27,21 @@ const KEYWORDS: Array<[key: string, pattern: string]> = [
   ['cemeteries', 'cimeti[èe]res?'],
 ]
 
-// Enseignes : dire le nom suffit (« la Migros la plus proche ») — supermarché dont le nom
-// contient l'enseigne (`extract.py` y ajoute le tag `brand` quand le nom l'omet).
-const BRANDS = [
+// Enseignes : dire le nom suffit (« la Migros la plus proche ») — POI dont le nom contient
+// l'enseigne (`extract.py` y ajoute le tag `brand` quand le nom l'omet). Les stations-service
+// avant les supermarchés : « Coop Pronto » est une station, « Coop » un supermarché.
+const SUPERMARKET_BRANDS = [
   'migrolino', 'migros', 'coop', 'denner', 'volg', 'lidl', 'aldi', 'spar', 'manor',
   'carrefour', 'intermarch[ée]', 'leclerc', 'casino', 'super u', 'auchan', 'monoprix',
   'franprix', 'edeka', 'rewe', 'penny', 'netto', 'billa', 'hofer', 'conad', 'esselunga',
+]
+const FUEL_BRANDS = [
+  'coop pronto', 'shell', 'bp', 'agrola', 'avia', 'tamoil', 'esso', 'socar',
+  'migrol', 'ruedi r[üu]ssel', 'totalenergies', 'total', 'aral', 'q8',
+]
+const BRANDS: Array<[brand: string, key: string]> = [
+  ...FUEL_BRANDS.map((b): [string, string] => [b, 'fuel']),
+  ...SUPERMARKET_BRANDS.map((b): [string, string] => [b, 'supermarkets']),
 ]
 
 // Catégories dont les POI portent un nom propre qui *est* le lieu : « col de la Forclaz »,
@@ -78,10 +89,10 @@ export function poiIntent(query: string): PoiIntent | null {
   const text = simplify(query)
   if (!text) return null
 
-  for (const brand of BRANDS) {
+  for (const [brand, key] of BRANDS) {
     const m = new RegExp(`^${ARTICLE}(${brand})(?: (.+))?$`).exec(text)
     if (m) {
-      const intent = withRest({ key: 'supermarkets', brand: m[1] }, m[2])
+      const intent = withRest({ key, brand: m[1] }, m[2])
       if (intent) return intent
     }
   }
@@ -96,7 +107,7 @@ export function poiIntent(query: string): PoiIntent | null {
   // écrites à la main : `\b` ne connaît que l'ASCII (« épicerie » n'en aurait pas).
   const has = (pattern: string) => new RegExp(`(?:^| )(?:${pattern})(?= |$)`).test(text)
   if (!has(NEAREST)) return null
-  for (const brand of BRANDS) if (has(brand)) return { key: 'supermarkets', brand }
+  for (const [brand, key] of BRANDS) if (has(brand)) return { key, brand }
   for (const [key, pattern] of KEYWORDS) if (has(pattern)) return { key }
   return null
 }

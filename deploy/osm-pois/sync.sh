@@ -47,7 +47,7 @@ REGIONS=${REGIONS//,/ }
 # leur centre de bbox), comme les clauses `node[...]` / `way[...]` d'origine.
 FILTERS=(
   "n/place=city,town,village,hamlet"
-  "nw/amenity=grave_yard,drinking_water,toilets,cafe,restaurant,parking"
+  "nw/amenity=grave_yard,drinking_water,toilets,cafe,restaurant,parking,fuel"
   "nw/landuse=cemetery"
   "nw/shop=bakery,supermarket,convenience"
   "n/railway=station,halt"

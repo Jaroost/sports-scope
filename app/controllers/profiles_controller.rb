@@ -157,6 +157,7 @@ class ProfilesController < ApplicationController
         "show_parking" => to_bool(poi[:show_parking], false),
         "show_supermarkets" => to_bool(poi[:show_supermarkets], false),
         "show_stations" => to_bool(poi[:show_stations], false),
+        "show_fuel" => to_bool(poi[:show_fuel], false),
         "radius_m" => clamp_int(poi[:radius_m], RADIUS_RANGE, 1500),
         "alert_m" => clamp_int(poi[:alert_m], POI_ALERT_RANGE, 100),
       },

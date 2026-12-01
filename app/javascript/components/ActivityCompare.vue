@@ -134,11 +134,15 @@ function sideTitle(s: Side | undefined): string {
 const labelA = 'A'
 const labelB = 'B'
 
+// Rechargement en cours : le zoom remis à zéro ne doit pas redessiner les anciens graphiques.
+let reloading = false
 async function load(keepPage = false) {
+  reloading = true
   if (!keepPage) loading.value = true
   error.value = false
   destroyAll()
   selection.value = null
+  zoom.value = null
   try {
     const res = await fetch(`/api/activity_comparison?a=${encodeURIComponent(refA.value)}&b=${encodeURIComponent(refB.value)}&stretch=${stretch.value}`,
       { headers: { Accept: 'application/json' } })
@@ -150,6 +154,8 @@ async function load(keepPage = false) {
   } finally {
     loading.value = false
   }
+  await nextTick()
+  reloading = false
   if (data.value) {
     mapScope.value = data.value.common ? 'common' : 'full'
     loadWeather()
@@ -183,7 +189,12 @@ const finalGap = computed(() => {
     const lo = d[sel.from], hi = d[sel.to]
     return lo != null && hi != null ? hi - lo : null
   }
-  for (let i = d.length - 1; i >= 0; i--) if (d[i] != null) return d[i] as number
+  // Zoomé : écart cumulé depuis le début de la portion (recalé à zéro comme la courbe).
+  const lo = zoom.value?.from ?? 0
+  const hi = zoom.value?.to ?? d.length - 1
+  const base = zoom.value ? deltaBase(d, lo) : 0
+  if (base == null) return null
+  for (let i = hi; i >= lo; i--) if (d[i] != null) return (d[i] as number) - base
   return null
 })
 const finalGapText = computed(() => {
@@ -333,6 +344,32 @@ function maxRows(a: { max_heartrate: number | null; max_watts: number | null; ma
 // portion sont recalculés ici à partir de ces mêmes séries.
 const selection = ref<{ from: number; to: number } | null>(null)
 
+// Zoom : les graphiques ne montrent plus que cette portion (mêmes indices que la sélection),
+// recalée à zéro — distance, chrono de chaque sortie et écart cumulé repartent de son début.
+// Les indices restent ceux des séries complètes : survol, sélection et repères de carte
+// fonctionnent sans conversion.
+const zoom = ref<{ from: number; to: number } | null>(null)
+function zoomToSelection() {
+  if (!selection.value) return
+  zoom.value = { ...selection.value }
+  selection.value = null
+}
+function resetZoom() { zoom.value = null }
+watch(zoom, () => {
+  if (reloading) return
+  destroyCharts()
+  renderCharts()
+  updateSelectionMap()
+  fitMapToZoom()
+})
+// Premier écart connu à partir de `from` : la référence du recalage à zéro.
+function deltaBase(d: (number | null)[], from: number): number | null {
+  for (let i = from; i < d.length; i++) if (d[i] != null) return d[i] as number
+  return null
+}
+// Portion dont le tableau donne les chiffres : la sélection, sinon la portion zoomée.
+const statsRange = computed(() => selection.value ?? zoom.value)
+
 function sliceStats(side: CommonSide, from: number, to: number, distance: number): Stats {
   const nums = (v: (number | null)[] | null) => (v ?? []).slice(from, to + 1).filter((x): x is number => typeof x === 'number')
   const mean = (v: number[]) => (v.length ? Math.round((v.reduce((s, x) => s + x, 0) / v.length) * 10) / 10 : null)
@@ -359,15 +396,16 @@ function sliceStats(side: CommonSide, from: number, to: number, distance: number
 
 const commonView = computed(() => {
   const c = data.value!.common!
-  const sel = selection.value
+  const sel = statsRange.value
   if (!sel) return { a: c.a.stats, b: c.b.stats, distA: c.distance_m, distB: c.distance_b_m }
   const distA = c.x[sel.to] - c.x[sel.from]
   const distB = c.distance_m > 0 ? (distA / c.distance_m) * c.distance_b_m : 0
   return { a: sliceStats(c.a, sel.from, sel.to, distA), b: sliceStats(c.b, sel.from, sel.to, distB), distA, distB }
 })
 const commonTitle = computed(() => {
-  const sel = selection.value
-  return sel ? t('compare.stats_selection', { km: (commonView.value.distA / 1000).toFixed(2) }) : t('compare.stats_common')
+  const km = (commonView.value.distA / 1000).toFixed(2)
+  if (selection.value) return t('compare.stats_selection', { km })
+  return zoom.value ? t('compare.stats_zoom', { km }) : t('compare.stats_common')
 })
 
 const commonRows = computed<Row[]>(() => {
@@ -584,11 +622,17 @@ async function renderCharts() {
   themeChart(Chart)
   Chart.register(...registerables)
   const timeMode = xAxis.value === 'time'
-  const labels = c.x.map((x) => +(x / 1000).toFixed(2))
+  // Zoom : portion [lo, hi] des séries, recalée à zéro ; hors portion, les points sont
+  // vidés (y = null) pour ne pas peser sur l'échelle verticale.
+  const lo = zoom.value?.from ?? 0
+  const hi = zoom.value?.to ?? c.x.length - 1
+  const inZoom = (i: number) => i >= lo && i <= hi
+  const shift = (xs: number[]) => { const o = xs[lo] ?? 0; return o ? xs.map((x) => x - o) : xs }
+  const labels = shift(c.x).map((x) => +(x / 1000).toFixed(2))
   // Abscisses de chaque série : km commun en mode distance, sinon son propre chrono (s).
-  const xsA = timeMode ? c.a.time_s : labels
-  const xsB = timeMode ? c.b.time_s : labels
-  const xMax = Math.max(xsA[xsA.length - 1] ?? 0, xsB[xsB.length - 1] ?? 0)
+  const xsA = timeMode ? shift(c.a.time_s) : labels
+  const xsB = timeMode ? shift(c.b.time_s) : labels
+  const xMax = Math.max(xsA[hi] ?? 0, xsB[hi] ?? 0)
   const xTicks = timeMode
     ? { maxTicksLimit: 8, callback: (v: number | string) => formatHMS(Number(v)) }
     : { maxTicksLimit: 8 }
@@ -612,12 +656,13 @@ async function renderCharts() {
     ...extra,
   })
 
-  const pts = (vals: (number | null)[], xs: number[] = labels) => vals.map((v, i) => ({ x: xs[i], y: v }))
+  const pts = (vals: (number | null)[], xs: number[] = labels) => vals.map((v, i) => ({ x: xs[i], y: inZoom(i) ? v : null }))
   const line = (label: string, vals: (number | null)[], color: string, xs: number[], extra: object = {}) =>
     ({ label, data: pts(vals, xs), borderColor: color, backgroundColor: color, borderWidth: 1.5, pointRadius: 0, tension: 0.2, ...extra })
 
   if (gapCanvas.value) {
-    const gapData = pts(c.delta_s, xsA)
+    const base = zoom.value ? deltaBase(c.delta_s, lo) ?? 0 : 0
+    const gapData = pts(base ? c.delta_s.map((v) => (v == null ? null : v - base)) : c.delta_s, xsA)
     charts.push(new Chart(gapCanvas.value, {
       type: 'line',
       plugins: [selectionPlugin],
@@ -701,7 +746,7 @@ function sliceTrack(track: [number, number][], from: number, to: number, n: numb
 function updateSelectionMap() {
   const c = data.value?.common
   if (!mapInstance) return
-  const sel = selection.value
+  const sel = selection.value ?? zoom.value
   const feat = (coords: [number, number][]) => ({
     type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: coords.length > 1 ? coords : [] },
   })
@@ -715,6 +760,23 @@ watch(selection, () => {
   charts.forEach((chart) => chart.update('none'))
   updateSelectionMap()
 })
+
+// Zoomé : la carte cadre la portion (sur l'étendue « tronçon commun »).
+function fitMapToZoom() {
+  const c = data.value?.common
+  if (!c || !mapInstance) return
+  if (!zoom.value) { applyMapScope(true); return }
+  if (mapScope.value !== 'common') return
+  const n = c.x.length
+  const pts = [...sliceTrack(c.a_track, zoom.value.from, zoom.value.to, n), ...sliceTrack(c.b_track, zoom.value.from, zoom.value.to, n)]
+  if (pts.length < 2) return
+  import('maplibre-gl').then(({ default: maplibregl }) => {
+    if (!mapInstance) return
+    const b = new maplibregl.LngLatBounds(pts[0], pts[0])
+    pts.forEach((p) => b.extend(p))
+    mapInstance.fitBounds(b, { padding: 30, animate: true })
+  })
+}
 
 function placeMarker(marker: any, track: [number, number][], frac: number) {
   if (!track.length) return
@@ -769,6 +831,7 @@ function applyMapScope(animate: boolean) {
   for (const id of ['cmp-full-a', 'cmp-full-b']) {
     if (mapInstance.getLayer(id)) mapInstance.setLayoutProperty(id, 'visibility', full ? 'visible' : 'none')
   }
+  if (!full && zoom.value) { fitMapToZoom(); return }
   const pts = full ? [...d.a_full_track, ...d.b_full_track] : [...(d.common?.a_track ?? []), ...(d.common?.b_track ?? [])]
   if (!pts.length) return
   import('maplibre-gl').then(({ default: maplibregl }) => {
@@ -900,6 +963,8 @@ function activityUrl(s: Side): string {
             <div class="range-chips d-flex flex-wrap gap-2 align-items-center mb-2">
               <span v-if="finalGapText" class="range-chip" :style="finalGapStyle"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong :style="{ color: 'inherit' }">{{ finalGapText }}</strong></span>
               <span class="range-chip"><i class="fa-solid fa-route" aria-hidden="true"></i><strong>{{ t('compare.common_length', { km: (data.common.distance_m / 1000).toFixed(1) }) }}</strong></span>
+              <button v-if="selection" type="button" class="btn btn-sm btn-outline-warning py-0" @click="zoomToSelection"><i class="fa-solid fa-magnifying-glass-plus me-1" aria-hidden="true"></i>{{ t('compare.zoom_selection') }}</button>
+              <button v-if="zoom" type="button" class="btn btn-sm btn-outline-secondary py-0" @click="resetZoom"><i class="fa-solid fa-magnifying-glass-minus me-1" aria-hidden="true"></i>{{ t('compare.zoom_reset') }}</button>
             </div>
             <p class="small text-body-secondary mb-2">{{ t('compare.delta_hint', { a: labelA, b: labelB }) }}</p>
             <p class="small text-body-secondary mb-2">{{ t('compare.select_hint') }}</p>
@@ -923,6 +988,10 @@ function activityUrl(s: Side): string {
             </span>
           </div>
           <div class="card-body">
+            <div v-if="selection || zoom" class="d-flex flex-wrap gap-2 mb-2">
+              <button v-if="selection" type="button" class="btn btn-sm btn-outline-warning py-0" @click="zoomToSelection"><i class="fa-solid fa-magnifying-glass-plus me-1" aria-hidden="true"></i>{{ t('compare.zoom_selection') }}</button>
+              <button v-if="zoom" type="button" class="btn btn-sm btn-outline-secondary py-0" @click="resetZoom"><i class="fa-solid fa-magnifying-glass-minus me-1" aria-hidden="true"></i>{{ t('compare.zoom_reset') }}</button>
+            </div>
             <div v-for="ch in channels" :key="ch.key" class="chart-group">
               <div class="chart-group-header">
                 <span class="legend-pill legend-pill-static">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { themeChart } from '../chartTheme'
+import { drawSelectionGrip } from '../chartSelectionGrip'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { Tooltip } from 'bootstrap'
 import { t } from '../i18n'
@@ -1050,6 +1051,9 @@ const dragSelectPlugin = {
       const drawHi = Math.max(chartArea.left, Math.min(chartArea.right, hi))
       drawChartFlag(ctx, chartArea, drawLo, 'start')
       drawChartFlag(ctx, chartArea, drawHi, 'end')
+      // Poignées à mi-hauteur, comme sur la comparaison : la borne s'attrape et se tire.
+      drawSelectionGrip(ctx, chartArea, drawLo, '#0d6efd', 'rgba(255,255,255,.9)')
+      drawSelectionGrip(ctx, chartArea, drawHi, '#0d6efd', 'rgba(255,255,255,.9)')
     }
     if (st && st.mode === 'select' && st.x0 != null && st.x1 != null) {
       ctx.save()

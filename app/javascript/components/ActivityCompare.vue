@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { themeChart } from '../chartTheme'
+import { drawSelectionGrip } from '../chartSelectionGrip'
 // Comparaison de deux sorties qui suivent le même chemin. Le serveur
 // (`ActivityComparison`) aligne les tracés sur leur portion commune et renvoie les séries
 // déjà rééchantillonnées sur la distance de A : ce composant ne fait que les dessiner.
@@ -32,6 +33,8 @@ interface CommonSide {
   altitude: (number | null)[] | null; speed: (number | null)[] | null
   heartrate: (number | null)[] | null; power: (number | null)[] | null
   cadence: (number | null)[] | null; stats: Stats
+  // [lng, lat] à chaque point de `x` : même point du chemin que les graphiques.
+  pos?: ([number, number] | null)[] | null
 }
 interface Stretch { index: number; distance_m: number; a_from_m: number; b_from_m: number }
 interface Comparison {
@@ -586,18 +589,10 @@ const selectionPlugin = {
     ctx.lineWidth = 1
     ctx.fillRect(x0, chartArea.top, x1 - x0, chartArea.bottom - chartArea.top)
     ctx.strokeRect(x0, chartArea.top, x1 - x0, chartArea.bottom - chartArea.top)
-    // Poignées des bornes : on les attrape pour déplacer le début ou la fin.
-    const gh = Math.min(26, (chartArea.bottom - chartArea.top) * 0.4)
-    const gy = (chartArea.top + chartArea.bottom - gh) / 2
-    ctx.fillStyle = '#ffc107'
-    ctx.strokeStyle = 'rgba(0,0,0,.45)'
-    for (const x of [x0, x1]) {
-      ctx.beginPath()
-      ctx.roundRect(x - 3.5, gy, 7, gh, 3)
-      ctx.fill()
-      ctx.stroke()
-    }
     ctx.restore()
+    // Poignées des bornes : on les attrape pour déplacer le début ou la fin.
+    drawSelectionGrip(ctx, chartArea, x0, '#ffc107')
+    drawSelectionGrip(ctx, chartArea, x1, '#ffc107')
   },
 }
 
@@ -853,9 +848,8 @@ watch(hoverIndex, (i) => {
   if (c && mapInstance && markerA && markerB) {
     if (i == null) { markerA.getElement().style.display = 'none'; markerB.getElement().style.display = 'none' }
     else {
-      const frac = c.x.length > 1 ? i / (c.x.length - 1) : 0
-      placeMarker(markerA, c.a_track, frac)
-      placeMarker(markerB, c.b_track, frac)
+      placeMarker(markerA, c.a, c.a_track, i, c.x.length)
+      placeMarker(markerB, c.b, c.b_track, i, c.x.length)
     }
   }
   // Les graphiques suivent le survol (hors courbes plus courtes, ex. les lignes de FTP).
@@ -874,7 +868,11 @@ watch(hoverIndex, (i) => {
 })
 
 // Sélection : les graphiques redessinent leur rectangle, la carte surligne le tracé.
-function sliceTrack(track: [number, number][], from: number, to: number, n: number): [number, number][] {
+// Portion [from, to] (indices de `x`) du tracé d'une sortie. Les positions rééchantillonnées
+// (`pos`) tombent au même point du chemin que les graphiques ; le tracé allégé n'est qu'un
+// repli (réponse sans `pos`) : échantillonné dans le temps, il décale A et B.
+function sliceTrack(side: CommonSide, track: [number, number][], from: number, to: number, n: number): [number, number][] {
+  if (side.pos?.length) return side.pos.slice(from, to + 1).filter((p): p is [number, number] => !!p)
   if (track.length < 2 || n < 2) return []
   const lo = Math.round((from / (n - 1)) * (track.length - 1))
   const hi = Math.round((to / (n - 1)) * (track.length - 1))
@@ -888,9 +886,9 @@ function updateSelectionMap() {
     type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: coords.length > 1 ? coords : [] },
   })
   const n = c?.x.length ?? 0
-  for (const [id, track] of [['cmp-sel-b', c?.b_track], ['cmp-sel-a', c?.a_track]] as const) {
+  for (const [id, side, track] of [['cmp-sel-b', c?.b, c?.b_track], ['cmp-sel-a', c?.a, c?.a_track]] as const) {
     const src = mapInstance.getSource(id)
-    if (src) src.setData(feat(sel && track ? sliceTrack(track, sel.from, sel.to, n).map((p) => [p[0], p[1]] as [number, number]) : []))
+    if (src) src.setData(feat(sel && side && track ? sliceTrack(side, track, sel.from, sel.to, n) : []))
   }
 }
 watch(selection, () => {
@@ -905,7 +903,7 @@ function fitMapToZoom() {
   if (!zoom.value) { applyMapScope(true); return }
   if (mapScope.value !== 'common') return
   const n = c.x.length
-  const pts = [...sliceTrack(c.a_track, zoom.value.from, zoom.value.to, n), ...sliceTrack(c.b_track, zoom.value.from, zoom.value.to, n)]
+  const pts = [...sliceTrack(c.a, c.a_track, zoom.value.from, zoom.value.to, n), ...sliceTrack(c.b, c.b_track, zoom.value.from, zoom.value.to, n)]
   if (pts.length < 2) return
   import('maplibre-gl').then(({ default: maplibregl }) => {
     if (!mapInstance) return
@@ -915,9 +913,10 @@ function fitMapToZoom() {
   })
 }
 
-function placeMarker(marker: any, track: [number, number][], frac: number) {
-  if (!track.length) return
-  const p = track[Math.min(track.length - 1, Math.round(frac * (track.length - 1)))]
+function placeMarker(marker: any, side: CommonSide, track: [number, number][], i: number, n: number) {
+  const frac = n > 1 ? i / (n - 1) : 0
+  const p = side.pos?.[i] ?? (track.length ? track[Math.min(track.length - 1, Math.round(frac * (track.length - 1)))] : null)
+  if (!p) return
   marker.setLngLat(p)
   marker.getElement().style.display = 'block'
 }

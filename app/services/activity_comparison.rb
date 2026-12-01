@@ -206,12 +206,17 @@ class ActivityComparison
       vals = TrackFingerprint.stream_values(streams, stream)
       out[key.to_sym] = vals.is_a?(Array) ? idx.map { |i| vals[i].is_a?(Numeric) ? vals[i] : nil } : nil
     end
+    latlng = TrackFingerprint.stream_values(streams, 'latlng')
+    out[:latlng] = latlng.is_a?(Array) ? idx.map { |i| latlng[i].is_a?(Array) && latlng[i].length >= 2 ? latlng[i] : nil } : nil
     out
   end
 
   # Interpolation linéaire des séries aux distances `xs` (monotones croissantes).
+  # `pos` ([lng, lat] à chaque point) place les repères de la carte au même point du
+  # chemin que les graphiques : le tracé allégé (`track`) est échantillonné dans le
+  # temps, une fraction de ses points ne tombe donc pas à la même distance pour A et B.
   def resample(s, xs)
-    result = { time: [] }
+    result = { time: [], pos: [] }
     CHANNELS.each_key { |k| result[k.to_sym] = [] }
     j = 0
     d = s[:d]
@@ -221,12 +226,24 @@ class ActivityComparison
       d1 = d[j + 1] || d0
       f = d1 > d0 ? ((x - d0) / (d1 - d0)).clamp(0.0, 1.0) : 0.0
       result[:time] << lerp(s[:time][j], s[:time][j + 1], f)&.round(1)
+      result[:pos] << lerp_pos(s[:latlng], j, f)
       CHANNELS.each_key do |k|
         col = s[k.to_sym]
         result[k.to_sym] << (col ? lerp(col[j], col[j + 1], f)&.round(2) : nil)
       end
     end
     result.transform_values { |v| v.all?(&:nil?) ? nil : v }.tap { |h| h[:time] ||= [] }
+  end
+
+  def lerp_pos(latlng, j, f)
+    return nil unless latlng
+
+    p0 = latlng[j]
+    p1 = latlng[j + 1] || p0
+    return p1 && [p1[1].to_f.round(6), p1[0].to_f.round(6)] if p0.nil?
+    return [p0[1].to_f.round(6), p0[0].to_f.round(6)] if p1.nil?
+
+    [(p0[1] + (p1[1] - p0[1]) * f).round(6), (p0[0] + (p1[0] - p0[0]) * f).round(6)]
   end
 
   def lerp(a, b, f)

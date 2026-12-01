@@ -523,6 +523,7 @@ en:
     clear_selection: "Clear selection"
     zoom_selection: "Zoom to selection"
     zoom_reset: "Whole stretch"
+    zoom_needs_selection: "First select a stretch by dragging on a chart"
     stats_zoom: "On the zoomed part (%{km} km)"
     pin_map: "Pin the map to the top while scrolling"
     unpin_map: "Unpin the map"

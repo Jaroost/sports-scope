@@ -134,6 +134,21 @@ function togglePinned() {
   mapPinned.value = !mapPinned.value
   try { localStorage.setItem(PIN_KEY, mapPinned.value ? '1' : '0') } catch { /* stockage indisponible */ }
 }
+// Carte épinglée : l'en-tête des courbes (réglages, zoom) se colle juste dessous, à une
+// hauteur qui suit celle de la carte (variable selon l'écran, et l'en-tête peut passer
+// sur deux lignes).
+const mapCardEl = ref<HTMLElement | null>(null)
+const mapCardH = ref(0)
+let mapCardObserver: ResizeObserver | null = null
+watch(mapCardEl, (el) => {
+  mapCardObserver?.disconnect()
+  mapCardObserver = null
+  if (!el || typeof ResizeObserver === 'undefined') return
+  mapCardObserver = new ResizeObserver(() => { mapCardH.value = el.getBoundingClientRect().height })
+  mapCardObserver.observe(el)
+})
+onBeforeUnmount(() => mapCardObserver?.disconnect())
+const chartsHeaderStyle = computed(() => (mapPinned.value ? { top: `calc(var(--navbar-h, 4rem) + ${mapCardH.value}px)` } : undefined))
 
 // Tronçon commun comparé : 0 = le plus long. Quand les deux sorties partagent plusieurs
 // chemins (pas au même moment de la sortie), on choisit lequel regarder.
@@ -1196,7 +1211,7 @@ function activityUrl(s: Side): string {
         </div>
       </div>
 
-      <div class="card shadow-sm border-0 mt-3" :class="{ 'compare-map-pinned': mapPinned }">
+      <div ref="mapCardEl" class="card shadow-sm border-0 mt-3" :class="{ 'compare-map-pinned': mapPinned }">
           <div class="card-header activity-card-header d-flex align-items-center justify-content-between gap-2">
             <h3 class="h6 mb-0 d-flex align-items-center gap-2">
               <i class="fa-solid fa-map text-warning" aria-hidden="true"></i>
@@ -1225,12 +1240,21 @@ function activityUrl(s: Side): string {
         <!-- Écart cumulé et courbes superposées dans une seule carte : un seul jeu de
              réglages (axe X, zoom) pour des graphiques qui partagent survol et sélection. -->
         <div class="card shadow-sm border-0 mt-3">
-          <div class="card-header activity-card-header d-flex align-items-center justify-content-between gap-2">
+          <div class="card-header activity-card-header d-flex align-items-center justify-content-between gap-2"
+               :class="{ 'compare-charts-header-pinned': mapPinned }" :style="chartsHeaderStyle">
             <h3 class="h6 mb-0 d-flex align-items-center gap-2">
               <i class="fa-solid fa-chart-line text-warning" aria-hidden="true"></i>
               <span>{{ t('compare.charts_title') }}</span>
             </h3>
             <span class="d-flex flex-wrap justify-content-end gap-2 align-items-center">
+              <!-- Zoom : à portée de main, même carte épinglée et graphiques défilés. -->
+              <button v-if="zoom && !selection" type="button" class="btn btn-sm btn-outline-secondary" :title="t('compare.zoom_reset')" @click="resetZoom">
+                <i class="fa-solid fa-magnifying-glass-minus" aria-hidden="true"></i><span class="d-none d-md-inline ms-1">{{ t('compare.zoom_reset') }}</span>
+              </button>
+              <button v-else type="button" class="btn btn-sm" :class="selection ? 'btn-warning' : 'btn-outline-secondary'" :disabled="!selection"
+                      :title="selection ? t('compare.zoom_selection') : t('compare.zoom_needs_selection')" @click="zoomToSelection">
+                <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i><span class="d-none d-md-inline ms-1">{{ t('compare.zoom_selection') }}</span>
+              </button>
               <span class="legend-pill" :title="sideTitle(data.a)"><span class="legend-dot" :style="{ background: COLOR_A }"></span>A</span>
               <span class="legend-pill" :title="sideTitle(data.b)"><span class="legend-dot" :style="{ background: COLOR_B }"></span>B</span>
               <div class="btn-group btn-group-sm" role="group" :aria-label="t('compare.view_mode')">
@@ -1248,8 +1272,7 @@ function activityUrl(s: Side): string {
               <span v-if="finalGapText" class="range-chip" :style="finalGapStyle"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong :style="{ color: 'inherit' }">{{ finalGapText }}</strong></span>
               <span v-if="raceGapText" class="range-chip"><i class="fa-solid fa-person-running" aria-hidden="true"></i><strong>{{ raceGapText }}</strong></span>
               <span class="range-chip"><i class="fa-solid fa-route" aria-hidden="true"></i><strong>{{ t('compare.common_length', { km: (data.common.distance_m / 1000).toFixed(1) }) }}</strong></span>
-              <button v-if="selection" type="button" class="btn btn-sm btn-outline-warning py-0" @click="zoomToSelection"><i class="fa-solid fa-magnifying-glass-plus me-1" aria-hidden="true"></i>{{ t('compare.zoom_selection') }}</button>
-              <button v-if="zoom" type="button" class="btn btn-sm btn-outline-secondary py-0" @click="resetZoom"><i class="fa-solid fa-magnifying-glass-minus me-1" aria-hidden="true"></i>{{ t('compare.zoom_reset') }}</button>
+              <button v-if="zoom && selection" type="button" class="btn btn-sm btn-outline-secondary py-0" @click="resetZoom"><i class="fa-solid fa-magnifying-glass-minus me-1" aria-hidden="true"></i>{{ t('compare.zoom_reset') }}</button>
             </div>
             <p class="small text-body-secondary mb-2">{{ t('compare.delta_hint', { a: labelA, b: labelB }) }}<template v-if="chartView === 'diff'"> {{ t('compare.view_diff_hint', { a: labelA, b: labelB }) }}</template> {{ t('compare.select_hint') }}</p>
             <div class="chart-group">
@@ -1348,6 +1371,13 @@ function activityUrl(s: Side): string {
   z-index: 3;
 }
 .compare-map-pinned .compare-map { height: min(340px, 38vh); }
+/* En-tête des courbes collé sous la carte épinglée (`top` posé en ligne) ; opaque, sinon
+   les graphiques transparaissent sous son dégradé. */
+.compare-charts-header-pinned {
+  position: sticky;
+  z-index: 2;
+  background-color: var(--bs-body-bg);
+}
 @media (max-width: 575.98px) { .compare-map-pinned .compare-map { height: min(260px, 32vh); } }
 .compare-table { margin-left: 0.75rem; }
 .compare-table td.compare-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }

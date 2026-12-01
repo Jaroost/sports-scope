@@ -523,6 +523,7 @@ fr:
     clear_selection: "Effacer la sélection"
     zoom_selection: "Zoomer sur la sélection"
     zoom_reset: "Tout le tronçon"
+    zoom_needs_selection: "Sélectionnez d'abord une portion en glissant sur un graphique"
     stats_zoom: "Sur la portion zoomée (%{km} km)"
     pin_map: "Épingler la carte en haut pendant le défilement"
     unpin_map: "Ne plus épingler la carte"

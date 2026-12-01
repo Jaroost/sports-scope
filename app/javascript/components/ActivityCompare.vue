@@ -94,6 +94,22 @@ function setXAxis(v: XAxis) {
   renderCharts()
 }
 
+// Affichage des courbes par canal : A et B superposées, ou l'écart B − A au même point
+// du chemin (comme la courbe d'écart de temps). Réglage d'appareil, comme l'axe X.
+type ChartView = 'overlay' | 'diff'
+const VIEW_KEY = 'sportsScope.compareChartView'
+function loadChartView(): ChartView {
+  try { return localStorage.getItem(VIEW_KEY) === 'diff' ? 'diff' : 'overlay' } catch { return 'overlay' }
+}
+const chartView = ref<ChartView>(loadChartView())
+function setChartView(v: ChartView) {
+  if (chartView.value === v) return
+  chartView.value = v
+  try { localStorage.setItem(VIEW_KEY, v) } catch { /* stockage indisponible : sans conséquence */ }
+  destroyCharts()
+  renderCharts()
+}
+
 // Étendue de la carte : le tronçon commun (aligné avec les graphiques) ou les deux sorties
 // en entier. Sans tronçon commun, il n'y a que les sorties entières à montrer.
 type MapScope = 'common' | 'full'
@@ -102,6 +118,18 @@ function setMapScope(v: MapScope) {
   if (mapScope.value === v) return
   mapScope.value = v
   applyMapScope(true)
+}
+
+// Carte épinglée : collée sous la navbar pendant qu'on fait défiler les graphiques, pour
+// suivre les repères A / B au survol. Réglage d'appareil, comme l'axe X.
+const PIN_KEY = 'sportsScope.compareMapPinned'
+function loadPinned(): boolean {
+  try { return localStorage.getItem(PIN_KEY) === '1' } catch { return false }
+}
+const mapPinned = ref(loadPinned())
+function togglePinned() {
+  mapPinned.value = !mapPinned.value
+  try { localStorage.setItem(PIN_KEY, mapPinned.value ? '1' : '0') } catch { /* stockage indisponible */ }
 }
 
 // Tronçon commun comparé : 0 = le plus long. Quand les deux sorties partagent plusieurs
@@ -498,6 +526,37 @@ function channelValues(side: CommonSide, key: ChannelKey, weight: number | null 
   return raw
 }
 
+// Mode écart : sens dans lequel B fait mieux (mêmes conventions que le tableau ; null =
+// écart neutre, en gris) et unité des graduations.
+function channelBetter(key: ChannelKey): 'higher' | 'lower' | null {
+  if (key === 'altitude') return null
+  if (key === 'speed') return run.value ? 'lower' : 'higher' // allure : moins de min/km = mieux
+  if (key === 'heartrate') return 'lower'
+  return 'higher'
+}
+const CHANNEL_UNIT: Record<ChannelKey, string> = {
+  altitude: ' m', speed: ' km/h', heartrate: ' bpm', power: ' W', power_wkg: ' W/kg', cadence: '',
+}
+// Écart B − A point à point. Les séries rééchantillonnées (≥ 25 m entre deux points) restent
+// bruitées pour la puissance ou la FC : moyenne glissante centrée sur 5 points, sauf pour
+// l'altitude qui est déjà lisse.
+function diffValues(c: NonNullable<Comparison['common']>, key: ChannelKey): (number | null)[] {
+  const a = channelValues(c.a, key, data.value?.a.weight_kg ?? null)
+  const b = channelValues(c.b, key, data.value?.b.weight_kg ?? null)
+  const raw = c.x.map((_, i) => (a[i] != null && b[i] != null ? (b[i] as number) - (a[i] as number) : null))
+  const half = key === 'altitude' ? 0 : 2
+  const digits = key === 'power_wkg' || (key === 'speed' && run.value) ? 3 : 1
+  return raw.map((v, i) => {
+    if (v == null) return null
+    let sum = 0, n = 0
+    for (let k = Math.max(0, i - half); k <= Math.min(raw.length - 1, i + half); k++) {
+      if (raw[k] != null) { sum += raw[k] as number; n++ }
+    }
+    return +(sum / n).toFixed(digits)
+  })
+}
+function signed(v: number, body: string): string { return `${v > 0 ? '+' : v < 0 ? '−' : ''}${body}` }
+
 // FTP estimée de chaque sortie, en pointillés sur les graphiques de puissance (W et W/kg).
 function ftpLines(key: ChannelKey, xMax: number) {
   if (key !== 'power' && key !== 'power_wkg') return []
@@ -527,6 +586,17 @@ const selectionPlugin = {
     ctx.lineWidth = 1
     ctx.fillRect(x0, chartArea.top, x1 - x0, chartArea.bottom - chartArea.top)
     ctx.strokeRect(x0, chartArea.top, x1 - x0, chartArea.bottom - chartArea.top)
+    // Poignées des bornes : on les attrape pour déplacer le début ou la fin.
+    const gh = Math.min(26, (chartArea.bottom - chartArea.top) * 0.4)
+    const gy = (chartArea.top + chartArea.bottom - gh) / 2
+    ctx.fillStyle = '#ffc107'
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'
+    for (const x of [x0, x1]) {
+      ctx.beginPath()
+      ctx.roundRect(x - 3.5, gy, 7, gh, 3)
+      ctx.fill()
+      ctx.stroke()
+    }
     ctx.restore()
   },
 }
@@ -558,12 +628,38 @@ function bindDrag(el: HTMLCanvasElement) {
     if (lo > 0 && Math.abs(pts[lo - 1].x - v) <= Math.abs(pts[lo].x - v)) lo--
     return lo
   }
+  // Borne de la sélection sous le pointeur : renvoie l'index de l'AUTRE borne, qui reste
+  // fixe pendant qu'on déplace celle-ci (le glisser reprend alors comme une sélection
+  // ancrée sur elle).
+  const edgeAt = (clientX: number, tol: number): number | null => {
+    const sel = selection.value
+    const chart = chartOf()
+    const pts = chart?.data.datasets[0]?.data
+    if (!sel || !chart || !pts?.[sel.from] || !pts?.[sel.to]) return null
+    const px = clientX - el.getBoundingClientRect().left
+    const p0 = chart.scales.x.getPixelForValue(pts[sel.from].x)
+    const p1 = chart.scales.x.getPixelForValue(pts[sel.to].x)
+    const d0 = Math.abs(px - p0), d1 = Math.abs(px - p1)
+    if (d0 <= tol && d0 <= d1) return sel.to
+    if (d1 <= tol) return sel.from
+    return null
+  }
   // Souris : l'index vient de la position du curseur sur l'axe, pas des éléments « survolés »
   // par Chart.js (qui écartent les points sans valeur — une courbe sans FC ne donnait rien).
-  el.addEventListener('mousemove', (e) => { hoverIndex.value = indexAt(e.clientX) })
+  el.addEventListener('mousemove', (e) => {
+    hoverIndex.value = indexAt(e.clientX)
+    el.style.cursor = dragStart != null ? (dragMoved ? 'ew-resize' : '') : (edgeAt(e.clientX, 8) != null ? 'ew-resize' : '')
+  })
   el.addEventListener('mouseleave', () => { if (dragStart == null) hoverIndex.value = null })
   el.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return
+    const fixed = edgeAt(e.clientX, 8)
+    if (fixed != null) {
+      // Prise d'une borne : un relâché sans bouger garde la sélection.
+      dragStart = fixed
+      dragMoved = true
+      return
+    }
     const i = indexAt(e.clientX)
     if (i == null) return
     hoverIndex.value = i
@@ -574,6 +670,10 @@ function bindDrag(el: HTMLCanvasElement) {
   el.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) { touch = null; return }
     const tt = e.touches[0]
+    // Doigt posé sur une borne : on la déplace aussitôt, sans attendre de savoir si le
+    // geste est horizontal (la poignée est une cible explicite).
+    const fixed = edgeAt(tt.clientX, 16)
+    if (fixed != null) { touch = { id: tt.identifier, x: tt.clientX, y: tt.clientY, start: fixed, mode: 'select' }; return }
     const start = indexAt(tt.clientX)
     touch = start == null ? null : { id: tt.identifier, x: tt.clientX, y: tt.clientY, start, mode: 'pending' }
   }, { passive: true })
@@ -682,16 +782,53 @@ async function renderCharts() {
     }))
   }
 
+  const diffMode = chartView.value === 'diff'
   for (const { key, label } of channels.value) {
     const el = canvases[key]
     if (!el) continue
+    if (diffMode) {
+      const better = channelBetter(key)
+      const pace = key === 'speed' && run.value
+      // Au-dessus de zéro, B a plus que A : vert si « plus » est mieux, rouge sinon.
+      const upColor = better == null ? '#6c757d' : better === 'higher' ? GOOD : BAD
+      const downColor = better == null ? '#6c757d' : better === 'higher' ? BAD : GOOD
+      const rgba = (hex: string) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},.18)`
+      charts.push(new Chart(el, {
+        type: 'line',
+        plugins: [selectionPlugin],
+        data: {
+          datasets: [{
+            label: `B − A · ${label}`, data: pts(diffValues(c, key), xsA), borderColor: upColor, borderWidth: 1.5, pointRadius: 0, tension: 0.2,
+            fill: { target: 'origin', above: rgba(upColor), below: rgba(downColor) },
+            segment: { borderColor: (ctx: any) => ((ctx.p1.parsed.y ?? 0) >= 0 ? upColor : downColor) },
+          }],
+        },
+        options: common({
+          scales: {
+            x: { type: 'linear', min: 0, max: xMax, title: { display: false }, ticks: xTicks, grid: { color: grid } },
+            y: {
+              position: 'left',
+              ticks: {
+                maxTicksLimit: 6, color: CHANNEL_DEF[key]?.color,
+                callback: (v: number | string) => {
+                  const n = Number(v)
+                  return pace ? signed(n, formatPace(Math.abs(n))) : signed(n, `${Math.abs(n)}${CHANNEL_UNIT[key]}`)
+                },
+              },
+              grid: { color: grid },
+            },
+          },
+        }),
+      }))
+      continue
+    }
     const reverse = key === 'speed' && run.value
     charts.push(new Chart(el, {
       type: 'line',
       plugins: [selectionPlugin],
       data: {
         datasets: [
-          line(`A · ${label}`, channelValues(c.a, key, data.value?.a.weight_kg ?? null), COLOR_A, xsA, key === 'altitude' ? { fill: 'origin', backgroundColor: 'rgba(13,110,253,.10)' } : {}),
+          line(`A · ${label}`, channelValues(c.a, key, data.value?.a.weight_kg ?? null), COLOR_A, xsA),
           line(`B · ${label}`, channelValues(c.b, key, data.value?.b.weight_kg ?? null), COLOR_B, xsB),
           ...ftpLines(key, xMax),
         ],
@@ -787,6 +924,7 @@ function placeMarker(marker: any, track: [number, number][], frac: number) {
 
 // ── Carte ──────────────────────────────────────────────────────────────────
 const mapEl = ref<HTMLElement | null>(null)
+let mapResizeObserver: ResizeObserver | null = null
 
 function dot(color: string, title = ''): HTMLElement {
   const el = document.createElement('div')
@@ -811,6 +949,12 @@ async function renderMap() {
     attributionControl: false,
   })
   mapInstance.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
+  // La hauteur change quand on épingle la carte : MapLibre ne le voit pas tout seul.
+  mapResizeObserver?.disconnect()
+  if (typeof ResizeObserver !== 'undefined') {
+    mapResizeObserver = new ResizeObserver(() => mapInstance?.resize())
+    mapResizeObserver.observe(mapEl.value)
+  }
   mapInstance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   mapInstance.on('load', () => {
     addTrackLayers(d)
@@ -870,7 +1014,12 @@ function addTrackLayers(d: Comparison) {
 }
 
 onMounted(() => { window.addEventListener('mouseup', endDrag); load() })
-onBeforeUnmount(() => { window.removeEventListener('mouseup', endDrag); destroyAll() })
+onBeforeUnmount(() => {
+  window.removeEventListener('mouseup', endDrag)
+  mapResizeObserver?.disconnect()
+  mapResizeObserver = null
+  destroyAll()
+})
 
 function activityUrl(s: Side): string {
   return s.source === 'imported' ? `/imported_activities/${s.id}` : `/activities/${s.id}`
@@ -927,7 +1076,7 @@ function activityUrl(s: Side): string {
         </div>
       </div>
 
-      <div class="card shadow-sm border-0 mt-3">
+      <div class="card shadow-sm border-0 mt-3" :class="{ 'compare-map-pinned': mapPinned }">
           <div class="card-header activity-card-header d-flex align-items-center justify-content-between gap-2">
             <h3 class="h6 mb-0 d-flex align-items-center gap-2">
               <i class="fa-solid fa-map text-warning" aria-hidden="true"></i>
@@ -939,6 +1088,11 @@ function activityUrl(s: Side): string {
                 <button type="button" class="btn" :class="mapScope === 'full' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="mapScope === 'full'" @click="setMapScope('full')">{{ t('compare.scope_full') }}</button>
               </div>
               <MapStyleDropdown class="map-dropdown-btn" :model-value="mapState.mapStyleId" @update:model-value="setMapStyle" />
+              <button type="button" class="btn btn-sm" :class="mapPinned ? 'btn-warning' : 'btn-outline-secondary'"
+                      :aria-pressed="mapPinned" :title="t(mapPinned ? 'compare.unpin_map' : 'compare.pin_map')"
+                      :aria-label="t(mapPinned ? 'compare.unpin_map' : 'compare.pin_map')" @click="togglePinned">
+                <i class="fa-solid fa-thumbtack" :class="{ 'fa-rotate-by': !mapPinned }" :style="mapPinned ? undefined : { '--fa-rotate-angle': '45deg' }" aria-hidden="true"></i>
+              </button>
             </div>
           </div>
           <div ref="mapEl" class="compare-map"></div>
@@ -948,16 +1102,26 @@ function activityUrl(s: Side): string {
 
       <template v-else>
 
+        <!-- Écart cumulé et courbes superposées dans une seule carte : un seul jeu de
+             réglages (axe X, zoom) pour des graphiques qui partagent survol et sélection. -->
         <div class="card shadow-sm border-0 mt-3">
           <div class="card-header activity-card-header d-flex align-items-center justify-content-between gap-2">
             <h3 class="h6 mb-0 d-flex align-items-center gap-2">
-              <i class="fa-solid fa-stopwatch text-warning" aria-hidden="true"></i>
-              <span>{{ t('compare.gap_title') }}</span>
+              <i class="fa-solid fa-chart-line text-warning" aria-hidden="true"></i>
+              <span>{{ t('compare.charts_title') }}</span>
             </h3>
-            <div class="btn-group btn-group-sm" role="group" :aria-label="t('compare.x_axis')">
-              <button type="button" class="btn" :class="xAxis === 'distance' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="xAxis === 'distance'" @click="setXAxis('distance')">{{ t('compare.x_distance') }}</button>
-              <button type="button" class="btn" :class="xAxis === 'time' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="xAxis === 'time'" @click="setXAxis('time')">{{ t('compare.x_time') }}</button>
-            </div>
+            <span class="d-flex flex-wrap justify-content-end gap-2 align-items-center">
+              <span class="legend-pill" :title="sideTitle(data.a)"><span class="legend-dot" :style="{ background: COLOR_A }"></span>A</span>
+              <span class="legend-pill" :title="sideTitle(data.b)"><span class="legend-dot" :style="{ background: COLOR_B }"></span>B</span>
+              <div class="btn-group btn-group-sm" role="group" :aria-label="t('compare.view_mode')">
+                <button type="button" class="btn" :class="chartView === 'overlay' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="chartView === 'overlay'" @click="setChartView('overlay')">{{ t('compare.view_overlay') }}</button>
+                <button type="button" class="btn" :class="chartView === 'diff' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="chartView === 'diff'" @click="setChartView('diff')">{{ t('compare.view_diff') }}</button>
+              </div>
+              <div class="btn-group btn-group-sm" role="group" :aria-label="t('compare.x_axis')">
+                <button type="button" class="btn" :class="xAxis === 'distance' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="xAxis === 'distance'" @click="setXAxis('distance')">{{ t('compare.x_distance') }}</button>
+                <button type="button" class="btn" :class="xAxis === 'time' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="xAxis === 'time'" @click="setXAxis('time')">{{ t('compare.x_time') }}</button>
+              </div>
+            </span>
           </div>
           <div class="card-body">
             <div class="range-chips d-flex flex-wrap gap-2 align-items-center mb-2">
@@ -966,31 +1130,14 @@ function activityUrl(s: Side): string {
               <button v-if="selection" type="button" class="btn btn-sm btn-outline-warning py-0" @click="zoomToSelection"><i class="fa-solid fa-magnifying-glass-plus me-1" aria-hidden="true"></i>{{ t('compare.zoom_selection') }}</button>
               <button v-if="zoom" type="button" class="btn btn-sm btn-outline-secondary py-0" @click="resetZoom"><i class="fa-solid fa-magnifying-glass-minus me-1" aria-hidden="true"></i>{{ t('compare.zoom_reset') }}</button>
             </div>
-            <p class="small text-body-secondary mb-2">{{ t('compare.delta_hint', { a: labelA, b: labelB }) }}</p>
-            <p class="small text-body-secondary mb-2">{{ t('compare.select_hint') }}</p>
-            <div class="compare-chart"><canvas ref="gapCanvas"></canvas></div>
-          </div>
-        </div>
-
-        <div class="card shadow-sm border-0 mt-3">
-          <div class="card-header activity-card-header d-flex align-items-center justify-content-between gap-2">
-            <h3 class="h6 mb-0 d-flex align-items-center gap-2">
-              <i class="fa-solid fa-chart-line text-warning" aria-hidden="true"></i>
-              <span>{{ t('compare.charts_title') }}</span>
-            </h3>
-            <span class="d-flex gap-2 align-items-center">
-              <span class="legend-pill" :title="sideTitle(data.a)"><span class="legend-dot" :style="{ background: COLOR_A }"></span>A</span>
-              <span class="legend-pill" :title="sideTitle(data.b)"><span class="legend-dot" :style="{ background: COLOR_B }"></span>B</span>
-              <div class="btn-group btn-group-sm" role="group" :aria-label="t('compare.x_axis')">
-                <button type="button" class="btn" :class="xAxis === 'distance' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="xAxis === 'distance'" @click="setXAxis('distance')">{{ t('compare.x_distance') }}</button>
-                <button type="button" class="btn" :class="xAxis === 'time' ? 'btn-warning' : 'btn-outline-secondary'" :aria-pressed="xAxis === 'time'" @click="setXAxis('time')">{{ t('compare.x_time') }}</button>
+            <p class="small text-body-secondary mb-2">{{ t('compare.delta_hint', { a: labelA, b: labelB }) }}<template v-if="chartView === 'diff'"> {{ t('compare.view_diff_hint', { a: labelA, b: labelB }) }}</template> {{ t('compare.select_hint') }}</p>
+            <div class="chart-group">
+              <div class="chart-group-header">
+                <span class="legend-pill legend-pill-static">
+                  <i class="fa-solid fa-stopwatch legend-icon text-warning" aria-hidden="true"></i>{{ t('compare.gap_title') }}
+                </span>
               </div>
-            </span>
-          </div>
-          <div class="card-body">
-            <div v-if="selection || zoom" class="d-flex flex-wrap gap-2 mb-2">
-              <button v-if="selection" type="button" class="btn btn-sm btn-outline-warning py-0" @click="zoomToSelection"><i class="fa-solid fa-magnifying-glass-plus me-1" aria-hidden="true"></i>{{ t('compare.zoom_selection') }}</button>
-              <button v-if="zoom" type="button" class="btn btn-sm btn-outline-secondary py-0" @click="resetZoom"><i class="fa-solid fa-magnifying-glass-minus me-1" aria-hidden="true"></i>{{ t('compare.zoom_reset') }}</button>
+              <div class="compare-chart compare-chart-sm"><canvas ref="gapCanvas"></canvas></div>
             </div>
             <div v-for="ch in channels" :key="ch.key" class="chart-group">
               <div class="chart-group-header">
@@ -1072,6 +1219,15 @@ function activityUrl(s: Side): string {
 
 <style scoped>
 .compare-map { height: 340px; }
+/* Carte épinglée sous la navbar `fixed-top` (hauteur réelle dans --navbar-h), un peu
+   moins haute pour laisser voir les graphiques qui défilent dessous. */
+.compare-map-pinned {
+  position: sticky;
+  top: var(--navbar-h, 4rem);
+  z-index: 3;
+}
+.compare-map-pinned .compare-map { height: min(340px, 38vh); }
+@media (max-width: 575.98px) { .compare-map-pinned .compare-map { height: min(260px, 32vh); } }
 .compare-table { margin-left: 0.75rem; }
 .compare-table td.compare-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .compare-table th, .compare-table td { padding-left: 0.9rem; padding-right: 0.9rem; white-space: nowrap; }

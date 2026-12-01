@@ -484,7 +484,7 @@ const view = computed<CommonData | null>(() => {
   return { ...c, b, delta_s: delta, b_idx: idx }
 })
 
-// ── Course fantôme (axe en temps) ─────────────────────────────────────────
+// ── Course fantôme ─────────────────────────────────────────────────────────
 // Les deux sorties partent ensemble au début de la portion (zoom, sinon tronçon) ; au
 // survol d'un chrono, A et B sont posées là où chacune était à ce chrono : l'écart se lit
 // en mètres sur la carte, au lieu d'en secondes sur la courbe d'écart.
@@ -500,19 +500,31 @@ function posAt(pos: ([number, number] | null)[], f: number): [number, number] | 
   if (!p0 || !p1 || u === 0) return p0 ?? null
   return [p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u]
 }
-// Indice fractionnaire où B a le même chrono (depuis le départ commun) que A en `i`.
-// null si B n'y est pas (il a déjà fini la portion, ou chrono inconnu).
-function raceIndex(c: CommonData, i: number): number | null {
-  const lo = zoom.value?.from ?? 0, hi = zoom.value?.to ?? c.x.length - 1
-  const ta = c.a.time_s, tb = c.b.time_s
-  if (ta[i] == null || ta[lo] == null || tb[lo] == null) return null
-  const target = tb[lo] + (ta[i] - ta[lo])
+// Indice fractionnaire de `ts` où `elapsed` secondes se sont écoulées depuis `lo`.
+// Au-delà de la fin de la portion, la sortie attend à l'arrivée (`hi`). null : chrono inconnu.
+function timeIndex(ts: (number | null)[], lo: number, hi: number, elapsed: number): number | null {
+  const t0 = ts[lo]
+  if (t0 == null) return null
+  if (elapsed <= 0) return lo
+  const target = t0 + elapsed
   for (let k = lo; k < hi; k++) {
-    const t0 = tb[k], t1 = tb[k + 1]
-    if (t0 == null || t1 == null) continue
-    if (target >= t0 && target <= t1) return t1 > t0 ? k + (target - t0) / (t1 - t0) : k
+    const a = ts[k], b = ts[k + 1]
+    if (a == null || b == null) continue
+    if (target >= a && target <= b) return b > a ? k + (target - a) / (b - a) : k
   }
-  return target <= (tb[lo] ?? 0) ? lo : null
+  return hi
+}
+// Course fantôme : A et B au même chrono depuis le départ commun de la portion, quel que
+// soit l'axe. Axe en distance, le chrono est celui de A au point survolé ; axe en temps,
+// c'est l'abscisse du curseur (qui peut dépasser l'arrivée de A si B est plus lent).
+function ghostIndices(c: CommonData, i: number, raceT: number | null): { ia: number; ib: number | null } {
+  const lo = zoom.value?.from ?? 0, hi = zoom.value?.to ?? c.x.length - 1
+  const ta = c.a.time_s
+  let elapsed = raceT
+  if (elapsed == null) elapsed = ta[i] != null && ta[lo] != null ? (ta[i] as number) - (ta[lo] as number) : null
+  if (elapsed == null) return { ia: i, ib: null }
+  const ia = raceT != null ? timeIndex(ta, lo, hi, elapsed) ?? i : i
+  return { ia, ib: timeIndex(c.b.time_s, lo, hi, elapsed) }
 }
 const raceGapM = ref<number | null>(null)
 const raceGapText = computed(() => {
@@ -632,6 +644,9 @@ let mapInstance: any = null
 let markerA: any = null
 let markerB: any = null
 const hoverIndex = ref<number | null>(null)
+// Axe en temps : chrono (s depuis le début de la portion) sous le curseur — c'est lui qui
+// pilote la course fantôme, `hoverIndex` (indice de A) étant borné à l'arrivée de A.
+const hoverRaceT = ref<number | null>(null)
 
 function destroyCharts() {
   charts.forEach((c) => c.destroy())
@@ -747,10 +762,13 @@ function bindDrag(el: HTMLCanvasElement) {
     const px = Math.max(area.left, Math.min(area.right, clientX - el.getBoundingClientRect().left))
     const v = chart.scales.x.getValueForPixel(px)
     if (v == null) return null
+    hoverRaceT.value = xAxis.value === 'time' ? Math.max(0, v) : null
     let lo = 0, hi = pts.length - 1
     while (lo < hi) { const mid = (lo + hi) >> 1; if (pts[mid].x < v) lo = mid + 1; else hi = mid }
     if (lo > 0 && Math.abs(pts[lo - 1].x - v) <= Math.abs(pts[lo].x - v)) lo--
-    return lo
+    // Axe en temps, l'échelle va jusqu'à l'arrivée du plus lent : au-delà de celle de A,
+    // la recherche tomberait hors de la portion zoomée.
+    return Math.max(zoom.value?.from ?? 0, Math.min(zoom.value?.to ?? pts.length - 1, lo))
   }
   // Borne de la sélection sous le pointeur : renvoie l'index de l'AUTRE borne, qui reste
   // fixe pendant qu'on déplace celle-ci (le glisser reprend alors comme une sélection
@@ -774,7 +792,7 @@ function bindDrag(el: HTMLCanvasElement) {
     hoverIndex.value = indexAt(e.clientX)
     el.style.cursor = dragStart != null ? (dragMoved ? 'ew-resize' : '') : (edgeAt(e.clientX, 8) != null ? 'ew-resize' : '')
   })
-  el.addEventListener('mouseleave', () => { if (dragStart == null) hoverIndex.value = null })
+  el.addEventListener('mouseleave', () => { if (dragStart == null) { hoverIndex.value = null; hoverRaceT.value = null } })
   el.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return
     const fixed = edgeAt(e.clientX, 8)
@@ -821,6 +839,7 @@ function bindDrag(el: HTMLCanvasElement) {
     const wasSelecting = touch.mode === 'select'
     touch = null
     hoverIndex.value = null
+    hoverRaceT.value = null
     if (!wasSelecting) {
       // Tap sans glisser : efface, et évite le clic souris émulé (infobulle collée).
       if (e.cancelable) e.preventDefault()
@@ -828,7 +847,7 @@ function bindDrag(el: HTMLCanvasElement) {
     } else if (selection.value && selection.value.to - selection.value.from < 2) selection.value = null
   }
   el.addEventListener('touchend', finish, { passive: false })
-  el.addEventListener('touchcancel', () => { touch = null; hoverIndex.value = null }, { passive: true })
+  el.addEventListener('touchcancel', () => { touch = null; hoverIndex.value = null; hoverRaceT.value = null }, { passive: true })
 }
 function endDrag() {
   if (dragStart == null) return
@@ -967,30 +986,35 @@ async function renderCharts() {
   }
 }
 
-watch(hoverIndex, (i) => {
+watch([hoverIndex, hoverRaceT], ([i]) => {
   if (dragStart != null && i != null && i !== dragStart) {
     dragMoved = true
     selection.value = { from: Math.min(dragStart, i), to: Math.max(dragStart, i) }
   }
-  // Les autres graphiques suivent le survol, et les repères se déplacent sur la carte.
   const c = view.value
-  // Axe en temps : B est pris au même chrono que A (course fantôme), plus au même point.
-  const j = c && i != null && xAxis.value === 'time' ? raceIndex(c, i) : null
-  raceGapM.value = c && i != null && j != null ? valueAt(c.x, j)! - c.x[i] : null
+  const timeMode = xAxis.value === 'time'
+  // Repères de carte : toujours en course fantôme (même chrono), quel que soit l'axe.
+  const g = c && i != null ? ghostIndices(c, i, timeMode ? hoverRaceT.value : null) : null
+  raceGapM.value = c && g && g.ib != null ? valueAt(c.x, g.ib)! - valueAt(c.x, g.ia)! : null
   if (c && mapInstance && markerA && markerB) {
-    if (i == null) { markerA.getElement().style.display = 'none'; markerB.getElement().style.display = 'none' }
+    if (!g) { markerA.getElement().style.display = 'none'; markerB.getElement().style.display = 'none' }
     else {
-      placeMarker(markerA, c.a, c.a_track, i, c.x.length)
-      if (xAxis.value === 'time' && j == null) markerB.getElement().style.display = 'none'
-      else placeMarker(markerB, c.b, c.b_track, j ?? i, c.x.length)
+      placeMarker(markerA, c.a, c.a_track, g.ia, c.x.length)
+      if (g.ib == null) markerB.getElement().style.display = 'none'
+      else placeMarker(markerB, c.b, c.b_track, g.ib, c.x.length)
     }
   }
   // Les graphiques suivent le survol (hors courbes plus courtes, ex. les lignes de FTP).
   charts.forEach((chart) => {
     try {
       if (i == null) { chart.tooltip?.setActiveElements([], {}); chart.setActiveElements([]); chart.update('none'); return }
-      // Courbe de B (axe en temps) : son point au même chrono que A.
-      const at = (ds: any) => (ds.label?.startsWith('B ·') && xAxis.value === 'time' ? (j == null ? -1 : Math.round(j)) : i)
+      // Axe en distance : chaque courbe au km survolé. Axe en temps : chaque sortie à son
+      // point au chrono survolé (A comme B, l'une pouvant être déjà arrivée).
+      const at = (ds: any) => {
+        if (!timeMode || !g) return i
+        if (ds.label?.startsWith('B ·')) return g.ib == null ? -1 : Math.round(g.ib)
+        return Math.round(g.ia)
+      }
       const active = chart.data.datasets
         .map((ds: any, d: number) => ({ datasetIndex: d, index: at(ds), n: ds.data.length }))
         .filter((e: any) => e.index >= 0 && e.n > e.index && chart.data.datasets[e.datasetIndex].data[e.index]?.y != null)

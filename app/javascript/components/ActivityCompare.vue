@@ -212,7 +212,7 @@ function swap() {
 
 // ── Écart final ────────────────────────────────────────────────────────────
 const finalGap = computed(() => {
-  const d = data.value?.common?.delta_s
+  const d = view.value?.delta_s
   if (!d) return null
   const sel = selection.value
   if (sel) {
@@ -398,6 +398,115 @@ function deltaBase(d: (number | null)[], from: number): number | null {
   for (let i = from; i < d.length; i++) if (d[i] != null) return d[i] as number
   return null
 }
+
+// ── Recalage de B sur la portion zoomée ───────────────────────────────────
+// Le serveur place B sur A proportionnellement à la longueur de TOUT le tronçon commun :
+// juste aux deux bouts, dérivant au milieu (GPS, bornes de cellules). Zoomé, on recale
+// B géographiquement : le point de B le plus proche de A au début de la portion, idem à la
+// fin, puis proportionnel entre les deux. Les séries de B sont réinterpolées à ces indices
+// fractionnaires — graphiques, écart, chiffres et repères de carte en profitent tous.
+const RECALAGE_MAX_M = 150
+function nearestOnTrack(pos: ([number, number] | null)[], p: [number, number], guess: number, radius: number): { f: number; d: number } | null {
+  const kx = Math.cos((p[1] * Math.PI) / 180) * 111320, ky = 110540
+  let best: { f: number; d: number } | null = null
+  const lo = Math.max(0, Math.floor(guess - radius)), hi = Math.min(pos.length - 2, Math.ceil(guess + radius))
+  for (let k = lo; k <= hi; k++) {
+    const p0 = pos[k], p1 = pos[k + 1]
+    if (!p0 || !p1) continue
+    const ax = (p0[0] - p[0]) * kx, ay = (p0[1] - p[1]) * ky
+    const bx = (p1[0] - p[0]) * kx, by = (p1[1] - p[1]) * ky
+    const sx = bx - ax, sy = by - ay
+    const len2 = sx * sx + sy * sy
+    const u = len2 > 0 ? Math.min(1, Math.max(0, -(ax * sx + ay * sy) / len2)) : 0
+    const d = Math.hypot(ax + u * sx, ay + u * sy)
+    if (!best || d < best.d) best = { f: k + u, d }
+  }
+  return best
+}
+function sampleAt<T extends number | null>(vals: T[], f: number): T | null {
+  const k = Math.floor(f), u = f - k
+  const v0 = vals[k] ?? null, v1 = vals[k + 1] ?? null
+  if (v0 == null || u === 0) return u < 0.5 || v1 == null ? v0 : v1
+  if (v1 == null) return u < 0.5 ? v0 : null
+  return ((v0 as number) + ((v1 as number) - (v0 as number)) * u) as T
+}
+type CommonData = NonNullable<Comparison['common']> & { b_idx: number[] | null }
+const view = computed<CommonData | null>(() => {
+  const c = data.value?.common
+  if (!c) return null
+  const z = zoom.value
+  const pa = c.a.pos, pb = c.b.pos
+  if (!z || !pa?.length || !pb?.length) return { ...c, b_idx: null }
+  const n = c.x.length
+  const radius = Math.max(8, n * 0.15)
+  const anchor = (i: number): number => {
+    const p = pa[i]
+    const hit = p ? nearestOnTrack(pb, p, i, radius) : null
+    return hit && hit.d <= RECALAGE_MAX_M ? hit.f : i
+  }
+  const fb = anchor(z.from)
+  let fe = anchor(z.to)
+  if (fe <= fb) fe = fb + (z.to - z.from) // fin introuvable : on garde l'étendue d'origine
+  fe = Math.min(fe, n - 1)
+  const span = Math.max(1, z.to - z.from)
+  const idx = c.x.map((_, i) => (i < z.from || i > z.to ? i : fb + ((i - z.from) / span) * (fe - fb)))
+  const remap = <T extends number | null>(vals: T[] | null | undefined) => (vals ? idx.map((f) => sampleAt(vals, f)) : vals ?? null)
+  const b: CommonSide = {
+    ...c.b,
+    time_s: remap(c.b.time_s) as number[],
+    altitude: remap(c.b.altitude), speed: remap(c.b.speed), heartrate: remap(c.b.heartrate),
+    power: remap(c.b.power), cadence: remap(c.b.cadence),
+    pos: idx.map((f) => {
+      const k = Math.floor(f), u = f - k, p0 = pb[k], p1 = pb[k + 1] ?? p0
+      if (!p0 || !p1) return p0 ?? p1 ?? null
+      return [p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u] as [number, number]
+    }),
+  }
+  const delta = c.x.map((_, i) => {
+    const tb = b.time_s[i], ta = c.a.time_s[i]
+    return tb != null && ta != null ? Math.round((tb - ta) * 10) / 10 : null
+  })
+  return { ...c, b, delta_s: delta, b_idx: idx }
+})
+
+// ── Course fantôme (axe en temps) ─────────────────────────────────────────
+// Les deux sorties partent ensemble au début de la portion (zoom, sinon tronçon) ; au
+// survol d'un chrono, A et B sont posées là où chacune était à ce chrono : l'écart se lit
+// en mètres sur la carte, au lieu d'en secondes sur la courbe d'écart.
+function valueAt(vals: (number | null)[], f: number): number | null {
+  const k = Math.floor(f), u = f - k
+  const v0 = vals[k], v1 = vals[k + 1]
+  if (v0 == null) return null
+  return v1 == null || u === 0 ? v0 : v0 + (v1 - v0) * u
+}
+function posAt(pos: ([number, number] | null)[], f: number): [number, number] | null {
+  const k = Math.floor(f), u = f - k
+  const p0 = pos[k], p1 = pos[k + 1]
+  if (!p0 || !p1 || u === 0) return p0 ?? null
+  return [p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u]
+}
+// Indice fractionnaire où B a le même chrono (depuis le départ commun) que A en `i`.
+// null si B n'y est pas (il a déjà fini la portion, ou chrono inconnu).
+function raceIndex(c: CommonData, i: number): number | null {
+  const lo = zoom.value?.from ?? 0, hi = zoom.value?.to ?? c.x.length - 1
+  const ta = c.a.time_s, tb = c.b.time_s
+  if (ta[i] == null || ta[lo] == null || tb[lo] == null) return null
+  const target = tb[lo] + (ta[i] - ta[lo])
+  for (let k = lo; k < hi; k++) {
+    const t0 = tb[k], t1 = tb[k + 1]
+    if (t0 == null || t1 == null) continue
+    if (target >= t0 && target <= t1) return t1 > t0 ? k + (target - t0) / (t1 - t0) : k
+  }
+  return target <= (tb[lo] ?? 0) ? lo : null
+}
+const raceGapM = ref<number | null>(null)
+const raceGapText = computed(() => {
+  const g = raceGapM.value
+  if (g == null) return ''
+  if (Math.abs(g) < 5) return t('compare.race_level', { a: labelA, b: labelB })
+  const dist = Math.abs(g) >= 1000 ? `${(Math.abs(g) / 1000).toFixed(2)} km` : `${Math.round(Math.abs(g))} m`
+  return t(g > 0 ? 'compare.race_ahead' : 'compare.race_behind', { a: labelA, b: labelB, dist })
+})
 // Portion dont le tableau donne les chiffres : la sélection, sinon la portion zoomée.
 const statsRange = computed(() => selection.value ?? zoom.value)
 
@@ -426,11 +535,16 @@ function sliceStats(side: CommonSide, from: number, to: number, distance: number
 }
 
 const commonView = computed(() => {
-  const c = data.value!.common!
+  const c = view.value!
   const sel = statsRange.value
   if (!sel) return { a: c.a.stats, b: c.b.stats, distA: c.distance_m, distB: c.distance_b_m }
   const distA = c.x[sel.to] - c.x[sel.from]
-  const distB = c.distance_m > 0 ? (distA / c.distance_m) * c.distance_b_m : 0
+  // Les points de B sont équidistants sur sa longueur ; recalé, un indice de A tombe sur
+  // un indice fractionnaire de B (`b_idx`).
+  const n = c.x.length
+  const distB = c.b_idx && n > 1
+    ? ((c.b_idx[sel.to] - c.b_idx[sel.from]) / (n - 1)) * c.distance_b_m
+    : c.distance_m > 0 ? (distA / c.distance_m) * c.distance_b_m : 0
   return { a: sliceStats(c.a, sel.from, sel.to, distA), b: sliceStats(c.b, sel.from, sel.to, distB), distA, distB }
 })
 const commonTitle = computed(() => {
@@ -709,7 +823,7 @@ function endDrag() {
 function clearSelection() { selection.value = null }
 
 async function renderCharts() {
-  const c = data.value?.common
+  const c = view.value
   if (!c) return
   if (gapCanvas.value) bindDrag(gapCanvas.value)
   Object.values(canvases).forEach((el) => el && bindDrag(el))
@@ -844,21 +958,27 @@ watch(hoverIndex, (i) => {
     selection.value = { from: Math.min(dragStart, i), to: Math.max(dragStart, i) }
   }
   // Les autres graphiques suivent le survol, et les repères se déplacent sur la carte.
-  const c = data.value?.common
+  const c = view.value
+  // Axe en temps : B est pris au même chrono que A (course fantôme), plus au même point.
+  const j = c && i != null && xAxis.value === 'time' ? raceIndex(c, i) : null
+  raceGapM.value = c && i != null && j != null ? valueAt(c.x, j)! - c.x[i] : null
   if (c && mapInstance && markerA && markerB) {
     if (i == null) { markerA.getElement().style.display = 'none'; markerB.getElement().style.display = 'none' }
     else {
       placeMarker(markerA, c.a, c.a_track, i, c.x.length)
-      placeMarker(markerB, c.b, c.b_track, i, c.x.length)
+      if (xAxis.value === 'time' && j == null) markerB.getElement().style.display = 'none'
+      else placeMarker(markerB, c.b, c.b_track, j ?? i, c.x.length)
     }
   }
   // Les graphiques suivent le survol (hors courbes plus courtes, ex. les lignes de FTP).
   charts.forEach((chart) => {
     try {
       if (i == null) { chart.tooltip?.setActiveElements([], {}); chart.setActiveElements([]); chart.update('none'); return }
+      // Courbe de B (axe en temps) : son point au même chrono que A.
+      const at = (ds: any) => (ds.label?.startsWith('B ·') && xAxis.value === 'time' ? (j == null ? -1 : Math.round(j)) : i)
       const active = chart.data.datasets
-        .map((ds: any, d: number) => ({ datasetIndex: d, index: i, n: ds.data.length }))
-        .filter((e: any) => e.n > i && chart.data.datasets[e.datasetIndex].data[i]?.y != null)
+        .map((ds: any, d: number) => ({ datasetIndex: d, index: at(ds), n: ds.data.length }))
+        .filter((e: any) => e.index >= 0 && e.n > e.index && chart.data.datasets[e.datasetIndex].data[e.index]?.y != null)
         .map(({ datasetIndex, index }: any) => ({ datasetIndex, index }))
       chart.setActiveElements(active)
       chart.tooltip?.setActiveElements(active, { x: 0, y: 0 })
@@ -879,7 +999,7 @@ function sliceTrack(side: CommonSide, track: [number, number][], from: number, t
   return track.slice(lo, hi + 1)
 }
 function updateSelectionMap() {
-  const c = data.value?.common
+  const c = view.value
   if (!mapInstance) return
   const sel = selection.value ?? zoom.value
   const feat = (coords: [number, number][]) => ({
@@ -898,7 +1018,7 @@ watch(selection, () => {
 
 // Zoomé : la carte cadre la portion (sur l'étendue « tronçon commun »).
 function fitMapToZoom() {
-  const c = data.value?.common
+  const c = view.value
   if (!c || !mapInstance) return
   if (!zoom.value) { applyMapScope(true); return }
   if (mapScope.value !== 'common') return
@@ -915,7 +1035,8 @@ function fitMapToZoom() {
 
 function placeMarker(marker: any, side: CommonSide, track: [number, number][], i: number, n: number) {
   const frac = n > 1 ? i / (n - 1) : 0
-  const p = side.pos?.[i] ?? (track.length ? track[Math.min(track.length - 1, Math.round(frac * (track.length - 1)))] : null)
+  const p = (side.pos?.length ? posAt(side.pos, i) : null)
+    ?? (track.length ? track[Math.min(track.length - 1, Math.round(frac * (track.length - 1)))] : null)
   if (!p) return
   marker.setLngLat(p)
   marker.getElement().style.display = 'block'
@@ -1125,6 +1246,7 @@ function activityUrl(s: Side): string {
           <div class="card-body">
             <div class="range-chips d-flex flex-wrap gap-2 align-items-center mb-2">
               <span v-if="finalGapText" class="range-chip" :style="finalGapStyle"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong :style="{ color: 'inherit' }">{{ finalGapText }}</strong></span>
+              <span v-if="raceGapText" class="range-chip"><i class="fa-solid fa-person-running" aria-hidden="true"></i><strong>{{ raceGapText }}</strong></span>
               <span class="range-chip"><i class="fa-solid fa-route" aria-hidden="true"></i><strong>{{ t('compare.common_length', { km: (data.common.distance_m / 1000).toFixed(1) }) }}</strong></span>
               <button v-if="selection" type="button" class="btn btn-sm btn-outline-warning py-0" @click="zoomToSelection"><i class="fa-solid fa-magnifying-glass-plus me-1" aria-hidden="true"></i>{{ t('compare.zoom_selection') }}</button>
               <button v-if="zoom" type="button" class="btn btn-sm btn-outline-secondary py-0" @click="resetZoom"><i class="fa-solid fa-magnifying-glass-minus me-1" aria-hidden="true"></i>{{ t('compare.zoom_reset') }}</button>

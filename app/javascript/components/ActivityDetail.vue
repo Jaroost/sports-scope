@@ -34,6 +34,7 @@ import ActivityZones from './ActivityZones.vue'
 import ActivityStreamExclusions from './ActivityStreamExclusions.vue'
 import ActivitySegments from './ActivitySegments.vue'
 import SegmentCompare from './SegmentCompare.vue'
+import { overlayTrackStore } from '../stores/overlayTrackStore'
 import ActivitySimilar from './ActivitySimilar.vue'
 import StravaUploadButton from './StravaUploadButton.vue'
 
@@ -153,6 +154,9 @@ const effectiveTab = computed(() =>
     ? 'analysis'
     : activeTab.value,
 )
+
+// Le tracé superposé se demande depuis l’onglet Segments : il part avec lui.
+watch(effectiveTab, (tab) => { if (tab !== 'segments') overlayTrackStore.clear() })
 watch(activeTab, (v) => {
   try { localStorage.setItem('sportsScope.activityTab', v) } catch { /* ignore */ }
 })

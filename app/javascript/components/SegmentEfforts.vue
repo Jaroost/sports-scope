@@ -9,6 +9,7 @@ import { formatPace, paceMinPerKm, formatChrono } from '../activityHelpers'
 import SegmentHistoryChart from './SegmentHistoryChart.vue'
 import ReverseBadge from './ReverseBadge.vue'
 import type { SegmentEffort } from '../segmentTypes'
+import { overlayTrackStore, overlayTrackKey, OVERLAY_TRACK_COLOR } from '../stores/overlayTrackStore'
 
 const props = defineProps({
   efforts: { type: Array as PropType<SegmentEffort[]>, default: () => [] },
@@ -26,6 +27,21 @@ const lang = (typeof document !== 'undefined' && document.documentElement.lang) 
 const localePrefix = lang ? `/${lang}` : ''
 
 const chrono = formatChrono
+
+const { track: overlayTrack, loadingKey, failedKey } = overlayTrackStore
+
+function isShown(effort: SegmentEffort): boolean {
+  return overlayTrack.value?.key === overlayTrackKey(effort)
+}
+
+function trackButtonTitle(effort: SegmentEffort): string {
+  if (failedKey.value === overlayTrackKey(effort)) return t('strava.segments.track_error')
+  return t(isShown(effort) ? 'strava.segments.hide_track' : 'strava.segments.show_track')
+}
+
+function toggleTrack(effort: SegmentEffort) {
+  overlayTrackStore.toggle(effort, `${effortDate(effort)} · ${effort.name}`)
+}
 
 // Écart au temps du jour, signé (négatif = ce passage-là était plus rapide).
 function delta(seconds: number, reference: number): string {
@@ -77,6 +93,7 @@ function effortDate(effort: SegmentEffort): string {
                  n'a pas la longueur du segment en tête. -->
             <th scope="col">{{ isRun ? t('strava.stream.pace') : t('strava.stream.velocity_smooth') }}</th>
             <th scope="col"></th>
+            <th scope="col"></th>
           </tr>
         </thead>
         <tbody>
@@ -88,6 +105,7 @@ function effortDate(effort: SegmentEffort): string {
             <td class="fw-semibold">{{ chrono(currentDurationS) }}</td>
             <td class="text-muted">=</td>
             <td class="text-muted small">{{ speed(currentDurationS) }}</td>
+            <td></td>
             <td></td>
           </tr>
           <tr v-for="effort in efforts" :key="`${effort.source}-${effort.external_id}-${effort.started_at}-${effort.duration_s}`">
@@ -104,6 +122,23 @@ function effortDate(effort: SegmentEffort): string {
               <a :href="activityUrl(effort)" class="link-secondary text-decoration-none">
                 {{ effort.name }}
               </a>
+            </td>
+            <td class="text-end">
+              <!-- Rien à superposer pour un autre passage de la sortie affichée. -->
+              <button
+                v-if="!effort.own"
+                type="button" class="btn btn-sm btn-outline-secondary py-0"
+                :style="isShown(effort) ? { background: OVERLAY_TRACK_COLOR, borderColor: OVERLAY_TRACK_COLOR, color: '#fff' } : undefined"
+                :title="trackButtonTitle(effort)"
+                :aria-label="trackButtonTitle(effort)"
+                :aria-pressed="isShown(effort)"
+                :disabled="loadingKey === overlayTrackKey(effort)"
+                @click="toggleTrack(effort)"
+              >
+                <span v-if="loadingKey === overlayTrackKey(effort)" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <i v-else-if="failedKey === overlayTrackKey(effort)" class="fa-solid fa-triangle-exclamation text-danger" aria-hidden="true"></i>
+                <i v-else class="fa-solid fa-map-location-dot" aria-hidden="true"></i>
+              </button>
             </td>
           </tr>
         </tbody>

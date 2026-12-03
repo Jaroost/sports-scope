@@ -29,6 +29,7 @@ import type { LngLat, Climb } from '../routeHelpers'
 import { sportPreferences, userPreferences, routeProfileForSport, turnAnomalyDiameterForSport, mapStyleChain, persistAutoSwitch } from '../userPreferences'
 import { repairAgainstTrack } from '../routeRepair'
 import { buildTooltipHtml } from '../activityTooltip'
+import { overlayTrackStore, OVERLAY_TRACK_COLOR } from '../stores/overlayTrackStore'
 
 const props = defineProps({
   activity: { type: Object as PropType<Record<string, any>>, required: true },
@@ -616,6 +617,20 @@ function installRouteLayers() {
     paint: { 'line-color': '#e5007d', 'line-width': SELECTED_LINE_WIDTH },
   })
 
+  // Tracé d'une autre sortie (onglet Segments) : plus fin que la sélection, pour que
+  // celle-ci reste visible là où les deux se superposent.
+  mapInstance.addSource('overlay-track', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+  })
+  mapInstance.addLayer({
+    id: 'overlay-track-line',
+    type: 'line',
+    source: 'overlay-track',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': OVERLAY_TRACK_COLOR, 'line-width': 3 },
+  })
+
   mapInstance.addSource('selected-route', {
     type: 'geojson',
     data: { type: 'FeatureCollection', features: [] },
@@ -643,6 +658,7 @@ function installRouteLayers() {
   }
 
   refreshExploredRoute()
+  refreshOverlayTrack()
   refreshSelectedRoute()
 }
 
@@ -948,6 +964,16 @@ function refreshExploredRoute() {
   mapInstance.getSource('explored-route').setData({ type: 'FeatureCollection', features })
 }
 
+const overlayTrack = overlayTrackStore.track
+
+function refreshOverlayTrack() {
+  if (!mapInstance || !mapInstance.getSource('overlay-track')) return
+  const coords = overlayTrack.value?.coords
+  mapInstance.getSource('overlay-track').setData(coords
+    ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }
+    : { type: 'FeatureCollection', features: [] })
+}
+
 function refreshSelectedRoute() {
   if (!mapInstance || !mapInstance.getSource('selected-route')) return
   const sel = effectiveSelection.value
@@ -1205,9 +1231,9 @@ async function renderMap() {
 // ni l'autre de rejouer les marqueurs de cols/photos ou les poignées A/B.
 function reinstallRouteColorLayers() {
   if (!mapInstance) return
-  const layers = ['route-direction', FLOW_LAYER, FLOW_HALO_LAYER, 'route-line', 'route-border', 'explored-route-line', 'selected-route-line']
+  const layers = ['route-direction', FLOW_LAYER, FLOW_HALO_LAYER, 'route-line', 'route-border', 'explored-route-line', 'overlay-track-line', 'selected-route-line']
   layers.forEach((id) => { if (mapInstance.getLayer(id)) mapInstance.removeLayer(id) })
-  const sources = ['route', 'route-graded', 'explored-route', 'selected-route']
+  const sources = ['route', 'route-graded', 'explored-route', 'overlay-track', 'selected-route']
   sources.forEach((id) => { if (mapInstance.getSource(id)) mapInstance.removeSource(id) })
   if (mapInstance.hasImage('route-arrow')) mapInstance.removeImage('route-arrow')
   installRouteLayers()
@@ -1309,6 +1335,7 @@ watch(effectiveSelection, () => {
 })
 
 watch(() => props.exploredRanges, refreshExploredRoute)
+watch(overlayTrack, refreshOverlayTrack)
 
 // Les plages arrivent avec le détail de l'activité, parfois après la carte : si le mode
 // « nouvelles routes » est celui choisi, on redessine à leur arrivée.
@@ -1481,6 +1508,13 @@ onBeforeUnmount(() => {
     <div v-if="hasRoute" class="card-body p-0">
       <div class="map-wrap" :class="{ expanded: state.mapExpanded }">
         <div ref="mapEl" class="activity-map"></div>
+        <!-- Légende du tracé superposé : le retirer sans revenir à la ligne du passage. -->
+        <div v-if="overlayTrack" class="overlay-track-legend shadow-sm small">
+          <span class="overlay-track-swatch" :style="{ background: OVERLAY_TRACK_COLOR }" aria-hidden="true"></span>
+          <span class="text-truncate">{{ overlayTrack.name }}</span>
+          <button type="button" class="btn-close" :aria-label="t('strava.segments.hide_track')"
+            :title="t('strava.segments.hide_track')" @click="overlayTrackStore.clear()"></button>
+        </div>
         <div class="map-controls">
           <!-- Groupe 1 : style de fond -->
           <div class="d-flex align-items-stretch gap-1">
@@ -1563,6 +1597,29 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.overlay-track-legend {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 1.75rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 1rem);
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: rgba(var(--bs-body-bg-rgb), 0.92);
+}
+.overlay-track-swatch {
+  flex: none;
+  width: 1rem;
+  height: 0.25rem;
+  border-radius: 2px;
+}
+.overlay-track-legend .btn-close {
+  flex: none;
+  font-size: 0.65rem;
+}
 /* Carte collée sous la navbar `fixed-top` (hauteur réelle mesurée dans --navbar-h,
    elle wrappe sur deux lignes avec beaucoup de menus). Un peu moins haute que
    d'habitude, sinon il ne reste plus de place pour la liste des segments sur un

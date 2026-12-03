@@ -36,7 +36,7 @@ interface CommonSide {
   // [lng, lat] à chaque point de `x` : même point du chemin que les graphiques.
   pos?: ([number, number] | null)[] | null
 }
-interface Stretch { index: number; distance_m: number; a_from_m: number; b_from_m: number }
+interface Stretch { index: number; distance_m: number; a_time_s: number | null; b_time_s: number | null }
 interface Comparison {
   stretches: Stretch[]; stretch: number
   a: Side; b: Side; a_full_track: [number, number][]; b_full_track: [number, number][]
@@ -159,6 +159,16 @@ function pickStretch(i: number) {
   load(true)
 }
 function kmText(m: number): string { return `${(m / 1000).toFixed(1)} km` }
+// Sortie la plus rapide sur un tronçon : mêmes couleurs que l'écart de temps (vert si B
+// est devant, rouge si B est en retard), bleu à égalité.
+function stretchResult(st: Stretch): { variant: string; label: string } {
+  if (st.a_time_s == null || st.b_time_s == null) return { variant: 'secondary', label: '' }
+  const gap = st.b_time_s - st.a_time_s
+  if (Math.abs(gap) < 1) return { variant: 'primary', label: t('compare.stretch_equal') }
+  return gap < 0
+    ? { variant: 'success', label: t('compare.stretch_faster', { side: labelB }) }
+    : { variant: 'danger', label: t('compare.stretch_faster', { side: labelA }) }
+}
 
 const refA = ref(props.a)
 const refB = ref(props.b)
@@ -1226,10 +1236,10 @@ function activityUrl(s: Side): string {
           <p class="small text-body-secondary mb-2">{{ t('compare.stretches_hint') }}</p>
           <div class="d-flex flex-wrap gap-2">
             <button v-for="st in data.stretches" :key="st.index" type="button"
-                    class="btn btn-sm text-start" :class="data.stretch === st.index ? 'btn-warning' : 'btn-outline-secondary'"
+                    class="btn btn-sm text-start" :class="[`btn-outline-${stretchResult(st).variant}`, { active: data.stretch === st.index }]"
                     :aria-pressed="data.stretch === st.index" @click="pickStretch(st.index)">
               <strong>{{ kmText(st.distance_m) }}</strong>
-              <span class="small ms-2">{{ t('compare.stretch_where', { a: kmText(st.a_from_m), b: kmText(st.b_from_m) }) }}</span>
+              <span v-if="stretchResult(st).label" class="small ms-2">{{ stretchResult(st).label }}</span>
             </button>
           </div>
         </div>

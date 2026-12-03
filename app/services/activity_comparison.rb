@@ -106,9 +106,14 @@ class ActivityComparison
 
     a_d0 = Array(@a.track_cells['d'])
     b_d0 = Array(@b.track_cells['d'])
+    a_i0 = Array(@a.track_cells['i'])
+    b_i0 = Array(@b.track_cells['i'])
+    a_time = TrackFingerprint.stream_values(@a.effective_streams, 'time')
+    b_time = TrackFingerprint.stream_values(@b.effective_streams, 'time')
     stretches = aligns.each_with_index.map do |al, i|
       { index: i, distance_m: (a_d0[al[:a_end]].to_f - a_d0[al[:a_start]].to_f).round,
-        a_from_m: a_d0[al[:a_start]].to_f.round, b_from_m: b_d0[al[:b_start]].to_f.round }
+        a_time_s: elapsed(a_time, a_i0[al[:a_start]], a_i0[al[:a_end]]),
+        b_time_s: elapsed(b_time, b_i0[al[:b_start]], b_i0[al[:b_end]]) }
     end
     index = @stretch.clamp(0, aligns.length - 1)
     align = aligns[index]
@@ -189,6 +194,13 @@ class ActivityComparison
     return nil unless gid
 
     @user.bikes.find_by(strava_gear_id: gid)&.name || @user.strava_gears.find_by(gear_id: gid)&.name
+  end
+
+  # Temps écoulé entre deux indices de stream, ou nil sans canal temps.
+  def elapsed(time, from, to)
+    t0 = time && time[from.to_i]
+    t1 = time && time[to.to_i]
+    t0 && t1 ? (t1.to_f - t0.to_f).round : nil
   end
 
   # Séries brutes (distance, temps, canaux) restreintes à la plage de stream.

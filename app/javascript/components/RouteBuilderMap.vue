@@ -34,7 +34,7 @@ import type { Climb, ClimbLocality, Coord, LngLat } from '../routeHelpers'
 import { buildCoordPopupContent, attachLongPress } from '../mapCoordPopup'
 import { createScaledMarkerGroup, mergeOverlappingMarkers, MARKER_SCALE_VAR } from '../mapMarkerGroup'
 import {
-  escapeHtml, googleMapsUrl, popupHeaderHtml, popupLinkHtml, popupMapLinksHtml, popupOpeningHoursHtml,
+  escapeHtml, googleMapsUrl, osmUrl, popupHeaderHtml, popupLinkHtml, popupMapLinksHtml, popupOpeningHoursHtml,
 } from '../placePopup'
 import { useMapLocation } from '../composables/useMapLocation'
 import { useMapRadar } from '../composables/useMapRadar'
@@ -1237,6 +1237,10 @@ function showRoutePointPopup(lng: number, lat: number) {
       <i class="fa-solid fa-street-view" aria-hidden="true"></i>
       <span>${t('routes.street_view')}</span>
     </a>
+    <a class="wp-tooltip-action" href="${osmUrl(lat, lng)}" target="_blank" rel="noopener noreferrer">
+      <i class="fa-solid fa-map" aria-hidden="true"></i>
+      <span>OpenStreetMap</span>
+    </a>
     <a class="wp-tooltip-action wp-tooltip-action--komoot" href="${komootUrl}" target="_blank" rel="noopener noreferrer">
       <i class="fa-solid fa-person-biking" aria-hidden="true"></i>
       <span>Komoot</span>
@@ -2390,6 +2394,10 @@ function refreshWaypointMarkers() {
       <i class="fa-solid fa-street-view" aria-hidden="true"></i>
       <span>${t('routes.street_view')}</span>
     </a>`
+    const osmBtn = `<a class="wp-tooltip-action" href="${osmUrl(w.lat, w.lng)}" target="_blank" rel="noopener noreferrer">
+      <i class="fa-solid fa-map" aria-hidden="true"></i>
+      <span>OpenStreetMap</span>
+    </a>`
     const komootBtn = `<a class="wp-tooltip-action wp-tooltip-action--komoot" href="${komootUrl}" target="_blank" rel="noopener noreferrer">
       <i class="fa-solid fa-person-biking" aria-hidden="true"></i>
       <span>Komoot</span>
@@ -2410,7 +2418,8 @@ function refreshWaypointMarkers() {
     const commonBody = `
       ${ro ? '' : returnBtn + freeBtn}
       ${gmapsBtn}
-      ${streetViewBtn}`
+      ${streetViewBtn}
+      ${osmBtn}`
 
     // Groupe « Autres » : replié par défaut. « Supprimer » n'y est pas — il reste
     // toujours visible sous les deux groupes.
@@ -2532,7 +2541,17 @@ function startLiveReroute(push: () => void): () => void {
 }
 
 function attachWaypointDrag(el: HTMLElement, marker: any, idx: number) {
+  // Clic molette : bascule le point entre libre et ancré à la route.
+  el.addEventListener('auxclick', (ev: MouseEvent) => {
+    if (ev.button !== 1) return
+    if ((ev.target as Element).closest('.wp-tooltip')) return
+    ev.preventDefault(); ev.stopPropagation()
+    toggleWaypointFree(idx)
+  })
+
   el.addEventListener('mousedown', (ev: MouseEvent) => {
+    // Bouton du milieu : empêche le défilement automatique du navigateur.
+    if (ev.button === 1 && !(ev.target as Element).closest('.wp-tooltip')) ev.preventDefault()
     if (ev.button !== 0) return
     if ((ev.target as Element).closest('.wp-tooltip')) return
     ev.preventDefault(); ev.stopPropagation()

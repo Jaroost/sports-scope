@@ -8,13 +8,8 @@ import { t } from './i18n'
 import { streetViewUrl, probeStreetViewLink } from './streetView'
 import {
   popupHeaderHtml, popupLinkHtml, popupActionHtml, popupMapLinksHtml, popupCoordsRowHtml,
-  googleMapsUrl,
+  googleMapsUrl, osmUrl,
 } from './placePopup'
-
-// Zoom d'ouverture d'OpenStreetMap : assez près pour voir les attributs d'un chemin
-// (nom, surface, accès), sans dépendre du zoom de notre propre carte — on vient
-// regarder un point précis, pas retrouver le cadrage qu'on avait.
-const OSM_ZOOM = 17
 
 // Copie un texte dans le presse-papier (avec repli execCommand sur les contextes non
 // sécurisés) et bascule brièvement l'icône du bouton en « coché » comme accusé.
@@ -57,9 +52,6 @@ export function buildCoordPopupContent(
   const svUrl = streetViewUrl(lat, lng, heading)
   // OpenStreetMap au point cliqué : c'est la source des données de routage, on y va pour
   // vérifier le terrain (un chemin manquant, un sens interdit) ou pour le corriger.
-  // `mlat/mlon` pose le marqueur, le fragment cadre la vue — sans lui, OSM ouvrirait
-  // sur la dernière position mémorisée du visiteur.
-  const osmUrl = `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lng.toFixed(6)}#map=${OSM_ZOOM}/${lat.toFixed(5)}/${lng.toFixed(5)}`
   const wrap = document.createElement('div')
   wrap.className = 'place-popup'
   const addAction = onAddToRoute
@@ -70,7 +62,7 @@ export function buildCoordPopupContent(
     ${addAction}
     ${popupCoordsRowHtml(lat, lng)}
     ${popupMapLinksHtml(googleMapsUrl(lat, lng), svUrl)}
-    ${popupLinkHtml({ href: osmUrl, icon: 'fa-solid fa-map', label: 'OpenStreetMap' })}`
+    ${popupLinkHtml({ href: osmUrl(lat, lng), icon: 'fa-solid fa-map', label: 'OpenStreetMap' })}`
   wrap.querySelector('.place-popup-close')?.addEventListener('click', onClose)
   wrap.querySelector('.place-popup-link--add-route')?.addEventListener('click', (ev) => {
     ev.stopPropagation(); ev.preventDefault()

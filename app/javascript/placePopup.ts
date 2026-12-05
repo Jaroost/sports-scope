@@ -22,6 +22,17 @@ export function googleMapsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps?q=${lat},${lng}`
 }
 
+// Zoom d'ouverture d'OpenStreetMap : assez près pour voir les attributs d'un chemin
+// (nom, surface, accès), sans dépendre du zoom de notre propre carte — on vient
+// regarder un point précis, pas retrouver le cadrage qu'on avait.
+const OSM_ZOOM = 17
+
+/** Lien OpenStreetMap : `mlat/mlon` pose le marqueur, le fragment cadre la vue — sans lui,
+ *  OSM ouvrirait sur la dernière position mémorisée du visiteur. */
+export function osmUrl(lat: number, lng: number): string {
+  return `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lng.toFixed(6)}#map=${OSM_ZOOM}/${lat.toFixed(5)}/${lng.toFixed(5)}`
+}
+
 // En-tête : le nom du lieu et la croix de fermeture. Le titre est échappé ici — l'appelant
 // passe du texte, jamais du balisage.
 export function popupHeaderHtml(title: string): string {

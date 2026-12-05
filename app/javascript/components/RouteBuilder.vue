@@ -8,7 +8,8 @@ import { routeStore } from '../stores/routeStore'
 import { selectionStore } from '../stores/selectionStore'
 import { placesStore } from '../stores/placesStore'
 import { POI_CATEGORIES, isPointType, categoryForType } from '../poiCategories'
-import { haversine, buildDistancesM, buildVertexGrid, downsample, densifyGeometry, formatDuration, formatDistancePrecise, geomIdxForKm, computeGainLoss, turnsFromVoiceHints, detectTurnAnomalies, detectUturnAnomalies, UTURN_ACCEPT_RADIUS_M, nearestGeomIndex, projectOnRoute, shareVersionParam, fillDefaultClimbNames } from '../routeHelpers'
+import { haversine, buildDistancesM, buildVertexGrid, densifyGeometry, formatDuration, formatDistancePrecise, geomIdxForKm, computeGainLoss, turnsFromVoiceHints, detectTurnAnomalies, detectUturnAnomalies, UTURN_ACCEPT_RADIUS_M, nearestGeomIndex, projectOnRoute, shareVersionParam, fillDefaultClimbNames } from '../routeHelpers'
+import { routeElevations } from '../terrainTiles'
 import type { Coord, LngLat, TurnAnomaly } from '../routeHelpers'
 import type { Sport } from '../userPreferences'
 import { turnAnomalyDiameterForSport, snapWarnDistanceForSport, routeProfileForSport, mapStyleChain } from '../userPreferences'
@@ -356,22 +357,6 @@ function isEditMode() {
   return routeStore.currentId.value != null
 }
 
-function interpolateElevation(fullCoords: any[], sampled: any[], sampledEle: number[]) {
-  const total = fullCoords.length
-  const step = total / sampled.length
-  for (let i = 0; i < total; i++) {
-    const s = i / step
-    const lo = Math.floor(s)
-    const hi = Math.min(lo + 1, sampled.length - 1)
-    const f = s - lo
-    const eLo = sampledEle[lo]
-    const eHi = sampledEle[hi]
-    if (eLo == null || eHi == null) fullCoords[i][2] = eLo ?? eHi ?? null
-    else fullCoords[i][2] = eLo + (eHi - eLo) * f
-  }
-  routeStore.geometry.value = fullCoords.slice()
-}
-
 // ─── Places fetch ─────────────────────────────────────────────────────────────
 
 async function fetchImportantPlaces() {
@@ -530,7 +515,7 @@ async function recomputeRoute() {
     // ce qui les rend insensibles à la concaténation des tronçons comme à la densification.
     routeStore.voiceHints.value = routed.voiceHints
     // Les tronçons droits (points libres) ne contiennent que leurs extrémités : on les
-    // densifie pour qu'open-meteo échantillonne le relief le long de la ligne.
+    // densifie pour que le profil suive le relief le long de la ligne.
     routeStore.geometry.value = routed.hasStraight
       ? densifyGeometry(routed.geometry)
       : routed.geometry
@@ -553,7 +538,7 @@ async function recomputeRoute() {
 
     // BRouter ne renvoie pas d'altitude pour les tronçons « straight » (points libres).
     // On ne se fie aux altitudes inline que si TOUS les points en ont ; sinon on
-    // interroge open-meteo pour combler les trous (sans quoi le dénivelé serait faux).
+    // lit le relief (tuiles terrarium) pour combler les trous (sans quoi le dénivelé serait faux).
     const hasInlineElevation = routeStore.geometry.value.every((c) => c[2] != null)
     if (hasInlineElevation) {
       routeStore.recomputeGain()
@@ -587,18 +572,10 @@ async function fetchElevation(token: number) {
   if (!routeStore.geometry.value.length) return
   routeStore.isFetchingElevation.value = true
   try {
-    const coords = routeStore.geometry.value
-    const sampled = downsample(coords, 100)
-    const lats = sampled.map((c) => (c[1] as number).toFixed(5)).join(',')
-    const lngs = sampled.map((c) => (c[0] as number).toFixed(5)).join(',')
-    const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`
-    const res = await fetch(url)
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const data = await res.json()
+    const coords = toRaw(routeStore.geometry.value)
+    const elev = await routeElevations(coords)
     if (token !== recomputeToken) return
-    const elev = Array.isArray(data.elevation) ? data.elevation : []
-    if (elev.length !== sampled.length) throw new Error('elevation size mismatch')
-    interpolateElevation(coords as any[], sampled as any[], elev)
+    routeStore.geometry.value = coords.map((c, i) => [c[0], c[1], elev[i]])
     routeStore.recomputeGain()
     // Le tracé et les cols ont été rendus avant l'arrivée des altitudes (BRouter n'en
     // fournit pas pour les tronçons libres) : on recolore selon la pente et on réinstalle

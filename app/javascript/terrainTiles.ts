@@ -1,9 +1,13 @@
 // Lecture d'altitudes dans les tuiles terrarium (AWS, les mêmes que la 3D des cartes),
 // côté JS et sans moteur de carte : détection de sommet en navigation libre
-// (freeClimbSummit.ts) et calcul soleil / ombre d'un itinéraire (sunExposure.ts).
+// (freeClimbSummit.ts), calcul soleil / ombre (sunExposure.ts) et altitudes d'un
+// itinéraire à points libres (RouteBuilder.vue).
 //
 // Les tuiles sont décodées une fois en altitudes (Float32Array) et gardées en mémoire,
 // toutes zooms confondues, dans la limite de MAX_CACHED (les plus anciennes sortent).
+
+import { haversine } from './routeHelpers'
+import type { Coord, LngLat } from './routeHelpers'
 
 const TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
 const MAX_CACHED = 400
@@ -96,4 +100,59 @@ export function elevationAt(loaded: Map<string, TerrainTile>, z: number, lng: nu
   const px = Math.min(tile.size - 1, Math.floor((x - tx) * tile.size))
   const py = Math.min(tile.size - 1, Math.floor((y - ty) * tile.size))
   return tile.ele[py * tile.size + px]
+}
+
+// Zoom et pas d'échantillonnage du profil d'un itinéraire. Le pas évite que le bruit du
+// modèle de terrain, lu à chaque sommet du tracé, gonfle le dénivelé.
+const PROFILE_Z = 12
+const PROFILE_STEP_M = 100
+
+/** Altitude interpolée entre les quatre pixels voisins (sans marches d'un pixel à l'autre). */
+function smoothElevationAt(loaded: Map<string, TerrainTile>, z: number, lng: number, lat: number): number | null {
+  const { x, y } = tileXY(z, lng, lat)
+  const tx = Math.floor(x)
+  const ty = Math.floor(y)
+  const tile = loaded.get(tileKey(z, tx, ty))
+  if (!tile) return null
+  // Aux bords de la tuile on reste sur le dernier pixel : pas besoin de la voisine.
+  const max = tile.size - 1
+  const px = Math.max(0, Math.min(max, (x - tx) * tile.size - 0.5))
+  const py = Math.max(0, Math.min(max, (y - ty) * tile.size - 0.5))
+  const x0 = Math.floor(px)
+  const y0 = Math.floor(py)
+  const x1 = Math.min(max, x0 + 1)
+  const y1 = Math.min(max, y0 + 1)
+  const at = (i: number, j: number) => tile.ele[j * tile.size + i]
+  const top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * (px - x0)
+  const bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * (px - x0)
+  return top + (bottom - top) * (py - y0)
+}
+
+/**
+ * Altitude de chaque sommet d'un tracé : le relief est lu tous les PROFILE_STEP_M puis
+ * interpolé selon la distance. Rejette si une tuile manque (profil troué = dénivelé faux).
+ */
+export async function routeElevations(coords: Coord[]): Promise<number[]> {
+  const dist = [0]
+  for (let i = 1; i < coords.length; i++) dist.push(dist[i - 1] + haversine(coords[i - 1], coords[i]))
+
+  const samples: number[] = [0]
+  for (let i = 1; i < coords.length; i++) {
+    if (i === coords.length - 1 || dist[i] - dist[samples[samples.length - 1]] >= PROFILE_STEP_M) samples.push(i)
+  }
+
+  const points: LngLat[] = samples.map((i) => [coords[i][0], coords[i][1]])
+  const keys = new Set(points.map((p) => tileKeyAt(PROFILE_Z, p[0], p[1])))
+  const tiles = await loadTerrainTiles(keys)
+  if (tiles.size < keys.size) throw new Error('terrain tiles unavailable')
+  const ele = points.map((p) => smoothElevationAt(tiles, PROFILE_Z, p[0], p[1]) as number)
+
+  let s = 0
+  return dist.map((d) => {
+    while (s < samples.length - 2 && d > dist[samples[s + 1]]) s++
+    const next = Math.min(s + 1, samples.length - 1)
+    const span = dist[samples[next]] - dist[samples[s]]
+    const f = span > 0 ? (d - dist[samples[s]]) / span : 0
+    return ele[s] + (ele[next] - ele[s]) * f
+  })
 }

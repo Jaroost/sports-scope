@@ -116,7 +116,7 @@ export function formatDuration(totalSec: number): string {
 
 // Densifie les longs tronçons (typiquement les lignes droites « straight » de BRouter
 // entre points libres, qui ne contiennent que leurs deux extrémités) en insérant des
-// points interpolés linéairement avec une altitude nulle, à combler ensuite par open-meteo.
+// points interpolés linéairement avec une altitude nulle, à combler ensuite par le relief (terrainTiles.ts).
 // Les tronçons routés sont déjà denses : seuls les écarts > spacingM gagnent des points.
 // Les points d'origine sont tous conservés, l'indexage des waypoints reste donc valide.
 export function densifyGeometry(coords: Coord[], spacingM = 100): Coord[] {

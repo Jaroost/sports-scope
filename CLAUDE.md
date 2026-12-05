@@ -266,7 +266,11 @@ long des lignes de la couche `transportation` des tuiles vectorielles
 Le résultat est le champ `path` (`[[lng, lat], …]`) d'un waypoint `free` : `routeLegs`
 l'utilise tel quel tant que ses extrémités touchent les deux points (3 m), dans un sens ou
 dans l'autre ; sinon le tronçon redevient une droite. Il voyage dans `routes.waypoints`
-(`clean_waypoint_path`) et dans les extensions GPX. « Corriger dans OSM » (`osmEditUrl`)
+(`clean_waypoint_path`) et dans les extensions GPX. Le champ `forks`
+(`[[lng, lat, cap d'une autre branche, …], …]`) garde les embranchements croisés :
+`forkHints` (`brouterLegs.ts`) en tire les indications de virage dans le sens du parcours
+(virage à ≥ 30°, « serrer » à une fourche prise tout droit), et `junctionHint` ajoute le
+virage aux raccords. Un chemin relevé avant ce champ doit être resuivi pour les avoir. « Corriger dans OSM » (`osmEditUrl`)
 ouvre l'éditeur iD sur le point.
 
 ## Couverture des fonds de carte régionaux

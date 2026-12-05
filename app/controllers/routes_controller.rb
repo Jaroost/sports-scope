@@ -253,7 +253,11 @@ class RoutesController < ApplicationController
       wp["free"] = true if h["free"] || h[:free]
       wp["uturn_ok"] = true if h["uturn_ok"] || h[:uturn_ok]
       path = clean_waypoint_path(h["path"] || h[:path])
-      wp["path"] = path if wp["free"] && path
+      if wp["free"] && path
+        wp["path"] = path
+        forks = clean_waypoint_forks(h["forks"] || h[:forks])
+        wp["forks"] = forks if forks
+      end
       wp
     end.compact
   end
@@ -268,6 +272,15 @@ class RoutesController < ApplicationController
       p.is_a?(Array) && p.size == 2 && p.all?(Numeric) && p[0].abs <= 180 && p[1].abs <= 90
     end
     raw.map { |lng, lat| [ lng.to_f, lat.to_f ] } if valid
+  end
+
+  # Embranchements de ce chemin : [[lng, lat, cap d'une autre branche, …], …].
+  def clean_waypoint_forks(raw)
+    return unless raw.is_a?(Array) && raw.size.between?(1, MAX_WAYPOINT_PATH_POINTS)
+    valid = raw.all? do |f|
+      f.is_a?(Array) && f.size.between?(3, 12) && f.all?(Numeric) && f[0].abs <= 180 && f[1].abs <= 90
+    end
+    raw if valid
   end
 
   MAX_ACCEPTED_UTURNS = 200
@@ -569,6 +582,8 @@ class RoutesController < ApplicationController
       attrs << ' uturn_ok="true"' if w["uturn_ok"] || w[:uturn_ok]
       path = clean_waypoint_path(w["path"] || w[:path])
       attrs << %( path="#{path.map { |p| p.join(",") }.join(" ")}") if path
+      forks = path && clean_waypoint_forks(w["forks"] || w[:forks])
+      attrs << %( forks="#{forks.map { |f| f.join(",") }.join(" ")}") if forks
       "      <ss:wp #{attrs}/>"
     end
     return [] if rows.empty?

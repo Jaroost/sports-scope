@@ -8,7 +8,7 @@
 // Sans DOM, contrairement au parsing GPX qui a besoin de `DOMParser` : c'est ce qui
 // rend la règle testable, vitest tournant en `environment: node`.
 
-export type ImportWaypoint = { lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][] }
+export type ImportWaypoint = { lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][]; forks?: number[][] }
 
 // Plafond des waypoints transmis au créateur en échantillonnant une trace.
 // 25 laisse de la marge pour en insérer d'autres au glisser une fois l'itinéraire chargé.

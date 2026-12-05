@@ -23,6 +23,10 @@ const EXCLUDED = /rail|transit|ferry|aerialway|gondola|cable|pier|motorway|trunk
 // À longueur proche, on préfère le sentier à la route : c'est lui qu'on vient chercher.
 const TRAILS = new Set(['path', 'track'])
 const ROAD_PENALTY = 1.5
+// Cap d'une branche d'embranchement : relevé à cette distance du nœud.
+const BRANCH_M = 15
+// Branche en cul-de-sac plus courte que ceci : débord de tracé, pas un embranchement.
+const STUB_M = 8
 
 // Coordonnées de travail : mètres locaux autour du point de départ.
 type Pt = [number, number]
@@ -94,8 +98,46 @@ class Graph {
     }
   }
 
-  /** Dijkstra ; renvoie la suite des points, ou null si les deux nœuds ne sont pas reliés. */
-  shortest(from: number, to: number): Pt[] | null {
+  /**
+   * Embranchements d'un chemin (suite de nœuds) : le point et le cap (degrés, 0 = nord)
+   * de chaque branche que le chemin ne prend pas.
+   */
+  forks(path: number[]): Array<{ point: Pt; bearings: number[] }> {
+    const adj = this.nodes.map(() => new Set<number>())
+    for (const { a, b } of this.edges) {
+      adj[a].add(b)
+      adj[b].add(a)
+    }
+    const out: Array<{ point: Pt; bearings: number[] }> = []
+    for (let i = 1; i < path.length - 1; i++) {
+      const origin = this.nodes[path[i]]
+      const bearings: number[] = []
+      for (const first of adj[path[i]]) {
+        if (first === path[i - 1] || first === path[i + 1]) continue
+        let prev = path[i]
+        let node = first
+        let length = 0
+        const seen = new Set([prev])
+        for (;;) {
+          length += Math.hypot(this.nodes[node][0] - this.nodes[prev][0], this.nodes[node][1] - this.nodes[prev][1])
+          if (length >= BRANCH_M || seen.has(node)) break
+          seen.add(node)
+          const next = [...adj[node]].find((n) => n !== prev)
+          if (next === undefined) break
+          prev = node
+          node = next
+        }
+        if (length < STUB_M && adj[node].size === 1) continue
+        const [x, y] = this.nodes[node]
+        bearings.push(Math.round((Math.atan2(x - origin[0], y - origin[1]) * 180) / Math.PI))
+      }
+      if (bearings.length) out.push({ point: origin, bearings })
+    }
+    return out
+  }
+
+  /** Dijkstra ; renvoie la suite des nœuds, ou null si les deux ne sont pas reliés. */
+  shortest(from: number, to: number): number[] | null {
     const adj: Array<Array<[number, number]>> = this.nodes.map(() => [])
     for (const { a, b, factor } of this.edges) {
       const w = Math.hypot(this.nodes[a][0] - this.nodes[b][0], this.nodes[a][1] - this.nodes[b][1]) * factor
@@ -146,8 +188,8 @@ class Graph {
       }
     }
     if (dist[to] === Infinity) return null
-    const path: Pt[] = []
-    for (let n = to; n !== -1; n = prev[n]) path.push(this.nodes[n])
+    const path: number[] = []
+    for (let n = to; n !== -1; n = prev[n]) path.push(n)
     return path.reverse()
   }
 }
@@ -179,8 +221,14 @@ export class SwissPathError extends Error {
   }
 }
 
-/** Tracé [lng, lat] de `from` à `to` (extrémités comprises) le long des chemins swisstopo. */
-export async function followSwissPath(from: LngLat, to: LngLat): Promise<LngLat[]> {
+// Embranchement d'un chemin suivi : [lng, lat, cap d'une autre branche, …].
+export type Fork = number[]
+
+/**
+ * Tracé [lng, lat] de `from` à `to` (extrémités comprises) le long des chemins swisstopo,
+ * et les embranchements rencontrés, d'où sont tirées les indications de virage.
+ */
+export async function followSwissPath(from: LngLat, to: LngLat): Promise<{ path: LngLat[]; forks: Fork[] }> {
   const mPerLat = 111_320
   const mPerLng = mPerLat * Math.cos((from[1] * Math.PI) / 180)
   const local = (p: LngLat): Pt => [(p[0] - from[0]) * mPerLng, (p[1] - from[1]) * mPerLat]
@@ -236,5 +284,8 @@ export async function followSwissPath(from: LngLat, to: LngLat): Promise<LngLat[
   const end = snap(to)
   const path = graph.shortest(start, end)
   if (!path) throw new SwissPathError('no_path')
-  return [from, ...path.map(geo), to]
+  return {
+    path: [from, ...path.map((n) => geo(graph.nodes[n])), to],
+    forks: graph.forks(path).map((f) => [...geo(f.point), ...f.bearings]),
+  }
 }

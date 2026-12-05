@@ -52,7 +52,13 @@ function parseSportsScopeWaypoints(doc: Document): ImportWaypoint[] {
     const path = (nodes[i].getAttribute('path') || '').split(' ')
       .map((p) => p.split(',').map(Number) as [number, number])
       .filter(([x, y]) => isValidLngLat(x, y))
-    if (wp.free && path.length >= 2) wp.path = path
+    if (wp.free && path.length >= 2) {
+      wp.path = path
+      const forks = (nodes[i].getAttribute('forks') || '').split(' ')
+        .map((f) => f.split(',').map(Number))
+        .filter((f) => f.length >= 3 && f.every(Number.isFinite))
+      if (forks.length) wp.forks = forks
+    }
     out.push(wp)
   }
   return out

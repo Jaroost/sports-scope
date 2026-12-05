@@ -1819,6 +1819,8 @@ fr:
     layer_markers: "Repères"
     layer_pois: "Points d'intérêt"
     layer_grade: "Couleurs de pente"
+    layer_turns: "Intersections"
+    turn_silent_fork: "Embranchement sans annonce"
     sun:
       layer: "Soleil / ombre"
       departure: "Heure de départ"

@@ -16,7 +16,7 @@ class RouteStore {
   // `free` : le tronçon ENTRANT du point est tracé en ligne droite (cf. reverseWaypoints).
   // `uturn_ok` : l'utilisateur assume le demi-tour que ce point provoque (aller-retour
   // délibéré) — purement informatif, n'affecte pas le routage (cf. detectUturnAnomalies).
-  readonly waypoints = ref<Array<{ lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][] }>>([])
+  readonly waypoints = ref<Array<{ lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][]; forks?: number[][] }>>([])
   // Demi-tours du tracé assumés par l'auteur mais qui ne tombent PAS sur un point
   // d'étape (ceux-là portent `uturn_ok` sur le waypoint). Ancrés par coordonnée,
   // réappariés au demi-tour détecté par proximité à chaque recalcul du tracé

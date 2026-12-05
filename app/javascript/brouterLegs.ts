@@ -34,6 +34,8 @@ export interface LegWaypoint {
   free?: boolean
   // Tronçon entrant libre qui suit un chemin relevé hors OSM (swissPaths.ts) : [lng, lat].
   path?: [number, number][]
+  // Embranchements de `path` (swissPaths.ts) : [lng, lat, cap d'une autre branche, …].
+  forks?: number[][]
 }
 
 // Le tracé mémorisé ne vaut que s'il relie encore les deux points (dans un sens ou dans
@@ -50,7 +52,61 @@ function storedLeg(from: LegWaypoint, to: LegWaypoint): Leg | null {
   if (!coords) return null
   let lengthM = 0
   for (let i = 1; i < coords.length; i++) lengthM += haversine(coords[i - 1], coords[i])
-  return { coords, lengthM, hints: [] }
+  return { coords, lengthM, hints: forkHints(coords, to.forks ?? []), followed: true }
+}
+
+// Écart de cap en deçà duquel on considère aller tout droit.
+const STRAIGHT_DEG = 30
+// Une autre branche à moins de ceci de la nôtre, quand on va tout droit : fourche.
+const FORK_DEG = 50
+// Distance sur laquelle on relève le cap avant et après un point du tracé.
+const BEARING_SPAN_M = 15
+
+// Cap entre le sommet `from` et le premier sommet à BEARING_SPAN_M dans le sens `step`.
+function headingPoint(coords: number[][], from: number, step: 1 | -1): number[] {
+  let i = from
+  let d = 0
+  while (d < BEARING_SPAN_M && coords[i + step]) {
+    d += haversine([coords[i][0], coords[i][1]], [coords[i + step][0], coords[i + step][1]])
+    i += step
+  }
+  return coords[i]
+}
+
+// Commande BRouter d'un virage franc, d'après l'écart de cap (positif = à droite).
+function turnCmd(angle: number): number {
+  const a = Math.abs(angle)
+  const right = angle > 0
+  if (a >= UTURN_MIN_DEG) return CMD_UTURN
+  if (a >= 120) return right ? 7 : 4
+  if (a >= 60) return right ? 5 : 2
+  return right ? 6 : 3
+}
+
+// Indications d'un chemin suivi, calculées dans le sens du parcours : un virage à chaque
+// embranchement où l'on tourne, « serrer à gauche / droite » à une fourche prise tout droit.
+function forkHints(coords: number[][], forks: number[][]): VoiceHint[] {
+  const found: Array<{ idx: number; hint: VoiceHint }> = []
+  for (const [lng, lat, ...branches] of forks) {
+    // Tous les passages exacts : le fork est un sommet du tracé.
+    for (let i = 1; i < coords.length - 1; i++) {
+      if (haversine([coords[i][0], coords[i][1]], [lng, lat]) > 0.5) continue
+      const here = coords[i]
+      const incoming = bearing(headingPoint(coords, i, -1), here)
+      const angle = turnAngle(incoming, bearing(here, headingPoint(coords, i, 1)))
+      let cmd: number | null = null
+      if (Math.abs(angle) >= STRAIGHT_DEG) {
+        cmd = turnCmd(angle)
+      } else {
+        const rival = branches
+          .map((b) => turnAngle(incoming, b) - angle)
+          .find((d) => Math.abs(d) <= FORK_DEG)
+        if (rival !== undefined) cmd = rival > 0 ? 8 : 9
+      }
+      if (cmd !== null) found.push({ idx: i, hint: { lng: here[0], lat: here[1], cmd, angle, exit_number: 0 } })
+    }
+  }
+  return found.sort((a, b) => a.idx - b.idx).map((f) => f.hint)
 }
 
 export interface RoutedLegs {
@@ -87,6 +143,8 @@ interface Leg {
   coords: number[][]
   lengthM: number
   hints: VoiceHint[]
+  // Chemin suivi hors OSM : BRouter n'a rien annoncé à ses raccords.
+  followed?: boolean
 }
 
 const legCache = new Map<string, Leg>()
@@ -202,17 +260,22 @@ function turnAngle(from: number, to: number): number {
 }
 
 // Le voicehint que BRouter n'émet pas : la manœuvre à la jonction de deux tronçons, quand
-// elle est assez marquée pour être un demi-tour. Ancré sur la coordonnée de la jonction —
-// c'est-à-dire sur le waypoint lui-même, ce qui permet à detectUturnAnomalies de
-// l'imputer au bon point d'étape.
-function junctionUturn(prev: Leg, next: Leg): VoiceHint | null {
-  const beforeJunction = prev.coords[prev.coords.length - 2]
-  const junction = prev.coords[prev.coords.length - 1]
-  const afterJunction = next.coords[1]
-  if (!beforeJunction || !junction || !next.coords[0] || !afterJunction) return null
-  const angle = turnAngle(bearing(beforeJunction, junction), bearing(next.coords[0], afterJunction))
-  if (Math.abs(angle) < UTURN_MIN_DEG) return null
-  return { lng: junction[0], lat: junction[1], cmd: CMD_UTURN, angle, exit_number: 0 }
+// elle est assez marquée pour être un demi-tour — ou un simple virage si l'un des deux est
+// un chemin suivi. Ancré sur la coordonnée de la jonction — c'est-à-dire sur le waypoint
+// lui-même, ce qui permet à detectUturnAnomalies de l'imputer au bon point d'étape.
+function junctionHint(prev: Leg, next: Leg): VoiceHint | null {
+  const followed = prev.followed || next.followed
+  const last = prev.coords.length - 1
+  const junction = prev.coords[last]
+  // Aux raccords d'un chemin suivi, le premier segment peut n'être qu'un court saut vers
+  // la ligne : le cap se relève alors plus loin.
+  const before = followed ? headingPoint(prev.coords, last, -1) : prev.coords[last - 1]
+  const from = next.coords[0]
+  const after = followed ? headingPoint(next.coords, 0, 1) : next.coords[1]
+  if (!before || !junction || !from || !after) return null
+  const angle = turnAngle(bearing(before, junction), bearing(from, after))
+  if (Math.abs(angle) < (followed ? STRAIGHT_DEG : UTURN_MIN_DEG)) return null
+  return { lng: junction[0], lat: junction[1], cmd: turnCmd(angle), angle, exit_number: 0 }
 }
 
 // Exécute `task` sur chaque index de 0..n-1, `limit` en vol à la fois, en conservant
@@ -271,8 +334,8 @@ export async function routeLegs(
     // Le hint de jonction vient AVANT ceux du tronçon suivant : turnsFromVoiceHints
     // apparie les hints au tracé avec un curseur monotone, l'ordre de parcours fait foi.
     if (i > 0) {
-      const uturn = junctionUturn(legs[i - 1], leg)
-      if (uturn) voiceHints.push(uturn)
+      const junction = junctionHint(legs[i - 1], leg)
+      if (junction) voiceHints.push(junction)
     }
     voiceHints.push(...leg.hints)
     for (let j = 0; j < leg.coords.length; j++) {

@@ -496,3 +496,19 @@
 .sel-flag-marker:active { cursor: grabbing; }
 /* Icône d'attribution (compacte) en bas à droite de la carte : marge resserrée à 5px. */
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 5px 5px 0; }
+
+/* Marqueurs des intersections (menu Affichage). */
+.turn-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 9px;
+}
+.turn-marker--brouter { background: #0d6efd; }
+.turn-marker--swiss { background: #d6336c; }
+.turn-marker--silent { width: 10px; height: 10px; background: #6c757d; }

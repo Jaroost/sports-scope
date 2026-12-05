@@ -26,6 +26,7 @@ import {
   GRADE_BUCKETS, haversine, buildGradedSegments, geomIdxForKm,
   bearingFromRoute, bearingAlongRoute, simplifyTrack, formatDistancePrecise,
   nearestGeomIndex, buildOffsetDisplayLine, displayClimbName,
+  buildDistancesM, turnsFromVoiceHints,
 } from '../routeHelpers'
 import {
   streetViewUrl, checkStreetView, probeStreetViewLink, applyStreetViewState,
@@ -37,6 +38,7 @@ import {
   escapeHtml, googleMapsUrl, osmEditUrl, osmUrl, popupHeaderHtml, popupLinkHtml, popupMapLinksHtml, popupOpeningHoursHtml,
 } from '../placePopup'
 import { followSwissPath, SwissPathError } from '../swissPaths'
+import { turnIcon, turnLabel } from '../navHelpers'
 import { useMapLocation } from '../composables/useMapLocation'
 import { useMapRadar } from '../composables/useMapRadar'
 import { usePlaceSearch, placeShortName, flyToPlace, reverseGeocode } from '../composables/usePlaceSearch'
@@ -1824,6 +1826,7 @@ function toggleWaypointFree(idx: number) {
   const next = wps.slice()
   next[idx] = { ...next[idx], free: !next[idx].free }
   delete next[idx].path
+  delete next[idx].forks
   routeStore.waypoints.value = next
   deselectAll()
   refreshWaypointMarkers()
@@ -1839,13 +1842,15 @@ function reverseWaypoints() {
   const wps = routeStore.waypoints.value
   if (wps.length < 2) return
   const n = wps.length
-  const reversed = wps.slice().reverse().map((w) => ({ lng: w.lng, lat: w.lat, ...(w.uturn_ok ? { uturn_ok: true } : {}) })) as Array<{ lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][] }>
+  const reversed = wps.slice().reverse().map((w) => ({ lng: w.lng, lat: w.lat, ...(w.uturn_ok ? { uturn_ok: true } : {}) })) as Array<{ lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][]; forks?: number[][] }>
   // Le tronçon j du tableau inversé (reversed[j] → reversed[j+1]) correspond au
   // tronçon original (n-2-j) ; il est droit ssi l'ancien waypoint[n-1-j] était libre.
   for (let j = 0; j < n - 1; j++) {
     if (wps[n - 1 - j]?.free) reversed[j + 1].free = true
     const path = wps[n - 1 - j]?.path
     if (path) reversed[j + 1].path = [...path].reverse()
+    const forks = wps[n - 1 - j]?.forks
+    if (forks) reversed[j + 1].forks = forks
   }
   routeStore.waypoints.value = reversed
   deselectAll()
@@ -1870,6 +1875,7 @@ function rotateWaypointsToStart(startIdx: number) {
   const first = { ...next[0] }
   delete first.free
   delete first.path
+  delete first.forks
   next[0] = first
   routeStore.waypoints.value = next
   deselectAll()
@@ -1886,13 +1892,13 @@ async function followSwissPathTo(idx: number) {
   deselectAll()
   routeStore.error.value = null
   try {
-    const path = await followSwissPath([from.lng, from.lat], [to.lng, to.lat])
+    const { path, forks } = await followSwissPath([from.lng, from.lat], [to.lng, to.lat])
     // Le tracé a pu changer pendant le chargement des tuiles.
     const current = routeStore.waypoints.value
     const at = current.indexOf(to)
     if (at < 1 || current[at - 1] !== from) return
     const next = current.slice()
-    next[at] = { ...to, free: true, path }
+    next[at] = { ...to, free: true, path, forks }
     routeStore.waypoints.value = next
     refreshWaypointMarkers()
     emit('waypoints-changed')
@@ -2986,6 +2992,55 @@ watch(() => props.state.colorMode, (mode) => sunStore.setActive(mode === 'sun'),
 watch(sunStore.states, () => { if (props.state.colorMode === 'sun') applyColorMode() })
 onBeforeUnmount(() => sunStore.setActive(false))
 
+// ─── Intersections ────────────────────────────────────────────────────────────
+// Ce que la navigation annoncera (indications BRouter et chemins swisstopo), plus les
+// embranchements swisstopo traversés sans annonce.
+let turnMarkers: Array<{ remove(): void }> = []
+
+function clearTurnMarkers() {
+  turnMarkers.forEach((m) => m.remove())
+  turnMarkers = []
+}
+
+function addTurnMarker(lngLat: [number, number], className: string, title: string, icon?: string) {
+  const el = document.createElement('div')
+  el.className = `turn-marker ${className}`
+  el.title = title
+  if (icon) el.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`
+  turnMarkers.push(new _maplibregl.Marker({ element: el }).setLngLat(lngLat).addTo(mapInstance!))
+}
+
+function installTurnMarkers() {
+  clearTurnMarkers()
+  const geom = routeStore.geometry.value
+  if (!mapInstance || !props.state.showTurns || geom.length < 2) return
+  // Les tronçons swisstopo : sommets du chemin et embranchements.
+  const followed = routeStore.waypoints.value.filter((w) => w.free && w.path)
+  const swissPoints = followed.flatMap((w) => w.path!)
+  const onSwiss = (p: [number, number]) => swissPoints.some((q) => haversine(p, q) <= 1)
+  const announced: [number, number][] = []
+  for (const turn of turnsFromVoiceHints(routeStore.voiceHints.value, geom, buildDistancesM(geom))) {
+    const p: [number, number] = [geom[turn.idx][0], geom[turn.idx][1]]
+    announced.push(p)
+    const swiss = onSwiss(p)
+    const label = turnLabel(turn)
+    addTurnMarker(p, swiss ? 'turn-marker--swiss' : 'turn-marker--brouter',
+      `${swiss ? 'swisstopo' : 'BRouter'} · ${t(label.key, label.params)}`, turnIcon(turn))
+  }
+  for (const [lng, lat] of followed.flatMap((w) => w.forks ?? [])) {
+    if (announced.some((p) => haversine(p, [lng, lat]) <= 1)) continue
+    addTurnMarker([lng, lat], 'turn-marker--silent', t('routes.turn_silent_fork'))
+  }
+}
+
+function toggleTurns() {
+  props.state.showTurns = !props.state.showTurns
+  installTurnMarkers()
+}
+
+watch([routeStore.geometry, routeStore.voiceHints], () => installTurnMarkers())
+onBeforeUnmount(clearTurnMarkers)
+
 // Bascule la lecture seule manuelle. En l'activant, on referme les outils
 // d'édition ouverts (sélection, survol, tooltips) puis on reconstruit les
 // marqueurs de points et le curseur dans leur variante non éditable.
@@ -3191,6 +3246,13 @@ defineExpose({
               :class="{ active: state.showGrade }" @click="toggleGrade">
               <i class="fa-solid" :class="state.showGrade ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
               <i class="fa-solid fa-palette fa-fw" aria-hidden="true"></i>{{ t('routes.layer_grade') }}
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: state.showTurns }" @click="toggleTurns">
+              <i class="fa-solid" :class="state.showTurns ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-diamond-turn-right fa-fw" aria-hidden="true"></i>{{ t('routes.layer_turns') }}
             </button>
           </li>
           <li>

@@ -131,6 +131,8 @@ export class RouteBuilderState extends MapPageState {
   // Dessine sur la carte les zones où le fond affiché distribue des tuiles au zoom courant
   // (table styleCoverage.json). Purement visuel, jamais persisté.
   showCoverage = false
+  // Marqueurs des intersections annoncées (BRouter, swisstopo). Jamais persisté.
+  showTurns = false
   // Incrémenté quand le favori change dans les préférences (non réactives) : les computed qui
   // lisent `sportPreferences().map` le lisent pour se réévaluer.
   prefsRev = 0

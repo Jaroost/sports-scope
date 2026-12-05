@@ -1819,6 +1819,8 @@ en:
     layer_markers: "Markers"
     layer_pois: "Points of interest"
     layer_grade: "Grade colors"
+    layer_turns: "Intersections"
+    turn_silent_fork: "Fork without cue"
     sun:
       layer: "Sun / shade"
       departure: "Departure time"

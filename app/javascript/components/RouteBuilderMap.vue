@@ -2457,14 +2457,14 @@ function refreshWaypointMarkers() {
       ${ro ? '' : returnBtn + freeBtn + swissBtn}
       ${gmapsBtn}
       ${streetViewBtn}
-      ${osmBtn}
-      ${osmEditBtn}`
+      ${osmBtn}`
 
     // Groupe « Autres » : replié par défaut. « Supprimer » n'y est pas — il reste
     // toujours visible sous les deux groupes.
     const moreBody = `
       ${ro ? '' : setStartBtn + setFinishBtn + reverseBtn}
       ${komootBtn}
+      ${osmEditBtn}
       ${coordsRow}`
 
     el.innerHTML = `

@@ -27,11 +27,15 @@ export function googleMapsUrl(lat: number, lng: number): string {
 // regarder un point précis, pas retrouver le cadrage qu'on avait.
 const OSM_ZOOM = 17
 
-/** Éditeur OSM en ligne (iD) centré sur le point, orthophoto SWISSIMAGE en fond en Suisse
+// Carte nationale swisstopo en fond personnalisé d'iD : sous les arbres, l'orthophoto ne
+// montre pas le chemin à retracer, la carte si.
+const SWISS_MAP_TILES = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{zoom}/{x}/{y}.jpeg'
+
+/** Éditeur OSM en ligne (iD) centré sur le point, carte nationale swisstopo en fond en Suisse
  *  (rectangle approximatif ; ailleurs, le fond par défaut d'iD). */
 export function osmEditUrl(lat: number, lng: number): string {
   const swiss = lat > 45.8 && lat < 47.85 && lng > 5.9 && lng < 10.55
-  const background = swiss ? '&background=swisstopo_swissimage' : ''
+  const background = swiss ? `&background=${encodeURIComponent(`custom:${SWISS_MAP_TILES}`)}` : ''
   return `https://www.openstreetmap.org/edit?editor=id#map=18/${lat.toFixed(5)}/${lng.toFixed(5)}${background}`
 }
 

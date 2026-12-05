@@ -8,7 +8,7 @@ import { t } from './i18n'
 import { streetViewUrl, probeStreetViewLink } from './streetView'
 import {
   popupHeaderHtml, popupLinkHtml, popupActionHtml, popupMapLinksHtml, popupCoordsRowHtml,
-  googleMapsUrl, osmUrl,
+  googleMapsUrl, osmUrl, osmEditUrl,
 } from './placePopup'
 
 // Copie un texte dans le presse-papier (avec repli execCommand sur les contextes non
@@ -62,7 +62,8 @@ export function buildCoordPopupContent(
     ${addAction}
     ${popupCoordsRowHtml(lat, lng)}
     ${popupMapLinksHtml(googleMapsUrl(lat, lng), svUrl)}
-    ${popupLinkHtml({ href: osmUrl(lat, lng), icon: 'fa-solid fa-map', label: 'OpenStreetMap' })}`
+    ${popupLinkHtml({ href: osmUrl(lat, lng), icon: 'fa-solid fa-map', label: 'OpenStreetMap' })}
+    ${popupLinkHtml({ href: osmEditUrl(lat, lng), icon: 'fa-solid fa-pen-to-square', label: t('routes.osm_edit') })}`
   wrap.querySelector('.place-popup-close')?.addEventListener('click', onClose)
   wrap.querySelector('.place-popup-link--add-route')?.addEventListener('click', (ev) => {
     ev.stopPropagation(); ev.preventDefault()

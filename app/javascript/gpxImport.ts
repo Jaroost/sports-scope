@@ -49,6 +49,10 @@ function parseSportsScopeWaypoints(doc: Document): ImportWaypoint[] {
     const wp: ImportWaypoint = { lng, lat }
     if (nodes[i].getAttribute('free') === 'true') wp.free = true
     if (nodes[i].getAttribute('uturn_ok') === 'true') wp.uturn_ok = true
+    const path = (nodes[i].getAttribute('path') || '').split(' ')
+      .map((p) => p.split(',').map(Number) as [number, number])
+      .filter(([x, y]) => isValidLngLat(x, y))
+    if (wp.free && path.length >= 2) wp.path = path
     out.push(wp)
   }
   return out

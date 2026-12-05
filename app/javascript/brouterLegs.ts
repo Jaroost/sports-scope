@@ -1,3 +1,4 @@
+import { haversine } from './routeHelpers'
 import { BROUTER_URL } from './brouter'
 import { brouterProfileQuery } from './routingProfile'
 import type { Coord, VoiceHint } from './routeHelpers'
@@ -31,6 +32,25 @@ export interface LegWaypoint {
   lat: number
   // Le tronçon ENTRANT de ce point est tracé en ligne droite (beeline BRouter).
   free?: boolean
+  // Tronçon entrant libre qui suit un chemin relevé hors OSM (swissPaths.ts) : [lng, lat].
+  path?: [number, number][]
+}
+
+// Le tracé mémorisé ne vaut que s'il relie encore les deux points (dans un sens ou dans
+// l'autre) : après un déplacement ou une suppression, le tronçon redevient une droite.
+function storedLeg(from: LegWaypoint, to: LegWaypoint): Leg | null {
+  const path = to.path
+  if (!to.free || !path || path.length < 2) return null
+  const near = (p: [number, number], w: LegWaypoint) => haversine(p, [w.lng, w.lat]) <= 3
+  const first = path[0]
+  const last = path[path.length - 1]
+  const coords = near(first, from) && near(last, to) ? path
+    : near(first, to) && near(last, from) ? [...path].reverse()
+    : null
+  if (!coords) return null
+  let lengthM = 0
+  for (let i = 1; i < coords.length; i++) lengthM += haversine(coords[i - 1], coords[i])
+  return { coords, lengthM, hints: [] }
 }
 
 export interface RoutedLegs {
@@ -105,6 +125,9 @@ async function fetchLeg(
   legIndex: number,
   signal: AbortSignal,
 ): Promise<Leg> {
+  const stored = storedLeg(from, to)
+  if (stored) return stored
+
   const key = legKey(from, to, profile, straight)
   const cached = legCache.get(key)
   if (cached) return cached

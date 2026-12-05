@@ -11,6 +11,7 @@ export interface InsertWaypoint {
   lng: number
   lat: number
   free?: boolean
+  path?: [number, number][]
 }
 
 /** Point en pixels écran (ce que rend map.project). */
@@ -119,7 +120,9 @@ export function waypointPosForVertex(vertexIdx: number, wgi: number[], waypointC
 // si l'un des deux points encadrants est libre, le nouveau l'est aussi — on prolonge la
 // nature du tronçon plutôt que d'y forcer un bout routé.
 export function inheritsFree(waypoints: InsertWaypoint[], insertAt: number): boolean {
-  return waypoints[insertAt - 1]?.free === true || waypoints[insertAt]?.free === true
+  const before = waypoints[insertAt - 1]
+  // Un point qui suit un chemin swisstopo est « libre » sans que la suite doive l'être.
+  return (before?.free === true && !before.path) || waypoints[insertAt]?.free === true
 }
 
 // Passes candidates sous un point cliqué (tout en pixels écran). Un tracé qui repasse au

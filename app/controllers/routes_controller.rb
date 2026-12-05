@@ -252,8 +252,22 @@ class RoutesController < ApplicationController
       wp = { "lat" => lat.to_f, "lng" => lng.to_f }
       wp["free"] = true if h["free"] || h[:free]
       wp["uturn_ok"] = true if h["uturn_ok"] || h[:uturn_ok]
+      path = clean_waypoint_path(h["path"] || h[:path])
+      wp["path"] = path if wp["free"] && path
       wp
     end.compact
+  end
+
+  MAX_WAYPOINT_PATH_POINTS = 2000
+
+  # Chemin suivi par le tronçon entrant d'un point libre (swissPaths.ts) : [[lng, lat], …].
+  # Écarté en entier s'il est mal formé ou trop long — jamais tronqué.
+  def clean_waypoint_path(raw)
+    return unless raw.is_a?(Array) && raw.size.between?(2, MAX_WAYPOINT_PATH_POINTS)
+    valid = raw.all? do |p|
+      p.is_a?(Array) && p.size == 2 && p.all?(Numeric) && p[0].abs <= 180 && p[1].abs <= 90
+    end
+    raw.map { |lng, lat| [ lng.to_f, lat.to_f ] } if valid
   end
 
   MAX_ACCEPTED_UTURNS = 200
@@ -553,6 +567,8 @@ class RoutesController < ApplicationController
       attrs = %(lat="#{lat}" lon="#{lng}")
       attrs << ' free="true"' if w["free"] || w[:free]
       attrs << ' uturn_ok="true"' if w["uturn_ok"] || w[:uturn_ok]
+      path = clean_waypoint_path(w["path"] || w[:path])
+      attrs << %( path="#{path.map { |p| p.join(",") }.join(" ")}") if path
       "      <ss:wp #{attrs}/>"
     end
     return [] if rows.empty?

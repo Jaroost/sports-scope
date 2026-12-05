@@ -27,6 +27,14 @@ export function googleMapsUrl(lat: number, lng: number): string {
 // regarder un point précis, pas retrouver le cadrage qu'on avait.
 const OSM_ZOOM = 17
 
+/** Éditeur OSM en ligne (iD) centré sur le point, orthophoto SWISSIMAGE en fond en Suisse
+ *  (rectangle approximatif ; ailleurs, le fond par défaut d'iD). */
+export function osmEditUrl(lat: number, lng: number): string {
+  const swiss = lat > 45.8 && lat < 47.85 && lng > 5.9 && lng < 10.55
+  const background = swiss ? '&background=swisstopo_swissimage' : ''
+  return `https://www.openstreetmap.org/edit?editor=id#map=18/${lat.toFixed(5)}/${lng.toFixed(5)}${background}`
+}
+
 /** Lien OpenStreetMap : `mlat/mlon` pose le marqueur, le fragment cadre la vue — sans lui,
  *  OSM ouvrirait sur la dernière position mémorisée du visiteur. */
 export function osmUrl(lat: number, lng: number): string {

@@ -258,6 +258,17 @@ Options : `USER_ID=<id>`, `LIMIT=<n>` (par type), `SCOPE=routes|activities`.
 L'extraction est faite en ligne, pas via les jobs : chaque enregistrement n'est qu'une
 requête SQL locale (~5 ms). Ordre de grandeur mesuré : 730 activités en 4 s.
 
+## Chemins absents d'OSM : suivi swisstopo
+
+« Suivre le chemin swisstopo » (infobulle d'un point d'étape) relie ce point au précédent le
+long des lignes de la couche `transportation` des tuiles vectorielles
+`ch.swisstopo.base.vt` (`swissPaths.ts`, graphe + Dijkstra dans le navigateur, sans BRouter).
+Le résultat est le champ `path` (`[[lng, lat], …]`) d'un waypoint `free` : `routeLegs`
+l'utilise tel quel tant que ses extrémités touchent les deux points (3 m), dans un sens ou
+dans l'autre ; sinon le tronçon redevient une droite. Il voyage dans `routes.waypoints`
+(`clean_waypoint_path`) et dans les extensions GPX. « Corriger dans OSM » (`osmEditUrl`)
+ouvre l'éditeur iD sur le point.
+
 ## Couverture des fonds de carte régionaux
 
 Le basculement automatique selon la couverture (créateur, carte d'activité, navigation) ne

@@ -34,8 +34,9 @@ import type { Climb, ClimbLocality, Coord, LngLat } from '../routeHelpers'
 import { buildCoordPopupContent, attachLongPress } from '../mapCoordPopup'
 import { createScaledMarkerGroup, mergeOverlappingMarkers, MARKER_SCALE_VAR } from '../mapMarkerGroup'
 import {
-  escapeHtml, googleMapsUrl, osmUrl, popupHeaderHtml, popupLinkHtml, popupMapLinksHtml, popupOpeningHoursHtml,
+  escapeHtml, googleMapsUrl, osmEditUrl, osmUrl, popupHeaderHtml, popupLinkHtml, popupMapLinksHtml, popupOpeningHoursHtml,
 } from '../placePopup'
+import { followSwissPath, SwissPathError } from '../swissPaths'
 import { useMapLocation } from '../composables/useMapLocation'
 import { useMapRadar } from '../composables/useMapRadar'
 import { usePlaceSearch, placeShortName, flyToPlace, reverseGeocode } from '../composables/usePlaceSearch'
@@ -1791,7 +1792,7 @@ function addWaypoint(lng: number, lat: number) {
   const wps = routeStore.waypoints.value
   // Ergonomie : si le dernier point est libre, le nouveau l'est aussi par défaut,
   // jusqu'à ce qu'on rebascule le dernier point en point accroché à la route.
-  const inheritFree = wps.length > 0 && wps[wps.length - 1].free === true
+  const inheritFree = wps.length > 0 && wps[wps.length - 1].free === true && !wps[wps.length - 1].path
   routeStore.waypoints.value = [...wps, inheritFree ? { lng, lat, free: true } : { lng, lat }]
   refreshWaypointMarkers()
   emit('waypoints-changed')
@@ -1822,6 +1823,7 @@ function toggleWaypointFree(idx: number) {
   if (idx < 0 || idx >= wps.length) return
   const next = wps.slice()
   next[idx] = { ...next[idx], free: !next[idx].free }
+  delete next[idx].path
   routeStore.waypoints.value = next
   deselectAll()
   refreshWaypointMarkers()
@@ -1837,11 +1839,13 @@ function reverseWaypoints() {
   const wps = routeStore.waypoints.value
   if (wps.length < 2) return
   const n = wps.length
-  const reversed = wps.slice().reverse().map((w) => ({ lng: w.lng, lat: w.lat, ...(w.uturn_ok ? { uturn_ok: true } : {}) })) as Array<{ lng: number; lat: number; free?: boolean; uturn_ok?: boolean }>
+  const reversed = wps.slice().reverse().map((w) => ({ lng: w.lng, lat: w.lat, ...(w.uturn_ok ? { uturn_ok: true } : {}) })) as Array<{ lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][] }>
   // Le tronçon j du tableau inversé (reversed[j] → reversed[j+1]) correspond au
   // tronçon original (n-2-j) ; il est droit ssi l'ancien waypoint[n-1-j] était libre.
   for (let j = 0; j < n - 1; j++) {
     if (wps[n - 1 - j]?.free) reversed[j + 1].free = true
+    const path = wps[n - 1 - j]?.path
+    if (path) reversed[j + 1].path = [...path].reverse()
   }
   routeStore.waypoints.value = reversed
   deselectAll()
@@ -1865,11 +1869,37 @@ function rotateWaypointsToStart(startIdx: number) {
   const next = [...wps.slice(k), ...wps.slice(0, k)]
   const first = { ...next[0] }
   delete first.free
+  delete first.path
   next[0] = first
   routeStore.waypoints.value = next
   deselectAll()
   refreshWaypointMarkers()
   emit('waypoints-changed')
+}
+
+// Remplace le tronçon entrant d'un point par le chemin swisstopo qui le relie au précédent.
+async function followSwissPathTo(idx: number) {
+  const wps = routeStore.waypoints.value
+  const from = wps[idx - 1]
+  const to = wps[idx]
+  if (!from || !to) return
+  deselectAll()
+  routeStore.error.value = null
+  try {
+    const path = await followSwissPath([from.lng, from.lat], [to.lng, to.lat])
+    // Le tracé a pu changer pendant le chargement des tuiles.
+    const current = routeStore.waypoints.value
+    const at = current.indexOf(to)
+    if (at < 1 || current[at - 1] !== from) return
+    const next = current.slice()
+    next[at] = { ...to, free: true, path }
+    routeStore.waypoints.value = next
+    refreshWaypointMarkers()
+    emit('waypoints-changed')
+  } catch (e) {
+    const reason = e instanceof SwissPathError ? e.reason : 'unavailable'
+    routeStore.error.value = t(`routes.swiss_path_${reason}`)
+  }
 }
 
 function addReturnTo(idx: number) {
@@ -2382,6 +2412,10 @@ function refreshWaypointMarkers() {
       <i class="fa-solid fa-bezier-curve" aria-hidden="true"></i>
       <span>${w.free ? t('routes.anchor_to_road') : t('routes.make_free')}</span>
     </button>`
+    const swissBtn = idx === 0 ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--swisspath">
+      <i class="fa-solid fa-route" aria-hidden="true"></i>
+      <span>${t('routes.follow_swiss_path')}</span>
+    </button>`
     const deleteBtn = `<button type="button" class="wp-tooltip-action wp-tooltip-action--delete">
       <i class="fa-solid fa-trash" aria-hidden="true"></i>
       <span>${t('routes.remove_waypoint')}</span>
@@ -2402,6 +2436,10 @@ function refreshWaypointMarkers() {
       <i class="fa-solid fa-person-biking" aria-hidden="true"></i>
       <span>Komoot</span>
     </a>`
+    const osmEditBtn = `<a class="wp-tooltip-action" href="${osmEditUrl(w.lat, w.lng)}" target="_blank" rel="noopener noreferrer">
+      <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+      <span>${t('routes.osm_edit')}</span>
+    </a>`
     const coordsRow = `<div class="wp-tooltip-coords-row">
       <button type="button" class="wp-tooltip-action wp-tooltip-action--copy" data-coord="${w.lat.toFixed(6)}" title="${t('routes.copy_latitude')}">
         <i class="fa-regular fa-copy" aria-hidden="true"></i>
@@ -2416,10 +2454,11 @@ function refreshWaypointMarkers() {
     // Groupe « Courant » : les actions les plus fréquentes, ouvert par défaut. Le demi-tour
     // assumé n'y est pas — il se gère dans l'alerte de virages suspects (cf. RouteBuilder.vue).
     const commonBody = `
-      ${ro ? '' : returnBtn + freeBtn}
+      ${ro ? '' : returnBtn + freeBtn + swissBtn}
       ${gmapsBtn}
       ${streetViewBtn}
-      ${osmBtn}`
+      ${osmBtn}
+      ${osmEditBtn}`
 
     // Groupe « Autres » : replié par défaut. « Supprimer » n'y est pas — il reste
     // toujours visible sous les deux groupes.
@@ -2459,7 +2498,7 @@ function refreshWaypointMarkers() {
       })
     })
     // Actions purement informatives : présentes aussi en lecture seule (vue partagée).
-    el.querySelectorAll('.wp-tooltip-action:not(.wp-tooltip-action--delete):not(.wp-tooltip-action--free):not(.wp-tooltip-action--copy):not(.wp-tooltip-action--reverse):not(.wp-tooltip-action--set-start):not(.wp-tooltip-action--set-finish)').forEach((a) => {
+    el.querySelectorAll('.wp-tooltip-action:not(.wp-tooltip-action--delete):not(.wp-tooltip-action--free):not(.wp-tooltip-action--swisspath):not(.wp-tooltip-action--copy):not(.wp-tooltip-action--reverse):not(.wp-tooltip-action--set-start):not(.wp-tooltip-action--set-finish)').forEach((a) => {
       a.addEventListener('click', (ev: any) => { ev.stopPropagation(); deselectAll() })
     })
     el.querySelectorAll('.wp-tooltip-action--copy').forEach((btn) => {
@@ -2490,6 +2529,9 @@ function refreshWaypointMarkers() {
       numInput.addEventListener('change', commitNum)
       el.querySelector('.wp-tooltip-action--free')!.addEventListener('click', (ev: any) => {
         ev.stopPropagation(); ev.preventDefault(); toggleWaypointFree(idx)
+      })
+      el.querySelector('.wp-tooltip-action--swisspath')?.addEventListener('click', (ev: any) => {
+        ev.stopPropagation(); ev.preventDefault(); followSwissPathTo(idx)
       })
       el.querySelector('.wp-tooltip-action--reverse')!.addEventListener('click', (ev: any) => {
         ev.stopPropagation(); ev.preventDefault(); reverseWaypoints()

@@ -334,7 +334,7 @@ function metricLabel(metric: string): string {
 // propose triées par libellé affiché, pour qu'on les retrouve sans connaître
 // cet ordre-là par cœur.
 const sortedMetrics = computed(() => (
-  [...props.catalog.metrics].sort((a, b) => metricLabel(a).localeCompare(metricLabel(b)))
+  [...props.catalog.band_metrics].sort((a, b) => metricLabel(a).localeCompare(metricLabel(b)))
 ))
 
 // Le libellé d'une commande de case (`sleep`) : celui de sa vignette dans la

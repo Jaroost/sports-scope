@@ -340,7 +340,7 @@ module CompanionSettings
   METRICS = %w[
     duration moving_time pause_time distance speed speed_avg speed_max speed_min
     heart_rate hr_zone hr_avg hr_max hr_min
-    power power_zone power_avg power_np power_max power_min power_balance
+    power power_zone power_avg power_np power_max power_min power_balance power_balance_avg
     cadence cadence_avg cadence_max cadence_min
     ascent altitude grade grade_avg grade_max grade_min
     climb_rate climb_rate_avg climb_rate_max
@@ -565,6 +565,7 @@ module CompanionSettings
   # distance/durée) — voir `MetricId.liveRangeOf` côté appli.
   DYNAMIC_GAUGE_METRICS = %w[
     cadence heart_rate power speed grade distance duration wprime_balance
+    power_balance power_balance_avg
   ].freeze
 
   # Les mesures qui portent une zone d'entraînement (cardio, puissance) — la
@@ -592,7 +593,7 @@ module CompanionSettings
   # comblé séparément — les y ajouter maintenant ne ferait que composer une
   # entrée morte.
   WINDOWABLE_METRICS = %w[
-    speed_avg speed_max hr_avg hr_max power_avg power_max
+    speed_avg speed_max hr_avg hr_max power_avg power_max power_balance_avg
     cadence_avg cadence_max grade_avg grade_max climb_rate_avg climb_rate_max
   ].freeze
 
@@ -730,6 +731,11 @@ module CompanionSettings
 
   # Quatre cases au bandeau : au-delà, les chiffres deviennent trop petits pour
   # être lus d'un coup d'œil en roulant, ce qui est son seul usage.
+  # Mesures **propres aux cases de bandeau et d'encoche** : absentes de
+  # `METRICS`, donc refusées dans un bloc `metric` de grille, où l'horloge est
+  # son propre genre (`BLOCKS["clock"]`). Mêmes clés que `MetricId` côté Dart.
+  BAND_ONLY_METRICS = %w[clock].freeze
+
   MAX_BAND_METRICS = 4
 
   # Douze lignes ou colonnes au plus : au-delà, les cases ne portent plus un chiffre
@@ -867,6 +873,7 @@ module CompanionSettings
       "zone_sources" => ZONE_SOURCES,
       "battery_sensors" => BATTERY_SENSORS,
       "metrics" => METRICS,
+      "band_metrics" => METRICS + BAND_ONLY_METRICS,
       "band_actions" => BAND_ACTIONS,
       "band_radar" => BAND_RADAR,
       "band_workout" => BAND_WORKOUT + BAND_WORKOUT_NEXT,
@@ -1911,7 +1918,7 @@ module CompanionSettings
   # chaînes — ou un objet « marquer un tour » (`BAND_MARK_LAP`, seule case
   # qui porte un réglage libre, voir `sanitize_band_lap_slot`).
   def band_slot?(raw)
-    METRICS.include?(raw) || BAND_ACTIONS.include?(raw) || BAND_BELL.include?(raw) ||
+    METRICS.include?(raw) || BAND_ONLY_METRICS.include?(raw) || BAND_ACTIONS.include?(raw) || BAND_BELL.include?(raw) ||
       BAND_RADAR.include?(raw) || BAND_WORKOUT.include?(raw) || BAND_WORKOUT_NEXT.include?(raw)
   end
 

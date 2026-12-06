@@ -667,6 +667,8 @@ export interface Catalog {
   // `Block.sensor`.
   battery_sensors: string[]
   metrics: string[]
+  // `metrics` + celles réservées aux cases de bandeau/encoche (`clock`).
+  band_metrics: string[]
   // Ce qu'une case du bandeau ou de la bande de l'encoche peut porter à la
   // place d'une mesure — `sleep`, `toggle_workout`. À part de `metrics` et
   // non fondue dedans : une case de bandeau reste d'abord un chiffre à lire,
@@ -1228,7 +1230,13 @@ const METRIC_SAMPLES: Record<string, MetricSample> = {
   // Pas de `numeric` : comme `gears`, la valeur affichée est une paire
   // (« 48 / 52 »), pas un chiffre unique qu'une jauge pourrait situer — même
   // raison que son absence de `RANGE_GAUGE_METRICS`.
-  power_balance: { value: '48 / 52', name: 'Équilibre G/D', unit: '%', icon: 'fa-solid fa-scale-balanced' },
+  // `numeric` : la part gauche, que la barre G/D de la jauge dynamique situe.
+  power_balance: {
+    value: '48 / 52', name: 'Équilibre G/D', unit: '%', icon: 'fa-solid fa-scale-balanced', numeric: 48,
+  },
+  power_balance_avg: {
+    value: '49 / 51', name: 'Équilibre G/D moyen', unit: '%', icon: 'fa-solid fa-scale-balanced', numeric: 49,
+  },
   cadence: { value: '88', name: 'Cadence', unit: 'tr/min', icon: 'fa-solid fa-rotate', numeric: 88 },
   cadence_avg: { value: '84', name: 'Cadence moyenne', unit: 'tr/min', icon: 'fa-solid fa-rotate', numeric: 84 },
   cadence_max: { value: '112', name: 'Cadence max', unit: 'tr/min', icon: 'fa-solid fa-rotate', numeric: 112 },
@@ -1475,7 +1483,7 @@ export function isDurationMetric(metric: string | undefined): boolean {
 // déjà rejeté par le serveur avant ce réglage — les y ajouter composerait une
 // entrée morte tant que ce trou-là n'est pas comblé séparément.
 const WINDOWABLE_METRICS = new Set([
-  'speed_avg', 'speed_max', 'hr_avg', 'hr_max', 'power_avg', 'power_max',
+  'speed_avg', 'speed_max', 'hr_avg', 'hr_max', 'power_avg', 'power_max', 'power_balance_avg',
   'cadence_avg', 'cadence_max', 'grade_avg', 'grade_max', 'climb_rate_avg', 'climb_rate_max',
 ])
 
@@ -1522,6 +1530,7 @@ export function isRangeGaugeMetric(metric: string | undefined): boolean {
 // contrairement à `RANGE_GAUGE_METRICS`.
 const DYNAMIC_GAUGE_METRICS = new Set([
   'cadence', 'heart_rate', 'power', 'speed', 'grade', 'distance', 'duration', 'wprime_balance',
+  'power_balance', 'power_balance_avg',
 ])
 
 export function isDynamicGaugeMetric(metric: string | undefined): boolean {
@@ -1551,6 +1560,8 @@ export const DYNAMIC_GAUGE_PREVIEW_FRACTION: Record<string, number> = {
   distance: 0.4,
   duration: 0.3,
   wprime_balance: 0.62,
+  power_balance: 0.48,
+  power_balance_avg: 0.49,
 }
 
 // Le min/max proposé au premier réglage — un point de départ plausible plutôt

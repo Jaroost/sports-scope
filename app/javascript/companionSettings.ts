@@ -1762,6 +1762,7 @@ export interface BlockShape {
   recordingCompact: boolean
   changeRouteCompact: boolean
   clearRouteCompact: boolean
+  mapStyleCompact: boolean
   routeCompact: boolean
   toggleWorkoutCompact: boolean
   sleepCompact: boolean
@@ -1808,6 +1809,7 @@ export function blockShape(block: Block): BlockShape {
     recordingCompact: block.kind === 'recording' && block.mode === 'compact',
     changeRouteCompact: block.kind === 'change_route' && block.mode === 'compact',
     clearRouteCompact: block.kind === 'clear_route' && block.mode === 'compact',
+    mapStyleCompact: block.kind === 'map_style' && block.mode === 'compact',
     routeCompact: block.kind === 'route' && block.mode === 'compact',
     toggleWorkoutCompact: block.kind === 'toggle_workout' && block.mode === 'compact',
     sleepCompact: block.kind === 'sleep' && block.mode === 'compact',

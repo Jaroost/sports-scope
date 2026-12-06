@@ -1045,6 +1045,23 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
     <!-- Changer d'itinéraire ----------------------------------------------
          Même geste que « Choisir un autre itinéraire » dans le menu ⋮ de
          l'appli, posé directement sur une page plutôt que rangé dedans. -->
+    <!-- Fond de carte -----------------------------------------------------
+         L'aperçu du fond actuel (tuile sous la position) et son nom ; un tap
+         ouvre le choix en vignettes. Ici un dégradé de carte générique : le
+         fond réel dépend du compte et de la position, inconnus à la composition. -->
+    <template v-else-if="block.kind === 'map_style'">
+      <div v-if="shape.mapStyleCompact" class="cbp-card cbp-center">
+        <span class="cbp-mapstyle-thumb cbp-mapstyle-thumb--compact" aria-hidden="true"></span>
+      </div>
+      <div v-else class="cbp-card cbp-center cbp-mapstyle">
+        <span class="cbp-mapstyle-thumb" aria-hidden="true"></span>
+        <span class="cbp-mapstyle-label">
+          <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+          Fond de carte
+        </span>
+      </div>
+    </template>
+
     <template v-else-if="block.kind === 'change_route'">
       <div v-if="shape.changeRouteCompact" class="cbp-card cbp-center">
         <span class="cbp-action-compact" :style="overrideStyle">
@@ -2474,6 +2491,31 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
 /* Le vert-bleu du thème (`ColorScheme.fromSeed(Colors.teal)`) : commun à tous
    les boutons d'action du tableau de bord (enregistrement, itinéraire), pas
    seulement à l'enregistrement qui l'a introduit. */
+.cbp-mapstyle {
+  flex-direction: column;
+  gap: 0.4em;
+}
+.cbp-mapstyle-thumb {
+  display: block;
+  width: 9em;
+  height: 5.6em;
+  border-radius: 0.6em;
+  background:
+    linear-gradient(115deg, transparent 46%, #f4d98a 47%, #f4d98a 52%, transparent 53%),
+    linear-gradient(30deg, transparent 58%, #fff 59%, #fff 62%, transparent 63%),
+    radial-gradient(circle at 28% 70%, #b9d9a0 0 22%, transparent 23%),
+    #e7e3d6;
+}
+.cbp-mapstyle-thumb--compact {
+  width: 4.5em;
+  height: 4.5em;
+}
+.cbp-mapstyle-label {
+  font-size: 0.85em;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
 .cbp-action-button {
   display: inline-flex;
   align-items: center;

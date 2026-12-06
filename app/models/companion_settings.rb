@@ -76,6 +76,12 @@ module CompanionSettings
     # mode : ce sont des boutons, pas des mesures.
     "change_route" => %w[full compact],
     "clear_route" => %w[full compact],
+    # Choisir le fond de la carte de navigation : l'aperçu du fond actuel (la
+    # tuile sous la position) et son nom, un tap ouvre le choix en vignettes —
+    # le même que « Fond de carte » du menu ⋮. Sans état côté profil (le fond
+    # est un réglage de compte, `navigation.default_style`) ; sans carte dans
+    # le profil le bloc reste grisé. Rien à sanitizer au-delà du mode.
+    "map_style" => %w[full compact],
     # Les deux boutons ci-dessus, combinés en un seul : c'est l'état de la
     # navigation qui décide côté appli lequel des deux gestes il pose — retirer
     # s'il y a déjà un tracé suivi, en choisir un sinon. Gardé à côté des deux

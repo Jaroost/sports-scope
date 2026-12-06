@@ -2711,6 +2711,14 @@ fr:
           label: "Choisir un itinéraire"
           say: "« lance un itinéraire », « mes itinéraires », « change de parcours »"
           note: "Affiche « Mes itinéraires » ; on choisit ensuite à la voix (voir « Répondre à l'appli »)."
+        choose_map_style:
+          label: "Changer le fond de carte"
+          say: "« change le fond de carte », « autre fond », « style de carte »"
+          note: "Liste des fonds du compte ; on choisit ensuite à la voix (voir « Répondre à l'appli »). Même effet que le sélecteur de fond du menu."
+        choose_preset:
+          label: "Changer de profil de sortie"
+          say: "« change de profil », « autre profil de sortie »"
+          note: "Liste de vos profils ; le profil choisi remplace l'actuel et la sortie se rouvre dessus au même endroit (l'enregistrement continue)."
         cancel_route:
           label: "Retirer l'itinéraire"
           say: "« arrête la navigation », « annule le guidage », « retire l'itinéraire »"

@@ -2711,6 +2711,14 @@ en:
           label: "Pick a route"
           say: "« lance un itinéraire », « mes itinéraires », « change de parcours »"
           note: "Shows “My routes”; then pick by voice (see “Answering the app”)."
+        choose_map_style:
+          label: "Change the map style"
+          say: "« change le fond de carte », « autre fond », « style de carte »"
+          note: "List of your account's map styles; then pick by voice (see “Answering the app”). Same as the menu's style picker."
+        choose_preset:
+          label: "Change the ride profile"
+          say: "« change de profil », « autre profil de sortie »"
+          note: "List of your profiles; the chosen one replaces the current one and the ride reopens on it in place (recording continues)."
         cancel_route:
           label: "Clear the route"
           say: "« arrête la navigation », « annule le guidage », « retire l'itinéraire »"

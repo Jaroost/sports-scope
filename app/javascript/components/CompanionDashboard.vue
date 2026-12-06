@@ -139,7 +139,7 @@ const SECTION_ICONS: Record<string, string> = {
 // (`companion.settings.voice_items.<clé>`).
 const VOICE_GROUPS: { key: string; items: string[] }[] = [
   { key: 'navigation', items: ['navigate', 'navigate_poi', 'return_start', 'choose_route', 'cancel_route', 'reroute', 'remaining', 'next_climb'] },
-  { key: 'screen', items: ['show_page', 'next_page', 'previous_page', 'sleep'] },
+  { key: 'screen', items: ['show_page', 'next_page', 'previous_page', 'sleep', 'choose_map_style', 'choose_preset'] },
   { key: 'ride', items: ['lap', 'timer_start', 'timer_status', 'timer_stop', 'averages', 'batteries'] },
   { key: 'workout', items: ['choose_workout', 'workout_block', 'cancel_workout'] },
   { key: 'answers', items: ['list_pick', 'list_page', 'list_cancel', 'confirm'] },

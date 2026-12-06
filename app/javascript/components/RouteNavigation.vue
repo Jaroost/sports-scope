@@ -11,12 +11,13 @@ import {
   buildOffsetDisplayLine, formatDistancePrecise, attachClimbNames,
 } from '../routeHelpers'
 import type { Coord, Climb, LngLat, TurnPoint, VoiceHint, Maneuver, ClimbName } from '../routeHelpers'
+import { computeSunExposure } from '../sunExposure'
 import { fetchRouteToPlace, fetchRouteVia, waypointInsertIndex } from '../navRoute'
 import { rejoinIndexAhead, viasAhead, detourAnchors, spliceDetour } from '../navReroute'
 import type { Waypoint } from '../navRoute'
 import {
   textColorOn, moveLngLat, buildClimbProfile, buildCompanionClimbProfile, buildCompanionRouteClimbs,
-  buildCompanionRouteProfile, buildCompanionPois, buildCompanionResupply, profileYAt, buildTurnChain,
+  buildCompanionRouteProfile, buildCompanionPois, buildCompanionResupply, buildCompanionSunAhead, profileYAt, buildTurnChain,
   smoothEtaSpeed, arrivalStep, INITIAL_ARRIVAL_STATE, turnBanner, turnAlertStep,
   INITIAL_TURN_ALERT_STATE, TURN_PASSED_M, revealZoomStep, navStateFor,
   resyncOnTurn, turnLabel, turnsNearTap, turnIcon,
@@ -41,10 +42,11 @@ import NavPlaceSearch from './NavPlaceSearch.vue'
 import NavRoutePicker from './NavRoutePicker.vue'
 import {
   companionScreen, companionNav, companionClimbProfile, companionRouteClimbs, companionRouteProfile,
-  companionPois, companionResupply, registerPoiHandlers,
+  companionPois, companionResupply, companionSunAhead, sunAheadEnabled, registerPoiHandlers,
   inCompanionApp, registerOfflineMapsHandlers, pushOfflineMapsState, registerSleepHandlers,
   registerMapStyleHandlers, registerMapCameraHandlers, dataSaverActive,
   registerVoiceDestinationHandlers, navigationRouting, mapControls,
+  companionLiveShare, registerLiveShareHandlers,
 } from '../companionBridge'
 import { usePlaceSearch, placeShortName } from '../composables/usePlaceSearch'
 import { poiIntent, findNearestPoi, poiDisplayName, spokenDistance } from '../nearestPoi'
@@ -55,6 +57,7 @@ import { catalogDefaultForSport, isProfileValidForSport } from '../brouter'
 import NavRoutingPicker from './NavRoutingPicker.vue'
 import { useNavPois } from '../composables/useNavPois'
 import { useFreeClimbProfile } from '../composables/useFreeClimbProfile'
+import { useLiveShare } from '../composables/useLiveShare'
 import type { NavPlace } from '../composables/useNavPois'
 import type { RouteMarker } from '../routeMarkers'
 import { useScreenWakeLock } from '../composables/useScreenWakeLock'
@@ -314,6 +317,51 @@ function publishCompanionPois() {
   // dédoublonne comme `companionPois`.
   companionResupply(buildCompanionResupply(pois.visiblePlaces.value, geometry, cumDistM, snapDistAlongM))
 }
+// ─── Soleil / ombre à venir, poussés à l'appli ───────────────────────────────
+// Bloc `sun_ahead` : relief + masque des forêts sur les SUN_WINDOW_M devant, à
+// l'heure où l'on y passera (maintenant, à l'allure du moment). Coûteux (tuiles
+// de relief et de forêt) : ne tourne que si l'appli l'a demandé (`setSunAhead`),
+// et pas plus d'une fois par SUN_REFRESH_MS ou tous les SUN_REFRESH_ADVANCE_M
+// parcourus — le calcul se périme avec l'heure, pas avec la position seule.
+const SUN_WINDOW_M = 25_000
+const SUN_REFRESH_MS = 10 * 60_000
+const SUN_REFRESH_ADVANCE_M = 8_000
+const SUN_DEFAULT_KMH = 20
+let sunComputedAt = 0
+let sunComputedFromM = -Infinity
+let sunGen = 0
+let sunBusy = false
+
+async function publishCompanionSunAhead() {
+  if (!sunAheadEnabled.value || sunBusy || geometry.length < 2 || cumDistM.length !== geometry.length) return
+  const hereM = snapDistAlongM
+  const now = Date.now()
+  if (now - sunComputedAt < SUN_REFRESH_MS && Math.abs(hereM - sunComputedFromM) < SUN_REFRESH_ADVANCE_M) return
+
+  const gen = ++sunGen
+  const startIdx = Math.max(0, Math.min(geometry.length - 2, snapNextIdx - 1))
+  let endIdx = startIdx + 1
+  while (endIdx < geometry.length - 1 && cumDistM[endIdx] - hereM < SUN_WINDOW_M) endIdx++
+  const windowGeom = geometry.slice(startIdx, endIdx + 1)
+  const windowCum = cumDistM.slice(startIdx, endIdx + 1)
+  const total = cumDistM[cumDistM.length - 1]
+  const kmh = avgSpeedKmh.value >= 8 ? avgSpeedKmh.value : SUN_DEFAULT_KMH
+
+  sunBusy = true
+  try {
+    const { states } = await computeSunExposure(windowGeom, new Date(), kmh)
+    // Tracé changé ou retiré pendant le calcul : le résultat ne décrit plus rien.
+    if (gen !== sunGen) return
+    sunComputedAt = now
+    sunComputedFromM = hereM
+    companionSunAhead(buildCompanionSunAhead(total, windowCum, states))
+  } catch {
+    // Best-effort : sans tuiles (hors ligne), l'appli garde le dernier calcul puis l'abandonne.
+  } finally {
+    sunBusy = false
+  }
+}
+
 // Le jeu affiché change (nouvelle recherche « autour de moi », bascule de filtre,
 // retrait du tracé → liste vide) → on republie. companionPois dédoublonne.
 watch(pois.visiblePlaces, publishCompanionPois)
@@ -325,6 +373,7 @@ watch(pois.visiblePlaces, publishCompanionPois)
 let lastPoisPublishAt = 0
 function maybeRepublishCompanionPois() {
   if (!appOwnsChrome) return
+  void publishCompanionSunAhead()
   const now = performance.now()
   if (now - lastPoisPublishAt < 15_000) return
   lastPoisPublishAt = now
@@ -386,6 +435,16 @@ registerMapCameraHandlers({
   recenter: () => { if (!screenOff.value && !placeNavActive.value && !editMode.value) recenter() },
 })
 onBeforeUnmount(() => registerMapCameraHandlers(null))
+
+// ─── Partage de position en direct ────────────────────────────────────────────
+// Démarré / arrêté depuis l'appli (bloc `live_share`) ; la page pousse la position à Rails
+// (voir useLiveShare) et répond à l'appli par un message `live_share`.
+const liveShare = useLiveShare(companionLiveShare)
+registerLiveShareHandlers({
+  set: (on) => { void (on ? liveShare.start() : liveShare.stop()) },
+  status: () => { void liveShare.refresh() },
+})
+onBeforeUnmount(() => registerLiveShareHandlers(null))
 
 // ─── Parcours des POI ──────────────────────────────────────────────────────────
 // Enchaîne les POI visibles en volant de l'un à l'autre (cf. usePoiBrowse) : consomme les
@@ -1398,6 +1457,10 @@ function rebuildRouteState(newGeometry: Coord[], hints: VoiceHint[]) {
   climbs = attachClimbNames(detectClimbs(alts, cumDistM), geometry, routeClimbNames)
   companionRouteClimbs(buildCompanionRouteClimbs(climbs, alts, cumDistM))
   companionRouteProfile(buildCompanionRouteProfile(alts, cumDistM))
+  // Un autre tracé : le calcul du soleil de l'ancien ne vaut plus, on repart.
+  sunGen++
+  sunComputedAt = 0
+  sunComputedFromM = -Infinity
   // Prefer BRouter's turn-by-turn voicehints; fall back to geometric detection
   // for routes saved before voicehints were captured.
   turnsFromBRouter = hints.length > 0
@@ -1750,6 +1813,10 @@ function unloadRoute() {
   companionRouteClimbs(buildCompanionRouteClimbs([], [], []))
   companionRouteProfile(buildCompanionRouteProfile([], []))
   companionResupply(buildCompanionResupply([], [], [], 0))
+  sunGen++
+  sunComputedAt = 0
+  sunComputedFromM = -Infinity
+  companionSunAhead(buildCompanionSunAhead(0, [], []))
   // Un `startIdx` est un indice dans CE tracé : le prochain trajet chargé peut,
   // par pure coïncidence, ouvrir un col au même indice numérique. Sans ce reset,
   // le cache le prendrait pour « déjà affiché » et ne republierait jamais son
@@ -2853,6 +2920,7 @@ function onPosition(pos: GeolocationPosition) {
   gpsError.value = null
   hasFix.value = true
   bumpPosTick()
+  liveShare.onFix(pos)
   // Garde le fond de carte cohérent avec la zone où l'on roule (fond régional hors de
   // sa zone → fond du pays traversé). No-op tant qu'on reste dans la couverture.
   maybeAdjustBaseForCoverage(here[0], here[1])

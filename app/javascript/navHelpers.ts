@@ -915,6 +915,44 @@ export interface CompanionResupply {
   stops: CompanionResupplyStop[]
 }
 
+// Soleil / ombre sur les prochains kilomètres, poussé à l'appli (bloc
+// `sun_ahead`). `runs` = tronçons d'exposition consécutifs, chacun avec la
+// distance depuis le départ du TRACÉ où il commence ; le dernier court jusqu'à
+// `toM`. `totalM` laisse l'appli situer la position (totalM − distance restante).
+export interface CompanionSunAhead {
+  type: 'sun_ahead'
+  totalM: number
+  fromM: number
+  toM: number
+  runs: [number, string][]
+}
+
+// Construit le message à partir d'une fenêtre du tracé : `windowCumDistM` et
+// `states` sont alignés sur les sommets de la fenêtre. Pur. Fenêtre vide →
+// `runs: []`, ce qui efface côté appli (tracé retiré).
+export function buildCompanionSunAhead(
+  totalM: number,
+  windowCumDistM: number[],
+  states: string[],
+): CompanionSunAhead {
+  if (windowCumDistM.length < 2 || states.length !== windowCumDistM.length) {
+    return { type: 'sun_ahead', totalM: 0, fromM: 0, toM: 0, runs: [] }
+  }
+  const runs: [number, string][] = []
+  // L'état d'un sommet vaut pour l'arête qui en part ; le dernier sommet clôt.
+  for (let i = 0; i < windowCumDistM.length - 1; i++) {
+    if (runs.length && runs[runs.length - 1][1] === states[i]) continue
+    runs.push([Math.round(windowCumDistM[i]), states[i]])
+  }
+  return {
+    type: 'sun_ahead',
+    totalM: Math.round(totalM),
+    fromM: Math.round(windowCumDistM[0]),
+    toM: Math.round(windowCumDistM[windowCumDistM.length - 1]),
+    runs,
+  }
+}
+
 // Au-delà de ce couloir, un POI n'est plus « sur le tracé » mais « dans le
 // coin » — c'est déjà ce que montre la feuille POI. 150 m laisse passer une
 // fontaine en bord de route ou une station avec parking.

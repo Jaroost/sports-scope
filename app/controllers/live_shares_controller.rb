@@ -1,0 +1,74 @@
+# Partage de position en direct (voir LiveShare). Deux faces :
+# - le propriétaire (connecté) démarre / arrête et pousse sa position depuis la page de
+#   navigation (`show`, `create`, `destroy`, `position`) ;
+# - n'importe qui avec le lien lit la page (`page`) et son flux JSON (`feed`), sans compte.
+class LiveSharesController < ApplicationController
+  before_action :require_login!, only: %i[show create destroy position]
+  before_action :no_store
+  # Le flux public ne rend qu'une position : on n'ouvre pas de session (pas de Set-Cookie
+  # sur une réponse que rien ne doit mettre en cache, et rien à y lier).
+  before_action :skip_session, only: :feed
+
+  # GET /api/live_share — l'état du partage du compte (ou { active: false }).
+  def show
+    render json: share_json(current_user.live_share)
+  end
+
+  # POST /api/live_share — démarre (jeton neuf : l'ancien lien meurt).
+  def create
+    render json: share_json(LiveShare.start_for!(current_user)), status: :created
+  end
+
+  # DELETE /api/live_share — arrête ; le lien affiche « partage terminé ».
+  def destroy
+    current_user.live_share&.stop!
+    render json: { active: false }
+  end
+
+  # POST /api/live_share/position { lat, lng, speed_mps?, heading?, at? } (at = epoch s)
+  def position
+    share = current_user.live_share
+    return render json: { active: false }, status: :gone unless share&.live?
+
+    ok = share.record_fix!(
+      lat: params[:lat], lng: params[:lng],
+      speed_mps: params[:speed_mps], heading: params[:heading], at: params[:at],
+    )
+    ok ? head(:no_content) : render(json: { error: "invalid_position" }, status: :unprocessable_entity)
+  end
+
+  # GET /live/:token — la page publique (carte). Toujours 200 : un jeton inconnu et un
+  # partage terminé se ressemblent, la page le dit via le flux.
+  def page
+    @token = params[:token].to_s[0, 64]
+  end
+
+  # GET /api/live/:token
+  def feed
+    share = LiveShare.find_live(params[:token])
+    return render json: { error: "ended" }, status: :not_found unless share
+
+    render json: share.public_json
+  end
+
+  private
+
+  # Le jeton est dans l'URL : sans cela, chaque tuile de carte demandée à un tiers
+  # porterait la page (donc le jeton) en `Referer`.
+  def no_store
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+  end
+
+  def skip_session
+    request.session_options[:skip] = true
+  end
+
+  def share_json(share)
+    return { active: false } unless share&.live?
+
+    { active: true, url: live_share_page_url(token: share.token), expires_at: share.expires_at.iso8601,
+      last_fix_at: share.fix_at&.iso8601 }
+  end
+end

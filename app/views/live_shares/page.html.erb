@@ -1,0 +1,9 @@
+<% content_for :title, t("live_share.page_title") %>
+<% content_for :container_class, "container-fluid p-0" %>
+<% content_for :hide_navbar, true %>
+<% content_for :body_class, "fullscreen-page" %>
+<% content_for :head do %>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+<% end %>
+<div data-vue-component="LiveShareView" data-vue-props='<%= { token: @token }.to_json %>'></div>

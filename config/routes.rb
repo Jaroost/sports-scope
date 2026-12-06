@@ -46,6 +46,10 @@ Rails.application.routes.draw do
     # contrainte distingue en plus le jeton (24 caractères) d'un identifiant.
     get "/routes/:token", to: "pages#route_summary", as: :share_route,
         constraints: { token: /[A-Za-z0-9_-]{20,}/ }
+    # Partage de position en direct : page publique (le jeton fait office de secret),
+    # sans compte. Son flux JSON est déclaré plus bas, hors du scope de langue.
+    get "/live/:token", to: "live_shares#page", as: :live_share_page,
+        constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
     get "/profile", to: "profiles#show", as: :profile
     delete "/profile/strava", to: "profiles#unlink_strava", as: :unlink_strava
     delete "/profile/strava/activities", to: "profiles#delete_strava_activities", as: :delete_strava_activities
@@ -67,6 +71,12 @@ Rails.application.routes.draw do
   # d'utilisateur, donc rien à protéger par une session qu'elle n'a de toute façon pas
   # côté Dart (cf. CompanionController).
   get "/api/companion_version", to: "companion#version"
+  # Partage de position en direct : le flux public (jeton) et la gestion par le compte.
+  get "/api/live/:token", to: "live_shares#feed", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
+  get "/api/live_share", to: "live_shares#show"
+  post "/api/live_share", to: "live_shares#create"
+  delete "/api/live_share", to: "live_shares#destroy"
+  post "/api/live_share/position", to: "live_shares#position"
 
   # Masque des forêts (soleil / ombre des itinéraires). Sans préfixe de langue : des
   # tuiles, lues à URL fixe par le front (cf. ForestTilesController).

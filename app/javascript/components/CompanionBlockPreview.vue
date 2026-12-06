@@ -1189,6 +1189,23 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
       </div>
     </template>
 
+    <!-- Partage de position -----------------------------------------------------
+         Démarre/arrête le lien public « position en direct » ; un tap ouvre la
+         feuille de partage du téléphone. L'aperçu montre l'état arrêté. -->
+    <template v-else-if="block.kind === 'live_share'">
+      <div v-if="shape.liveShareCompact" class="cbp-card cbp-center">
+        <span class="cbp-action-compact" :style="overrideStyle">
+          <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+        </span>
+      </div>
+      <div v-else class="cbp-center cbp-plain">
+        <span class="cbp-action-button" :style="overrideStyle">
+          <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+          Partager ma position
+        </span>
+      </div>
+    </template>
+
     <!-- Niveau du frein --------------------------------------------------------
          Un vélo d'appartement sans FTMS ne publie pas son niveau : l'appli le
          fait régler à la main (− / +). L'aperçu montre un niveau d'exemple. -->
@@ -1643,6 +1660,21 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
       </template>
     </div>
 
+    <!-- Soleil à venir ----------------------------------------------------
+         Une bande d'exposition sur les ~10 prochains km (mêmes couleurs que le
+         mode « soleil » du créateur) et la prochaine bascule. Valeurs
+         inventées ici. -->
+    <div v-else-if="block.kind === 'sun_ahead'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Soleil à venir</div>
+      <div class="cbp-sunbar">
+        <span style="flex: 3; background: #f5b301"></span>
+        <span style="flex: 2; background: #2e7d32"></span>
+        <span style="flex: 1; background: #4f6d8a"></span>
+        <span style="flex: 4; background: #f5b301"></span>
+      </div>
+      <div class="cbp-line">Au soleil · sous les arbres dans 3,0 km</div>
+    </div>
+
     <!-- Profil du col ---------------------------------------------------
          Le graphique gradué complet du col en cours (D+ restant, pente
          colorée, curseur de progression) — même dessin que la carte de col
@@ -1971,6 +2003,13 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.cbp-sunbar {
+  display: flex;
+  height: 1.3em;
+  margin-top: 0.4em;
+  border-radius: 0.25em;
+  overflow: hidden;
 }
 .cbp-line {
   font-size: 1.15em;

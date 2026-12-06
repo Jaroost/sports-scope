@@ -9,6 +9,7 @@ import RouteNavigation from './components/RouteNavigation.vue'
 import GpsSimulator from './components/GpsSimulator.vue'
 import OfflineDownloader from './components/OfflineDownloader.vue'
 import ImportFitActivity from './components/ImportFitActivity.vue'
+import LiveShareView from './components/LiveShareView.vue'
 import ImportFitLanding from './components/ImportFitLanding.vue'
 import UserProfile from './components/UserProfile.vue'
 import ProfileDialog from './components/ProfileDialog.vue'
@@ -39,6 +40,7 @@ const registry: Record<string, Component> = {
   GpsSimulator,
   OfflineDownloader,
   ImportFitActivity,
+  LiveShareView,
   ImportFitLanding,
   UserProfile,
   ProfileDialog,

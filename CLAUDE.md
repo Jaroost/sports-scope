@@ -409,6 +409,45 @@ neuf en magenta, déjà fait en gris ; les indices de stream sont reportés sur 
 simplifié via `displayRoute.idx`. Après un changement de l'algorithme, relancer
 `explored:backfill` : il réécrit aussi les plages.
 
+## Partage de position en direct
+
+Bloc `live_share` de l'appli compagnon → lien public `/live/:token` (sans compte) qui montre
+où l'on est. Le téléphone n'a pas d'identifiants : l'appli donne l'ordre (`setLiveShare(on)`,
+`companionBridge.ts`), c'est **la page de navigation** (session + GPS) qui parle à Rails
+(`useLiveShare.ts`, une position / 10 s si ≥ 15 m, battement 60 s à l'arrêt) et répond par un
+message `live_share` (`{active, url, error}`). Côté Dart : `LiveShareController`
+(`lib/ride/live_share.dart`), porté par `MetricSources.liveShare` ; un tap démarre puis
+ouvre la feuille de partage système, un appui long (actif) la rouvre, un tap arrête.
+
+- Modèle `LiveShare` (une ligne par compte, `has_one` sur `User`) : démarrer **renouvelle le
+  jeton** (l'ancien lien meurt), expiration 12 h, `stop!` ; dernière position + traînée
+  plafonnée (`TRAIL_MAX`, un point / 40 m) dans la ligne même, aucun historique.
+- `LiveSharesController` : gestion par le compte (`/api/live_share`, `…/position`, 401 si pas
+  connecté, 410 sur `position` si arrêté) ; public : `page` (toujours 200, un jeton inconnu et
+  un partage terminé se ressemblent) et `feed` (`/api/live/:token`, 404 = terminé, **session
+  coupée**, comme `/api/companion_version`).
+- **Fuite du jeton** : la page porte le secret dans son URL, donc `Referrer-Policy:
+  no-referrer` (en-tête + `<meta>`) et `referrerPolicy` sur les tuiles MapLibre — sinon chaque
+  tuile le donnerait en `Referer` aux serveurs de fonds de carte. `Cache-Control: no-store`,
+  `noindex`. `public_json` ne rend qu'un **prénom** (le `display_name` retombe parfois sur
+  l'e-mail : reconnu à son « @ »), jamais d'identifiant de compte.
+- Îlot `LiveShareView.vue` (sondage 10 s, `credentials: 'omit'`).
+
+## Soleil à venir et autonomie du téléphone (appli compagnon)
+
+- **Bloc `sun_ahead`** : bande soleil / forêt / ombre / nuit sur les ~10 km devant. Calcul
+  côté site (`computeSunExposure`, `RouteNavigation.vue`, `publishCompanionSunAhead`) sur une
+  fenêtre de 25 km, départ = maintenant à l'allure du moment, refait toutes les 10 min ou 8 km ;
+  poussé en message `sun_ahead` (`buildCompanionSunAhead`, runs `[distM, état]` depuis le départ
+  du tracé + `totalM` pour situer la position avec `NavState.remainingM`). **Éteint tant que
+  l'appli ne l'a pas demandé** (`setSunAhead(true)` au `ready`, seulement si le profil porte
+  le bloc) : tuiles de relief et de forêt = coût réel. Pas de dédoublonnage côté pont : l'appli
+  date le message à sa réception et le jette après 25 min.
+- **Mesures `phone_autonomy` / `battery_margin`** : `BatteryStatusNotifier` suit la décharge du
+  téléphone (paliers de pourcentage sur 30 min, ≥ 2 points perdus sur ≥ 4 min, remise à zéro en
+  charge) et en tire `phoneEmptyAt` ; la marge = autonomie − temps restant jusqu'à l'arrivée
+  (signée, fond rouge si négative). Les deux sont dans `DURATION_METRICS`.
+
 ## Base de données
 
 PostgreSQL. Credentials par défaut en dev : `postgres/postgres` sur `localhost:5432`, base `sports_scope_development`.

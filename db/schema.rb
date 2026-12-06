@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_22_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -105,6 +105,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_110000) do
     t.index ["strava_activity_id"], name: "index_imported_activities_on_strava_activity_id", where: "(strava_activity_id IS NOT NULL)"
     t.index ["user_id", "started_at"], name: "index_imported_activities_on_user_id_and_started_at"
     t.index ["user_id"], name: "index_imported_activities_on_user_id"
+  end
+
+  create_table "live_shares", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "fix_at"
+    t.float "heading"
+    t.float "lat"
+    t.float "lng"
+    t.float "speed_mps"
+    t.datetime "started_at", null: false
+    t.datetime "stopped_at"
+    t.string "token", null: false
+    t.jsonb "trail", default: [], null: false
+    t.datetime "updated_at", null: false
+    t.bigint "user_id", null: false
+    t.index ["token"], name: "index_live_shares_on_token", unique: true
+    t.index ["user_id"], name: "index_live_shares_on_user_id", unique: true
   end
 
   create_table "named_segments", force: :cascade do |t|
@@ -385,6 +403,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_110000) do
   add_foreign_key "friendships", "users", column: "addressee_id"
   add_foreign_key "friendships", "users", column: "requester_id"
   add_foreign_key "imported_activities", "users"
+  add_foreign_key "live_shares", "users"
   add_foreign_key "named_segments", "users"
   add_foreign_key "opened_routes", "routes"
   add_foreign_key "opened_routes", "users"

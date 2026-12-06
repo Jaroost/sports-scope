@@ -1296,6 +1296,10 @@ const METRIC_SAMPLES: Record<string, MetricSample> = {
   efficiency_factor: { value: '1,82', name: 'Facteur d\'efficacité', unit: '', icon: 'fa-solid fa-chart-line' },
   variability_index: { value: '1,06', name: 'Indice de variabilité', unit: '', icon: 'fa-solid fa-chart-line' },
   decoupling: { value: '+4,2', name: 'Découplage aérobie', unit: '%', icon: 'fa-solid fa-chart-line' },
+  // Durées (`DURATION_METRICS`), sans `numeric` : pas de jauge. La marge est
+  // signée — négative, le téléphone sera à plat avant l'arrivée.
+  phone_autonomy: { value: '03:20', name: 'Autonomie du téléphone', unit: '', icon: 'fa-solid fa-battery-three-quarters' },
+  battery_margin: { value: '+01:12', name: 'Marge batterie', unit: '', icon: 'fa-solid fa-battery-quarter' },
   // Réserve W′ en kJ, avec jauge dynamique 0 → W′₀ (voir
   // `DYNAMIC_GAUGE_METRICS`). `numeric` sert à situer le curseur de la
   // vignette.
@@ -1313,6 +1317,8 @@ const DURATION_SAMPLES_HMS: Record<string, string> = {
   pause_time: '00:04:15',
   route_eta: '00:48:20',
   daylight_remaining: '02:14:30',
+  phone_autonomy: '03:20:10',
+  battery_margin: '+01:12:40',
 }
 
 // Les quatre mesures du bloc « Moyennes », et leurs trois chiffres — les mêmes
@@ -1465,7 +1471,7 @@ const DI2_METRICS = new Set(['gears', 'chainring_position', 'sprocket_position',
 // Les mesures de durée, seules à proposer le réglage HH:MM / HH:MM:SS dans
 // la dialogue de choix — même liste que `CompanionSettings::DURATION_METRICS`
 // côté serveur.
-const DURATION_METRICS = new Set(['duration', 'moving_time', 'pause_time', 'route_eta', 'daylight_remaining'])
+const DURATION_METRICS = new Set(['duration', 'moving_time', 'pause_time', 'route_eta', 'daylight_remaining', 'phone_autonomy', 'battery_margin'])
 
 export function isDurationMetric(metric: string | undefined): boolean {
   return !!metric && DURATION_METRICS.has(metric)
@@ -1761,6 +1767,7 @@ export interface BlockShape {
   sleepCompact: boolean
   leaveRideCompact: boolean
   torchCompact: boolean
+  liveShareCompact: boolean
   brakeLevelCompact: boolean
   bellCompact: boolean
   navFull: boolean
@@ -1806,6 +1813,7 @@ export function blockShape(block: Block): BlockShape {
     sleepCompact: block.kind === 'sleep' && block.mode === 'compact',
     leaveRideCompact: block.kind === 'leave_ride' && block.mode === 'compact',
     torchCompact: block.kind === 'torch' && block.mode === 'compact',
+    liveShareCompact: block.kind === 'live_share' && block.mode === 'compact',
     brakeLevelCompact: block.kind === 'brake_level' && block.mode === 'compact',
     bellCompact: block.kind === 'bell' && block.mode === 'compact',
     navFull: block.kind === 'nav_state' && block.mode !== 'compact',

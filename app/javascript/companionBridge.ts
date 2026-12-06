@@ -10,6 +10,7 @@ import type {
   CompanionNavState,
   CompanionPois,
   CompanionResupply,
+  CompanionSunAhead,
   CompanionRouteClimbs,
   CompanionRouteProfile,
 } from './navHelpers'
@@ -220,6 +221,43 @@ export function companionResupply(payload: CompanionResupply): void {
   lastResupplyJson = json
   target.postMessage(json)
 }
+
+// Publie l'exposition au soleil des prochains kilomètres (voir
+// `buildCompanionSunAhead`). Un message par calcul (toutes les ~10 min ou tous
+// les ~8 km), **sans dédoublonnage** : l'appli date le message à sa réception
+// et jette un calcul vieux de plus de 25 min, un recalcul identique doit donc
+// quand même le rafraîchir. Silencieux hors appli.
+export function companionSunAhead(payload: CompanionSunAhead): void {
+  channel()?.postMessage(JSON.stringify(payload))
+}
+
+// ─── Partage de position en direct ───────────────────────────────────────────
+//
+// La page fait les appels à Rails (elle a la session et le GPS) ; l'appli commande et
+// affiche. `setLiveShare(on)` démarre / arrête, et la page répond par un message
+// `live_share` à chaque changement d'état (y compris l'état initial, au `ready`).
+// Valable tant que la page est montée, comme registerPoiHandlers.
+export interface LiveShareBridgeHandlers {
+  set(on: boolean): void
+  // L'appli demande l'état courant (rechargement de la page, bloc posé après coup).
+  status(): void
+}
+let liveShareHandlers: LiveShareBridgeHandlers | null = null
+
+export function registerLiveShareHandlers(handlers: LiveShareBridgeHandlers | null): void {
+  liveShareHandlers = handlers
+}
+
+// `error` : `login` quand le compte n'est pas connecté dans le WebView (rien ne peut être
+// partagé), sinon null. L'URL n'est donnée que partage actif.
+export function companionLiveShare(state: { active: boolean; url: string | null; error: string | null }): void {
+  channel()?.postMessage(JSON.stringify({ type: 'live_share', ...state }))
+}
+
+// Le calcul du soleil charge des tuiles de relief et de forêt : l'appli ne le
+// demande que si son profil porte le bloc `sun_ahead` (`setSunAhead`, rejoué à
+// chaque `ready`). Faux tant qu'elle n'a rien dit — hors appli, rien ne se calcule.
+export const sunAheadEnabled = ref(false)
 
 // ─── POI : commandes venues de l'appli ───────────────────────────────────────
 //
@@ -520,6 +558,9 @@ export function installCompanionBridge(): void {
       setMapStyle(id: string): void
       setDataSaver(active: boolean): void
       setFreeClimbProfile(enabled: boolean): void
+      setSunAhead(enabled: boolean): void
+      setLiveShare(on: boolean): void
+      liveShareStatus(): void
       setMapControls(raw: unknown): void
       setNavigationRouting(sport: string, profile: string): void
       zoomMap(delta: number): void
@@ -602,6 +643,25 @@ export function installCompanionBridge(): void {
     // Seul `false` coupe : toute autre valeur garde le comportement par défaut.
     setFreeClimbProfile(enabled: boolean) {
       freeClimbProfileEnabled.value = enabled !== false
+    },
+    // Seul `true` démarre ; tout autre argument arrête (jamais un partage ouvert par erreur).
+    setLiveShare(on: boolean) {
+      try {
+        liveShareHandlers?.set(on === true)
+      } catch {
+        // Un ordre perdu vaut mieux qu'une exception dans la navigation.
+      }
+    },
+    liveShareStatus() {
+      try {
+        liveShareHandlers?.status()
+      } catch {
+        // Idem.
+      }
+    },
+    // Seul `true` allume : le calcul est coûteux, éteint par défaut.
+    setSunAhead(enabled: boolean) {
+      sunAheadEnabled.value = enabled === true
     },
     // Objet `map_controls` du profil tel quel : chaque champ inexploitable retombe
     // sur son défaut, jamais d'exception vers l'appli.

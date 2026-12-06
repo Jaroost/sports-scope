@@ -111,6 +111,12 @@ module CompanionSettings
     # profil, l'appli suit l'état réel. Rien à sanitizer au-delà du mode, même
     # raison que `sleep`/`leave_ride` : un bouton, pas une mesure.
     "torch" => %w[full compact],
+    # Démarre/arrête le partage de position en direct : un lien public qui montre
+    # où l'on est (page `/live/:token`, sans compte). C'est la page de navigation
+    # qui parle au site (elle a la session et le GPS), donc comme `resupply` rien
+    # sur home-trainer. Sans état côté profil : l'appli suit l'état réel du
+    # partage. Rien à sanitizer au-delà du mode, comme `torch`.
+    "live_share" => %w[full compact],
     # Affiche et règle à la main le niveau du frein d'un vélo d'appartement qui
     # ne le publie pas (pas de FTMS) — il sert à corriger la puissance selon la
     # cadence côté appli (`TrainerCalibrationStore`). Rien à sanitizer au-delà
@@ -244,6 +250,13 @@ module CompanionSettings
     # vient de la page : rien sur home-trainer. `list` toute la liste,
     # `compact` le prochain seulement.
     "resupply" => %w[list compact],
+    # Soleil et ombre sur les ~10 prochains km du tracé : une bande colorée
+    # (soleil / forêt / ombre du relief / nuit) et la prochaine bascule. Calculé
+    # par le site (`sunExposure.ts` : relief + masque des forêts, à l'heure où
+    # l'on y passera) et poussé par la page de navigation — donc rien sur
+    # home-trainer, comme `resupply`. La page ne fait ce calcul coûteux que si
+    # le profil porte ce bloc. Un seul mode : une bande et une phrase.
+    "sun_ahead" => [],
     # Le profil gradué du col en cours, en graphique (D+ restant, pente colorée,
     # curseur de progression) — même dessin que la carte dépliée sur la carte de
     # l'appli (tap du badge de col), posable comme un bloc de page ordinaire.
@@ -348,7 +361,7 @@ module CompanionSettings
     chainring_position sprocket_position gear_ratio
     route_remaining route_remaining_gain route_eta route_arrival_time
     daylight_remaining efficiency_factor variability_index decoupling
-    wprime_balance
+    wprime_balance phone_autonomy battery_margin
   ].freeze
 
   # Commandes de la carte (zoom, déplacement, recentrage), partagées par les
@@ -527,7 +540,8 @@ module CompanionSettings
 
   # Les mesures de durée, seules concernées par le réglage `format` d'un bloc
   # `metric` (HH:MM ou HH:MM:SS) — voir `sanitize_block`.
-  DURATION_METRICS = %w[duration moving_time pause_time route_eta daylight_remaining].freeze
+  DURATION_METRICS = %w[duration moving_time pause_time route_eta daylight_remaining
+                      phone_autonomy battery_margin].freeze
 
   # `hm` en tête : c'est le comportement de l'appli avant ce réglage, donc le
   # repli d'un document déjà existant ou malformé.

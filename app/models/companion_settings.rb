@@ -2185,7 +2185,10 @@ module CompanionSettings
       # Le profil du col deviné en navigation libre (itinéraire BRouter vers le
       # sommet, `useFreeClimbProfile`). Absent vaut activé, comme `sounds` : un
       # profil d'avant ce réglage garde le comportement qu'il avait.
-      "free_profile" => raw["free_profile"] != false
+      "free_profile" => raw["free_profile"] != false,
+      # La détection elle-même du col en navigation libre (`updateFreeClimbGuess`) :
+      # coupée, ni col deviné ni profil. Absent vaut activé, comme les autres.
+      "free_detect" => raw["free_detect"] != false
     }
   end
 

@@ -3343,7 +3343,19 @@ async function save() {
           </div>
           <div class="col-12 col-sm-6 col-md-6 col-lg-4">
             <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="climb-free-detect"
+                     :checked="preset.climb?.free_detect !== false"
+                     @change="setClimb('free_detect', ($event.target as HTMLInputElement).checked)">
+              <label class="form-check-label small" for="climb-free-detect">
+                {{ t('companion.settings.climb_free_detect') }}
+              </label>
+              <div class="form-text">{{ t('companion.settings.climb_free_detect_help') }}</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-6 col-lg-4">
+            <div class="form-check form-switch">
               <input class="form-check-input" type="checkbox" id="climb-free-profile"
+                     :disabled="preset.climb?.free_detect === false"
                      :checked="preset.climb?.free_profile !== false"
                      @change="setClimb('free_profile', ($event.target as HTMLInputElement).checked)">
               <label class="form-check-label small" for="climb-free-profile">

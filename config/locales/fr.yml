@@ -2884,6 +2884,8 @@ fr:
       climb_help: "Ce qui se passe à l'entrée et à la sortie de chaque col du tracé."
       climb_sounds: "Tonalités"
       climb_expanded: "Graphique déployé par défaut"
+      climb_free_detect: "Détection de col en navigation libre"
+      climb_free_detect_help: "Sans tracé, devine le col que l'on monte (pente soutenue + col OSM dans l'axe) et le signale. Coupé : aucun col deviné, donc pas de profil non plus."
       climb_free_profile: "Profil du col en navigation libre"
       climb_free_profile_help: "Sans tracé, calcule le profil du col deviné (itinéraire jusqu'au sommet). Coupé, plus de calcul ni de profil : le col deviné reste signalé."
       workout_title: "Entraînement"

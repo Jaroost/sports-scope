@@ -46,7 +46,7 @@ import {
   inCompanionApp, registerOfflineMapsHandlers, pushOfflineMapsState, registerSleepHandlers,
   registerMapStyleHandlers, registerMapCameraHandlers, dataSaverActive,
   registerVoiceDestinationHandlers, navigationRouting, mapControls,
-  companionLiveShare, registerLiveShareHandlers,
+  companionLiveShare, registerLiveShareHandlers, freeClimbDetectEnabled,
 } from '../companionBridge'
 import { usePlaceSearch, placeShortName } from '../composables/usePlaceSearch'
 import { poiIntent, findNearestPoi, poiDisplayName, spokenDistance } from '../nearestPoi'
@@ -2751,6 +2751,17 @@ function onPositionRoute(pos: GeolocationPosition, here: LngLat) {
 // garde le dernier état quelques secondes (FREE_CLIMB_GRACE_MS) avant de l'effacer,
 // plutôt que de faire clignoter la devinette au moindre trou.
 function updateFreeClimbGuess(pos: GeolocationPosition, here: LngLat) {
+  // Détection coupée dans le profil de sortie : on efface ce qui restait.
+  if (!freeClimbDetectEnabled.value) {
+    if (freeClimbGuess.value || freeClimbState !== 'unknown') {
+      freeClimbState = 'unknown'
+      freeClimbSamples = []
+      freeClimbSince = 0
+      freeClimbGuess.value = null
+      freeClimbProfile.reset()
+    }
+    return
+  }
   const now = Date.now()
   const alt = pos.coords.altitude
 

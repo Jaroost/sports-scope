@@ -348,6 +348,10 @@ export const dataSaverActive = ref(false)
 // d'avant. Lu par useFreeClimbProfile à chaque fix.
 export const freeClimbProfileEnabled = ref(true)
 
+// `climb.free_detect` : la détection du col en navigation libre elle-même. Même
+// règle que ci-dessus (vrai tant que l'appli n'a rien dit).
+export const freeClimbDetectEnabled = ref(true)
+
 // ─── Gestes de la carte : réglage venu du profil de sortie ──────────────────
 //
 // `map_controls` (CompanionSettings, `sanitize_map_controls`). Rejoué par l'appli
@@ -558,6 +562,7 @@ export function installCompanionBridge(): void {
       setMapStyle(id: string): void
       setDataSaver(active: boolean): void
       setFreeClimbProfile(enabled: boolean): void
+      setFreeClimbDetect(enabled: boolean): void
       setSunAhead(enabled: boolean): void
       setLiveShare(on: boolean): void
       liveShareStatus(): void
@@ -643,6 +648,9 @@ export function installCompanionBridge(): void {
     // Seul `false` coupe : toute autre valeur garde le comportement par défaut.
     setFreeClimbProfile(enabled: boolean) {
       freeClimbProfileEnabled.value = enabled !== false
+    },
+    setFreeClimbDetect(enabled: boolean) {
+      freeClimbDetectEnabled.value = enabled !== false
     },
     // Seul `true` démarre ; tout autre argument arrête (jamais un partage ouvert par erreur).
     setLiveShare(on: boolean) {

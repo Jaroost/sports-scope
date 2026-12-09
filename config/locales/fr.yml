@@ -1835,6 +1835,10 @@ fr:
       hint: "Vent prévu à 10 m (Open-Meteo) à l'heure de passage, selon la vitesse moyenne de l'itinéraire."
     loop:
       menu: "Générer une boucle"
+      minimize: "Réduire"
+      expand: "Agrandir"
+      previous: "Boucle précédente"
+      next: "Boucle suivante"
       title: "Générer une boucle"
       close: "Fermer"
       start_hint: "Départ : le premier point posé, sinon le centre de la carte."

@@ -1274,6 +1274,7 @@ const mobileActionsOpen = ref(false)
 // Dialogue de débogage du profil de routage (RoutingDebugDialog).
 const showRoutingDebug = ref(false)
 const showLoopPanel = ref(false)
+const loopPanelRef = useTemplateRef('loopPanelRef')
 
 // Départ d'une boucle : le premier point posé, sinon le centre de la carte.
 function loopStart(): LngLat | null {
@@ -1385,7 +1386,7 @@ const menuGroups = computed<MenuGroup[]>(() => {
         key: 'loop',
         icon: 'fa-solid fa-rotate',
         label: t('routes.loop.menu'),
-        run: () => { showLoopPanel.value = true },
+        run: () => { showLoopPanel.value = true; loopPanelRef.value?.expand() },
       }],
     })
     groups.push({
@@ -2925,6 +2926,7 @@ onBeforeUnmount(() => {
     <Transition name="modal">
       <RouteLoopPanel
         v-if="showLoopPanel && !readOnly"
+        ref="loopPanelRef"
         :get-start="loopStart"
         @apply="applyLoop"
         @close="showLoopPanel = false"

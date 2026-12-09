@@ -114,6 +114,20 @@ function restore() {
   emit('apply', before.value.waypoints, before.value.geometry)
 }
 
+// Réduit à une barre : la carte reste visible, paramètres et boucles sont conservés.
+const minimized = ref(false)
+
+function step(delta: 1 | -1) {
+  const n = results.value.length
+  if (!n) return
+  // Aucune boucle posée (tracé précédent rétabli) : on entre par un bout de la liste.
+  choose(chosen.value < 0 ? (delta > 0 ? 0 : n - 1) : (chosen.value + delta + n) % n)
+}
+
+const current = computed(() => results.value[chosen.value] ?? null)
+
+defineExpose({ expand: () => { minimized.value = false } })
+
 onBeforeUnmount(() => abort?.abort())
 </script>
 
@@ -121,10 +135,30 @@ onBeforeUnmount(() => abort?.abort())
   <div class="loop-panel card shadow">
     <div class="card-header d-flex align-items-center gap-2 py-2">
       <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-      <span class="fw-semibold">{{ t('routes.loop.title') }}</span>
-      <button type="button" class="btn-close ms-auto" :aria-label="t('routes.loop.close')" @click="emit('close')"></button>
+      <span v-if="!minimized" class="fw-semibold">{{ t('routes.loop.title') }}</span>
+      <template v-else-if="results.length">
+        <button type="button" class="btn btn-sm btn-outline-secondary" :aria-label="t('routes.loop.previous')"
+          :title="t('routes.loop.previous')" @click="step(-1)">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+        <div class="small text-center flex-grow-1">
+          <div class="fw-semibold">{{ chosen < 0 ? '–' : chosen + 1 }} / {{ results.length }}</div>
+          <div v-if="current">{{ (current.distanceM / 1000).toFixed(1) }} km · {{ Math.round(current.gainM) }} m D+</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" :aria-label="t('routes.loop.next')"
+          :title="t('routes.loop.next')" @click="step(1)">
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+      </template>
+      <span v-else class="small">{{ running ? `${Math.round(progress * 100)} %` : t('routes.loop.title') }}</span>
+      <button type="button" class="btn btn-sm btn-link text-body ms-auto p-1" :aria-expanded="!minimized"
+        :aria-label="t(minimized ? 'routes.loop.expand' : 'routes.loop.minimize')"
+        :title="t(minimized ? 'routes.loop.expand' : 'routes.loop.minimize')" @click="minimized = !minimized">
+        <i class="fa-solid" :class="minimized ? 'fa-window-maximize' : 'fa-window-minimize'" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="btn-close" :aria-label="t('routes.loop.close')" @click="emit('close')"></button>
     </div>
-    <form class="card-body overflow-auto small" @submit.prevent="generate">
+    <form v-show="!minimized" class="card-body overflow-auto small" @submit.prevent="generate">
       <p class="text-muted mb-2">{{ t('routes.loop.start_hint') }}</p>
       <div class="row g-2 mb-2">
         <label class="col-6">{{ t('routes.loop.distance') }}

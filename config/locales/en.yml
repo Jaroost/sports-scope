@@ -1835,6 +1835,10 @@ en:
       hint: "Forecast wind at 10 m (Open-Meteo) at the time you pass, based on the route average speed."
     loop:
       menu: "Generate a loop"
+      minimize: "Minimise"
+      expand: "Expand"
+      previous: "Previous loop"
+      next: "Next loop"
       title: "Generate a loop"
       close: "Close"
       start_hint: "Start: the first point placed, otherwise the map centre."

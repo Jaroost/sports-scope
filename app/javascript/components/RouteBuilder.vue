@@ -1283,8 +1283,9 @@ function loopStart(): LngLat | null {
 }
 
 // Pose (ou retire, avec une liste vide) la boucle choisie dans le panneau.
-function applyLoop(wps: Array<{ lng: number; lat: number }>, geometry: Coord[]) {
+function applyLoop(wps: Array<{ lng: number; lat: number }>, geometry: Coord[], profile: string) {
   if (routeStore.readOnly.value) return
+  routeStore.setProfile(profile)
   routeStore.waypoints.value = wps.map((w) => ({ ...w }))
   mapRef.value?.refreshWaypointMarkers()
   if (geometry.length > 1) {

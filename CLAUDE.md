@@ -465,6 +465,7 @@ meilleures routées par `routeLegs`, taille ajustée vers la distance visée,
 allers-retours coupés (`trimSpurs`), puis points d'étape repris sur le tracé nettoyé.
 Classement : distance, D+, recouvrement, routes nouvelles (`POST /api/explored_share` →
 `ExploredShare`, connectés) et vent. Les poids du score sont estimés.
+Sous les boucles, les itinéraires enregistrés qui répondent à la demande (`ownRoutes.ts`).
 
 ## Base de données
 

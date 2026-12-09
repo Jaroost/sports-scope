@@ -5,6 +5,8 @@ import { routeStore } from '../stores/routeStore'
 import { sunStore } from '../stores/sunStore'
 import { generateLoops } from '../loopGenerator'
 import type { LoopCandidate } from '../loopGenerator'
+import { findOwnRoutes, loadOwnRoute } from '../ownRoutes'
+import type { OwnRoute } from '../ownRoutes'
 import type { Coord, LngLat } from '../routeHelpers'
 
 // Panneau flottant (non modal) : la boucle choisie s'affiche sur la carte du créateur, où
@@ -12,7 +14,7 @@ import type { Coord, LngLat } from '../routeHelpers'
 
 const props = defineProps<{ getStart: () => LngLat | null }>()
 const emit = defineEmits<{
-  apply: [waypoints: Array<{ lng: number; lat: number }>, geometry: Coord[]]
+  apply: [waypoints: Array<{ lng: number; lat: number }>, geometry: Coord[], profile: string]
   close: []
 }>()
 
@@ -27,13 +29,17 @@ const windSmart = ref(false)
 const running = ref(false)
 const progress = ref(0)
 const results = ref<LoopCandidate[]>([])
+// Les itinéraires enregistrés suivent les boucles dans la numérotation (`chosen`).
+const own = ref<OwnRoute[]>([])
 const chosen = ref(-1)
+const total = computed(() => results.value.length + own.value.length)
 const message = ref<string | null>(null)
 
 function snapshot() {
   return {
     waypoints: toRaw(routeStore.waypoints.value).map((w) => ({ ...w })),
     geometry: routeStore.geometry.value,
+    profile: routeStore.profile.value,
   }
 }
 
@@ -70,13 +76,24 @@ const replacesRoute = computed(() => before.value.waypoints.length > 1)
 
 const coordsOf = (wps: Array<{ lng: number; lat: number }>) => wps.map((w) => `${w.lng},${w.lat}`).join(';')
 
-// La boucle choisie est-elle toujours telle quelle sur la carte ?
+// Ce que le panneau a posé en dernier (null : rien, ou tracé précédent rétabli).
+let applied: { points: string; profile: string } | null = null
+// Profil des boucles : un itinéraire enregistré pose le sien sans que ce soit un choix.
+let baseProfile = routeStore.profile.value
+
+// Ce qui a été posé est-il toujours tel quel sur la carte ?
 function loopUntouched() {
-  const loop = results.value[chosen.value]
-  return !!loop && coordsOf(loop.waypoints) === coordsOf(routeStore.waypoints.value)
+  return !!applied && applied.points === coordsOf(routeStore.waypoints.value)
+}
+
+function apply(waypoints: Array<{ lng: number; lat: number }>, geometry: Coord[], profile: string) {
+  emit('apply', waypoints, geometry, profile)
+  applied = { points: coordsOf(waypoints), profile: routeStore.profile.value }
 }
 
 async function generate() {
+  // Un profil changé à la main depuis la dernière pose l'emporte.
+  if (!applied || routeStore.profile.value !== applied.profile) baseProfile = routeStore.profile.value
   if (!loopUntouched()) {
     before.value = snapshot()
     start = props.getStart()
@@ -88,24 +105,34 @@ async function generate() {
   running.value = true
   progress.value = 0
   results.value = []
+  own.value = []
   chosen.value = -1
   message.value = null
+  const request = {
+    start,
+    targetM: distanceKm.value * 1000,
+    targetGainM: gainM.value === '' ? null : gainM.value,
+    bearing: direction.value ? DIRECTIONS.indexOf(direction.value) * 45 : null,
+    sport: routeStore.sport.value,
+  }
   try {
+    // Les itinéraires enregistrés sont affichés sans attendre le calcul des boucles.
+    findOwnRoutes({ ...request, excludeId: routeStore.currentId.value }, current.signal)
+      .then((found) => { if (!current.signal.aborted) own.value = found })
+      .catch(() => {})
     const found = await generateLoops({
-      start,
-      targetM: distanceKm.value * 1000,
-      targetGainM: gainM.value === '' ? null : gainM.value,
-      bearing: direction.value ? DIRECTIONS.indexOf(direction.value) * 45 : null,
-      profile: routeStore.profile.value,
-      sport: routeStore.sport.value,
+      ...request,
+      profile: baseProfile,
       favorNew: favorNew.value,
       windSmart: windSmart.value,
       departure: sunStore.departure.value,
       speedKmh,
     }, current.signal, (p) => { progress.value = p })
     if (current.signal.aborted) return
+    // Un itinéraire choisi pendant le calcul reste choisi : son rang recule d'autant.
+    if (chosen.value >= 0) chosen.value += found.length
     results.value = found
-    if (found.length) choose(0)
+    if (found.length && chosen.value < 0) choose(0)
     else message.value = t('routes.loop.none')
   } catch (e: any) {
     if (e?.name === 'AbortError') return
@@ -114,28 +141,38 @@ async function generate() {
   running.value = false
 }
 
-function choose(i: number) {
+// Numéro de la dernière demande : un itinéraire chargé trop tard est ignoré.
+let choice = 0
+
+async function choose(i: number) {
+  const request = ++choice
   chosen.value = i
-  const c = results.value[i]
-  emit('apply', c.waypoints, c.geometry)
+  const loop = results.value[i]
+  if (loop) return apply(loop.waypoints, loop.geometry, baseProfile)
+  const route = await loadOwnRoute(own.value[i - results.value.length].id).catch(() => null)
+  if (request !== choice) return
+  if (route) apply(route.waypoints, route.geometry, route.profile)
+  else message.value = t('routes.loop.own_failed')
 }
 
 function restore() {
+  choice++
   chosen.value = -1
-  emit('apply', before.value.waypoints, before.value.geometry)
+  emit('apply', before.value.waypoints, before.value.geometry, before.value.profile)
+  applied = null
 }
 
 // Réduit à une barre : la carte reste visible, paramètres et boucles sont conservés.
 const minimized = ref(false)
 
 function step(delta: 1 | -1) {
-  const n = results.value.length
+  const n = total.value
   if (!n) return
   // Aucune boucle posée (tracé précédent rétabli) : on entre par un bout de la liste.
   choose(chosen.value < 0 ? (delta > 0 ? 0 : n - 1) : (chosen.value + delta + n) % n)
 }
 
-const current = computed(() => results.value[chosen.value] ?? null)
+const current = computed(() => results.value[chosen.value] ?? own.value[chosen.value - results.value.length] ?? null)
 
 defineExpose({ expand: () => { minimized.value = false } })
 
@@ -147,13 +184,13 @@ onBeforeUnmount(() => abort?.abort())
     <div class="card-header d-flex align-items-center gap-2 py-2">
       <i class="fa-solid fa-rotate" aria-hidden="true"></i>
       <span v-if="!minimized" class="fw-semibold">{{ t('routes.loop.title') }}</span>
-      <template v-else-if="results.length">
+      <template v-else-if="total">
         <button type="button" class="btn btn-sm btn-outline-secondary" :aria-label="t('routes.loop.previous')"
           :title="t('routes.loop.previous')" @click="step(-1)">
           <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
         </button>
         <div class="small text-center flex-grow-1">
-          <div class="fw-semibold">{{ chosen < 0 ? '–' : chosen + 1 }} / {{ results.length }}</div>
+          <div class="fw-semibold">{{ chosen < 0 ? '–' : chosen + 1 }} / {{ total }}</div>
           <div v-if="current">{{ (current.distanceM / 1000).toFixed(1) }} km · {{ Math.round(current.gainM) }} m D+</div>
         </div>
         <button type="button" class="btn btn-sm btn-outline-secondary" :aria-label="t('routes.loop.next')"
@@ -219,6 +256,17 @@ onBeforeUnmount(() => abort?.abort())
           <div v-if="r.wind">{{ t('routes.loop.wind', { out: Math.round(r.wind.first), back: Math.round(r.wind.second) }) }}</div>
         </button>
       </div>
+      <template v-if="own.length">
+        <div class="fw-semibold mt-2 mb-1">{{ t('routes.loop.own') }}</div>
+        <div class="list-group">
+          <button v-for="(r, i) in own" :key="r.id" type="button" class="list-group-item list-group-item-action py-2"
+            :class="{ active: chosen === results.length + i }" @click="choose(results.length + i)">
+            <div class="fw-semibold text-truncate">{{ r.name }}</div>
+            <div>{{ (r.distanceM / 1000).toFixed(1) }} km · {{ Math.round(r.gainM) }} m D+</div>
+            <div>{{ t('routes.loop.own_away', { km: (r.awayM / 1000).toFixed(1) }) }}</div>
+          </button>
+        </div>
+      </template>
       <button v-if="chosen >= 0" type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" @click="restore">
         {{ t('routes.loop.restore') }}
       </button>

@@ -14,6 +14,8 @@ import { persistDefaultMapStyle, persistAutoSwitch, persistOverlays, sportPrefer
 import type { MapStyleId } from '../userPreferences'
 import { selectionStore } from '../stores/selectionStore'
 import { sunStore } from '../stores/sunStore'
+import { windStore } from '../stores/windStore'
+import { buildWindSegments, windPaintExpression, WIND_COLORS, WIND_STATES } from '../windExposure'
 import { buildSunSegments, sunPaintExpression, SUN_COLORS, SUN_STATES } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
 import type { Place } from '../stores/placesStore'
@@ -933,6 +935,8 @@ function applyColorMode() {
   // (calcul en cours) le tracé reste à sa couleur unie en attendant.
   const sunStates = props.state.colorMode === 'sun' && sunStore.states.value?.length === geom.length
     ? sunStore.states.value : null
+  const windStates = props.state.colorMode === 'wind' && windStore.states.value?.length === geom.length
+    ? windStore.states.value : null
   const routedFeatures: any[] = []
   const straightFeatures: any[] = []
   let paint: any = routePrefs().color
@@ -940,6 +944,7 @@ function applyColorMode() {
   if (coords.length >= 2) {
     if (gradeMode) paint = gradePaintExpression()
     else if (sunStates) paint = sunPaintExpression()
+    else if (windStates) paint = windPaintExpression()
     const flags = straightEdgeFlags()
     const altitudes = geom.map((c) => c[2])
     const distances = [0]
@@ -961,6 +966,8 @@ function applyColorMode() {
           target.push(...buildGradedSegments(sub, altitudes.slice(j, k + 1), distances.slice(j, k + 1)))
         } else if (sunStates) {
           target.push(...buildSunSegments(sub, sunStates.slice(j, k + 1)))
+        } else if (windStates) {
+          target.push(...buildWindSegments(sub, windStates.slice(j, k + 1)))
         } else {
           target.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: sub }, properties: {} })
         }
@@ -2942,6 +2949,11 @@ function toggleMarkers() {
   installRouteMarkers()
 }
 
+function getCenter(): LngLat | null {
+  const c = mapInstance?.getCenter()
+  return c ? [c.lng, c.lat] : null
+}
+
 // Affiche/masque tous les marqueurs de POI : ceux trouvés le long du tracé
 // (Overpass) et ceux enregistrés manuellement. La fermeture d'un éventuel popup
 // évite qu'il flotte sans marqueur après le masquage.
@@ -2967,6 +2979,24 @@ function toggleSun() {
   props.state.colorMode = props.state.colorMode === 'sun' ? 'none' : 'sun'
   applyColorMode()
 }
+
+// Coloration vent de face / de côté / de dos, exclusive avec les précédentes.
+function toggleWind() {
+  props.state.colorMode = props.state.colorMode === 'wind' ? 'none' : 'wind'
+  applyColorMode()
+}
+
+const windSummaryParts = computed(() => {
+  const s = windStore.exposure.value?.shares
+  if (!s) return []
+  return WIND_STATES
+    .filter((k) => s[k] >= 0.005)
+    .map((k) => ({ key: k, color: WIND_COLORS[k], pct: Math.round(s[k] * 100) }))
+})
+
+watch(() => props.state.colorMode, (mode) => windStore.setActive(mode === 'wind'), { immediate: true })
+watch(windStore.exposure, () => { if (props.state.colorMode === 'wind') applyColorMode() })
+onBeforeUnmount(() => windStore.setActive(false))
 
 // Valeur d'un <input type="datetime-local"> (heure locale, sans fuseau).
 const sunDepartureInput = computed(() => {
@@ -3148,6 +3178,7 @@ defineExpose({
   setRouteLineScale,
   setDirectionStatic,
   applyColorMode,
+  getCenter,
   installClimbMarkers,
   installPlaceMarkers,
   updateSelectionLayer,
@@ -3277,6 +3308,34 @@ defineExpose({
                 {{ t('routes.sun.forest_unavailable') }}
               </div>
               <div class="text-muted mt-1" style="max-width: 16rem; white-space: normal;">{{ t('routes.sun.hint') }}</div>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: state.colorMode === 'wind' }" @click="toggleWind">
+              <i class="fa-solid" :class="state.colorMode === 'wind' ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-wind fa-fw" aria-hidden="true"></i>{{ t('routes.wind.layer') }}
+              <span v-if="state.colorMode === 'wind' && windStore.loading.value" class="spinner-border spinner-border-sm ms-auto" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li v-if="state.colorMode === 'wind'">
+            <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">
+              <label for="wind-departure-input" class="d-block mb-1 text-muted">{{ t('routes.sun.departure') }}</label>
+              <input id="wind-departure-input" type="datetime-local" class="form-control form-control-sm"
+                :value="sunDepartureInput" @change="onSunDepartureInput" />
+              <template v-if="windStore.exposure.value">
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  <span v-for="p in windSummaryParts" :key="p.key" class="d-inline-flex align-items-center gap-1">
+                    <span class="sun-swatch" :style="{ background: p.color }"></span>{{ t(`routes.wind.state_${p.key}`) }} {{ p.pct }} %
+                  </span>
+                </div>
+                <div class="mt-1">{{ t('routes.wind.mean', { speed: Math.round(windStore.exposure.value.meanSpeed) }) }}</div>
+                <div v-if="Math.abs(windStore.reverseGainM.value) >= 1000" class="mt-1 fw-semibold">
+                  {{ t(windStore.reverseGainM.value > 0 ? 'routes.wind.reverse_less' : 'routes.wind.reverse_more', { km: Math.round(Math.abs(windStore.reverseGainM.value) / 1000) }) }}
+                </div>
+              </template>
+              <div v-if="windStore.unavailable.value" class="text-warning-emphasis mt-1">{{ t('routes.wind.unavailable') }}</div>
+              <div class="text-muted mt-1">{{ t('routes.wind.hint') }}</div>
             </div>
           </li>
           <li>

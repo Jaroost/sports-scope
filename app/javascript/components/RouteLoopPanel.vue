@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { ref, computed, onBeforeUnmount, toRaw } from 'vue'
+import { t } from '../i18n'
+import { routeStore } from '../stores/routeStore'
+import { sunStore } from '../stores/sunStore'
+import { generateLoops } from '../loopGenerator'
+import type { LoopCandidate } from '../loopGenerator'
+import type { Coord, LngLat } from '../routeHelpers'
+
+// Panneau flottant (non modal) : la boucle choisie s'affiche sur la carte du créateur, où
+// l'on peut les comparer avant de fermer.
+
+const props = defineProps<{ getStart: () => LngLat | null }>()
+const emit = defineEmits<{
+  apply: [waypoints: Array<{ lng: number; lat: number }>, geometry: Coord[]]
+  close: []
+}>()
+
+const DIRECTIONS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const
+
+const distanceKm = ref(routeStore.sport.value === 'hiking' ? 12 : routeStore.sport.value === 'mtb' ? 25 : 50)
+const gainM = ref<number | ''>('')
+const direction = ref<'' | (typeof DIRECTIONS)[number]>('')
+const favorNew = ref(true)
+const windSmart = ref(false)
+
+const running = ref(false)
+const progress = ref(0)
+const results = ref<LoopCandidate[]>([])
+const chosen = ref(-1)
+const message = ref<string | null>(null)
+
+// Le tracé d'avant la première boucle posée, pour pouvoir y revenir.
+const before = {
+  waypoints: toRaw(routeStore.waypoints.value).map((w) => ({ ...w })),
+  geometry: routeStore.geometry.value,
+}
+// Le départ est figé à la première recherche : poser une boucle ne doit pas le déplacer.
+let start: LngLat | null = null
+let abort: AbortController | null = null
+
+// Heure locale au format d'un <input type="datetime-local">.
+const departureInput = computed(() => {
+  const d = sunStore.departure.value
+  return new Date(d.valueOf() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+})
+
+function onDeparture(e: Event) {
+  const v = (e.target as HTMLInputElement).value
+  if (v) sunStore.setDeparture(new Date(v))
+}
+
+const replacesRoute = computed(() => before.waypoints.length > 1)
+
+async function generate() {
+  start ??= props.getStart()
+  const speedKmh = routeStore.avgSpeedKmh.value
+  if (!start || !(distanceKm.value >= 2 && distanceKm.value <= 300) || !(speedKmh > 0)) return
+  abort?.abort()
+  const current = (abort = new AbortController())
+  running.value = true
+  progress.value = 0
+  results.value = []
+  chosen.value = -1
+  message.value = null
+  try {
+    const found = await generateLoops({
+      start,
+      targetM: distanceKm.value * 1000,
+      targetGainM: gainM.value === '' ? null : gainM.value,
+      bearing: direction.value ? DIRECTIONS.indexOf(direction.value) * 45 : null,
+      profile: routeStore.profile.value,
+      sport: routeStore.sport.value,
+      favorNew: favorNew.value,
+      windSmart: windSmart.value,
+      departure: sunStore.departure.value,
+      speedKmh,
+    }, current.signal, (p) => { progress.value = p })
+    if (current.signal.aborted) return
+    results.value = found
+    if (found.length) choose(0)
+    else message.value = t('routes.loop.none')
+  } catch (e: any) {
+    if (e?.name === 'AbortError') return
+    message.value = `${t('routes.error_routing')}: ${e.message}`
+  }
+  running.value = false
+}
+
+function choose(i: number) {
+  chosen.value = i
+  const c = results.value[i]
+  emit('apply', c.waypoints, c.geometry)
+}
+
+function restore() {
+  chosen.value = -1
+  emit('apply', before.waypoints, before.geometry)
+}
+
+onBeforeUnmount(() => abort?.abort())
+</script>
+
+<template>
+  <div class="loop-panel card shadow">
+    <div class="card-header d-flex align-items-center gap-2 py-2">
+      <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+      <span class="fw-semibold">{{ t('routes.loop.title') }}</span>
+      <button type="button" class="btn-close ms-auto" :aria-label="t('routes.loop.close')" @click="emit('close')"></button>
+    </div>
+    <form class="card-body overflow-auto small" @submit.prevent="generate">
+      <p class="text-muted mb-2">{{ t('routes.loop.start_hint') }}</p>
+      <div class="row g-2 mb-2">
+        <label class="col-6">{{ t('routes.loop.distance') }}
+          <input v-model.number="distanceKm" type="number" min="2" max="300" step="1" required class="form-control form-control-sm" />
+        </label>
+        <label class="col-6">{{ t('routes.loop.gain') }}
+          <input v-model.number="gainM" type="number" min="0" step="50" class="form-control form-control-sm" :placeholder="t('routes.loop.any')" />
+        </label>
+        <label class="col-12">{{ t('routes.loop.direction') }}
+          <select v-model="direction" class="form-select form-select-sm">
+            <option value="">{{ t('routes.loop.any') }}</option>
+            <option v-for="d in DIRECTIONS" :key="d" :value="d">{{ t(`routes.loop.dir_${d}`) }}</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-check">
+        <input id="loop-new" v-model="favorNew" type="checkbox" class="form-check-input" />
+        <label for="loop-new" class="form-check-label">{{ t('routes.loop.favor_new') }}</label>
+      </div>
+      <div class="form-check mb-2">
+        <input id="loop-wind" v-model="windSmart" type="checkbox" class="form-check-input" />
+        <label for="loop-wind" class="form-check-label">{{ t('routes.loop.wind_smart') }}</label>
+      </div>
+      <label class="d-block mb-2">{{ t('routes.sun.departure') }}
+        <input type="datetime-local" class="form-control form-control-sm" :value="departureInput" @change="onDeparture" />
+      </label>
+      <div v-if="replacesRoute" class="text-warning-emphasis mb-2">{{ t('routes.loop.replaces') }}</div>
+
+      <button type="submit" class="btn btn-sm btn-warning w-100" :disabled="running">
+        <span v-if="running" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+        {{ running ? `${Math.round(progress * 100)} %` : t('routes.loop.generate') }}
+      </button>
+      <div v-if="message" class="text-danger-emphasis mt-2">{{ message }}</div>
+
+      <div v-if="results.length" class="list-group mt-2">
+        <button v-for="(r, i) in results" :key="i" type="button" class="list-group-item list-group-item-action py-2"
+          :class="{ active: chosen === i }" @click="choose(i)">
+          <div class="fw-semibold">{{ (r.distanceM / 1000).toFixed(1) }} km · {{ Math.round(r.gainM) }} m D+</div>
+          <div v-if="r.newShare != null">{{ t('routes.loop.new_share', { pct: Math.round(r.newShare * 100) }) }}</div>
+          <div v-if="r.wind">{{ t('routes.loop.wind', { out: Math.round(r.wind.first), back: Math.round(r.wind.second) }) }}</div>
+        </button>
+      </div>
+      <button v-if="chosen >= 0" type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" @click="restore">
+        {{ t('routes.loop.restore') }}
+      </button>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.loop-panel {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  width: 20rem;
+  max-width: calc(100vw - 24px);
+  max-height: 75vh;
+  z-index: 1040;
+}
+</style>

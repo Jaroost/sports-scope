@@ -448,6 +448,22 @@ ouvre la feuille de partage système, un appui long (actif) la rouvre, un tap ar
   charge) et en tire `phoneEmptyAt` ; la marge = autonomie − temps restant jusqu'à l'arrivée
   (signée, fond rouge si négative). Les deux sont dans `DURATION_METRICS`.
 
+## Vent le long d'un itinéraire
+
+Mode de coloration `wind` du créateur (menu Affichage, exclusif avec pentes et soleil) :
+face / côté / dos à l'heure de passage, départ partagé avec le soleil (`sunStore.departure`).
+`windExposure.ts` échantillonne la prévision tous les ~15 km (`/api/route_wind` →
+`RouteWindService`, Open-Meteo, ≤ 16 jours) ; `stores/windStore.ts` recalcule et compare
+avec le sens inverse. Vent à 10 m du sol.
+
+## Générateur de boucles
+
+Menu du créateur → `RouteLoopPanel.vue` / `loopGenerator.ts` : trois points sur un cercle
+passant par le départ, routés par `routeLegs`, rayon ajusté vers la distance visée,
+allers-retours coupés (`trimSpurs`), puis points d'étape repris sur le tracé nettoyé.
+Classement : distance, D+, recouvrement, routes nouvelles (`POST /api/explored_share` →
+`ExploredShare`, connectés) et vent. Les poids du score sont estimés.
+
 ## Base de données
 
 PostgreSQL. Credentials par défaut en dev : `postgres/postgres` sur `localhost:5432`, base `sports_scope_development`.

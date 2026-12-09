@@ -25,6 +25,7 @@ import RouteBuilderChart from './RouteBuilderChart.vue'
 import RouteBuilderMap from './RouteBuilderMap.vue'
 import MapStyleDropdown from './MapStyleDropdown.vue'
 import RouteAlternativesDialog from './RouteAlternativesDialog.vue'
+import RouteLoopPanel from './RouteLoopPanel.vue'
 import RoutingDebugDialog from './RoutingDebugDialog.vue'
 import ShareMapStyleDialog from './ShareMapStyleDialog.vue'
 import { csrfToken } from '../csrf'
@@ -1272,6 +1273,25 @@ interface MenuGroup { key: string; label?: string; items: MenuAction[] }
 const mobileActionsOpen = ref(false)
 // Dialogue de débogage du profil de routage (RoutingDebugDialog).
 const showRoutingDebug = ref(false)
+const showLoopPanel = ref(false)
+
+// Départ d'une boucle : le premier point posé, sinon le centre de la carte.
+function loopStart(): LngLat | null {
+  const first = routeStore.waypoints.value[0]
+  return first ? [first.lng, first.lat] : mapRef.value?.getCenter() ?? null
+}
+
+// Pose (ou retire, avec une liste vide) la boucle choisie dans le panneau.
+function applyLoop(wps: Array<{ lng: number; lat: number }>, geometry: Coord[]) {
+  if (routeStore.readOnly.value) return
+  routeStore.waypoints.value = wps.map((w) => ({ ...w }))
+  mapRef.value?.refreshWaypointMarkers()
+  if (geometry.length > 1) {
+    const lngs = geometry.map((c) => c[0]), lats = geometry.map((c) => c[1])
+    mapRef.value?.fitBounds([Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)], { padding: 60, duration: 600 })
+  }
+  recomputeRoute()
+}
 
 function closeActionsMenu() {
   mobileActionsOpen.value = false
@@ -1359,6 +1379,15 @@ const menuGroups = computed<MenuGroup[]>(() => {
   }
 
   if (!readOnly.value) {
+    groups.push({
+      key: 'loop',
+      items: [{
+        key: 'loop',
+        icon: 'fa-solid fa-rotate',
+        label: t('routes.loop.menu'),
+        run: () => { showLoopPanel.value = true },
+      }],
+    })
     groups.push({
       key: 'pois',
       label: t('routes.group_pois'),
@@ -1924,7 +1953,7 @@ async function exportImage() {
   try {
     await applyStyleForExport(exportStyleId.value)
     // Le soleil / ombre n'a pas d'interrupteur dans la modale : on garde ce qui est affiché.
-    const targetColorMode = exportShowGrade.value ? 'grade' : (savedColorMode === 'sun' ? 'sun' : 'none')
+    const targetColorMode = exportShowGrade.value ? 'grade' : (savedColorMode === 'sun' || savedColorMode === 'wind' ? savedColorMode : 'none')
     if (state.colorMode !== targetColorMode) { state.colorMode = targetColorMode; mapRef.value?.applyColorMode() }
 
     document.documentElement.style.overflow = 'hidden'
@@ -2894,6 +2923,13 @@ onBeforeUnmount(() => {
 
     <!-- Débogage du profil de routage : coût par voie, passage forcé, réglages responsables -->
     <Transition name="modal">
+      <RouteLoopPanel
+        v-if="showLoopPanel && !readOnly"
+        :get-start="loopStart"
+        @apply="applyLoop"
+        @close="showLoopPanel = false"
+      />
+
       <RoutingDebugDialog
         v-if="showRoutingDebug"
         :waypoints="routeStore.waypoints.value"

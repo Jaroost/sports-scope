@@ -194,6 +194,10 @@ Rails.application.routes.draw do
   # vent, précipitations sur les heures qui viennent).
   get "/api/weather_forecast", to: "weather_forecast#show"
 
+  # Créateur : vent le long du tracé (Open-Meteo) et part de routes nouvelles des boucles proposées.
+  get "/api/route_wind", to: "route_wind#show"
+  post "/api/explored_share", to: "explored_shares#create"
+
   # Profils de routage personnalisés (profil BRouter de base + réglages)
   get "/api/routing_profiles", to: "routing_profiles#index"
   post "/api/routing_profiles", to: "routing_profiles#create"

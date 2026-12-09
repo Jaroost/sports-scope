@@ -5,6 +5,8 @@ import { t } from '../i18n'
 import { routeStore } from '../stores/routeStore'
 import { selectionStore } from '../stores/selectionStore'
 import { sunStore } from '../stores/sunStore'
+import { windStore } from '../stores/windStore'
+import { WIND_COLORS } from '../windExposure'
 import { SUN_COLORS } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
 import {
@@ -148,12 +150,22 @@ function currentSunStates() {
   return st && st.length === routeStore.geometry.value.length ? st : null
 }
 
-// Bande soleil / ombre au pied du graphique, quand la carte est colorée ainsi.
+function currentWindStates() {
+  const st = windStore.active.value ? windStore.states.value : null
+  return st && st.length === routeStore.geometry.value.length ? st : null
+}
+
+// Couleur par sommet du mode de coloration actif (soleil ou vent, exclusifs), ou null.
+function bandColors(): string[] | null {
+  return currentSunStates()?.map((s) => SUN_COLORS[s]) ?? currentWindStates()?.map((s) => WIND_COLORS[s]) ?? null
+}
+
+// Bande soleil / ombre ou vent au pied du graphique, quand la carte est colorée ainsi.
 const SUN_BAND_PX = 6
 const sunBandPlugin = {
   id: 'routeSunBand',
   afterDatasetsDraw(chart: any) {
-    const st = currentSunStates()
+    const st = bandColors()
     const ds = chart.data.datasets[0]?.data
     if (!st || !ds || ds.length !== st.length) return
     const { ctx, chartArea } = chart
@@ -169,7 +181,7 @@ const sunBandPlugin = {
       const x0 = xScale.getPixelForValue(ds[j].x)
       const x1 = xScale.getPixelForValue(ds[k].x)
       if (x1 >= chartArea.left && x0 <= chartArea.right) {
-        ctx.fillStyle = SUN_COLORS[st[j]]
+        ctx.fillStyle = st[j]
         ctx.fillRect(x0, chartArea.bottom - SUN_BAND_PX, Math.max(1, x1 - x0), SUN_BAND_PX)
       }
       j = k
@@ -402,6 +414,9 @@ async function render() {
               const st = currentSunStates()
               const time = st ? passageTime(i) : null
               if (st && time) out.push(`${t('routes.sun.passage', { time })} · ${t(`routes.sun.state_${st[i]}`)}`)
+              const wind = currentWindStates()
+              const windTime = wind ? passageTime(i) : null
+              if (wind && windTime) out.push(`${t('routes.sun.passage', { time: windTime })} · ${t(`routes.wind.state_${wind[i]}`)}`)
               return out
             },
           },
@@ -824,7 +839,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
 
 watch(selectionStore.hoverIdx, () => update())
 watch(selectionStore.selectionRange, () => update())
-watch([sunStore.states, sunStore.active], () => update())
+watch([sunStore.states, sunStore.active, windStore.exposure, windStore.active], () => update())
 
 // ─── Expose ───────────────────────────────────────────────────────────────────
 

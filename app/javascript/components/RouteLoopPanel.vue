@@ -30,12 +30,17 @@ const results = ref<LoopCandidate[]>([])
 const chosen = ref(-1)
 const message = ref<string | null>(null)
 
-// Le tracé d'avant la première boucle posée, pour pouvoir y revenir.
-const before = {
-  waypoints: toRaw(routeStore.waypoints.value).map((w) => ({ ...w })),
-  geometry: routeStore.geometry.value,
+function snapshot() {
+  return {
+    waypoints: toRaw(routeStore.waypoints.value).map((w) => ({ ...w })),
+    geometry: routeStore.geometry.value,
+  }
 }
-// Le départ est figé à la première recherche : poser une boucle ne doit pas le déplacer.
+
+// Le tracé d'avant la boucle posée, pour pouvoir y revenir.
+const before = ref(snapshot())
+// Le départ est conservé tant que la boucle posée est intacte (son premier point peut
+// s'écarter du départ demandé) ; dès qu'on touche aux points, il est relu.
 let start: LngLat | null = null
 let abort: AbortController | null = null
 
@@ -50,10 +55,21 @@ function onDeparture(e: Event) {
   if (v) sunStore.setDeparture(new Date(v))
 }
 
-const replacesRoute = computed(() => before.waypoints.length > 1)
+const replacesRoute = computed(() => before.value.waypoints.length > 1)
+
+const coordsOf = (wps: Array<{ lng: number; lat: number }>) => wps.map((w) => `${w.lng},${w.lat}`).join(';')
+
+// La boucle choisie est-elle toujours telle quelle sur la carte ?
+function loopUntouched() {
+  const loop = results.value[chosen.value]
+  return !!loop && coordsOf(loop.waypoints) === coordsOf(routeStore.waypoints.value)
+}
 
 async function generate() {
-  start ??= props.getStart()
+  if (!loopUntouched()) {
+    before.value = snapshot()
+    start = props.getStart()
+  }
   const speedKmh = routeStore.avgSpeedKmh.value
   if (!start || !(distanceKm.value >= 2 && distanceKm.value <= 300) || !(speedKmh > 0)) return
   abort?.abort()
@@ -95,7 +111,7 @@ function choose(i: number) {
 
 function restore() {
   chosen.value = -1
-  emit('apply', before.waypoints, before.geometry)
+  emit('apply', before.value.waypoints, before.value.geometry)
 }
 
 onBeforeUnmount(() => abort?.abort())

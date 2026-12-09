@@ -55,6 +55,17 @@ function onDeparture(e: Event) {
   if (v) sunStore.setDeparture(new Date(v))
 }
 
+const PRESETS = [{ key: 'tomorrow_morning', hour: 9 }, { key: 'tomorrow_afternoon', hour: 13 }]
+
+function tomorrowAt(hour: number): Date {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  d.setHours(hour, 0, 0, 0)
+  return d
+}
+
+const isDeparture = (hour: number) => sunStore.departure.value.valueOf() === tomorrowAt(hour).valueOf()
+
 const replacesRoute = computed(() => before.value.waypoints.length > 1)
 
 const coordsOf = (wps: Array<{ lng: number; lat: number }>) => wps.map((w) => `${w.lng},${w.lat}`).join(';')
@@ -185,6 +196,13 @@ onBeforeUnmount(() => abort?.abort())
       <label class="d-block mb-2">{{ t('routes.sun.departure') }}
         <input type="datetime-local" class="form-control form-control-sm" :value="departureInput" @change="onDeparture" />
       </label>
+      <div class="d-flex gap-2 mb-2">
+        <button v-for="p in PRESETS" :key="p.key" type="button" class="btn btn-sm btn-outline-secondary flex-fill"
+          :class="{ active: isDeparture(p.hour) }" :aria-pressed="isDeparture(p.hour)"
+          @click="sunStore.setDeparture(tomorrowAt(p.hour))">
+          {{ t(`routes.loop.${p.key}`) }}
+        </button>
+      </div>
       <div v-if="replacesRoute" class="text-warning-emphasis mb-2">{{ t('routes.loop.replaces') }}</div>
 
       <button type="submit" class="btn btn-sm btn-warning w-100" :disabled="running">

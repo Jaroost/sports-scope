@@ -1839,6 +1839,8 @@ en:
       expand: "Expand"
       previous: "Previous loop"
       next: "Next loop"
+      tomorrow_morning: "Tomorrow 9 am"
+      tomorrow_afternoon: "Tomorrow 1 pm"
       title: "Generate a loop"
       close: "Close"
       start_hint: "Start: the first point placed, otherwise the map centre."

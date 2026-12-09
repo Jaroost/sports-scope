@@ -1839,6 +1839,8 @@ fr:
       expand: "Agrandir"
       previous: "Boucle précédente"
       next: "Boucle suivante"
+      tomorrow_morning: "Demain 9 h"
+      tomorrow_afternoon: "Demain 13 h"
       title: "Générer une boucle"
       close: "Fermer"
       start_hint: "Départ : le premier point posé, sinon le centre de la carte."

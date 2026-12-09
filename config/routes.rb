@@ -197,6 +197,7 @@ Rails.application.routes.draw do
   # Créateur : vent le long du tracé (Open-Meteo) et part de routes nouvelles des boucles proposées.
   get "/api/route_wind", to: "route_wind#show"
   post "/api/explored_share", to: "explored_shares#create"
+  get "/api/explored_share", to: "explored_shares#show"
 
   # Profils de routage personnalisés (profil BRouter de base + réglages)
   get "/api/routing_profiles", to: "routing_profiles#index"

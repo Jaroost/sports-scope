@@ -459,7 +459,9 @@ avec le sens inverse. Vent à 10 m du sol.
 ## Générateur de boucles
 
 Menu du créateur → `RouteLoopPanel.vue` / `loopGenerator.ts` : trois points sur un cercle
-passant par le départ, routés par `routeLegs`, rayon ajusté vers la distance visée,
+ou une ellipse passant par le départ (72 formes ; avec « routes nouvelles », les points
+glissent vers les blocs de ~600 m peu parcourus, `GET /api/explored_share`), les 14
+meilleures routées par `routeLegs`, taille ajustée vers la distance visée,
 allers-retours coupés (`trimSpurs`), puis points d'étape repris sur le tracé nettoyé.
 Classement : distance, D+, recouvrement, routes nouvelles (`POST /api/explored_share` →
 `ExploredShare`, connectés) et vent. Les poids du score sont estimés.

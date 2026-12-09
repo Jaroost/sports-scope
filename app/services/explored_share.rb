@@ -2,6 +2,9 @@
 # Même grille et même tolérance que `ExploredDistance` (cellule ou voisine déjà
 # traversée = connue), sport par sport.
 class ExploredShare
+  # Côté d'un bloc de la carte d'exploration, en cellules fines (~600 m).
+  BLOCK = 10
+
   # Pas de rééchantillonnage : sous la taille d'une cellule (~60 m).
   STEP_M = 30
 
@@ -13,7 +16,7 @@ class ExploredShare
   # Une part (0..1) par tracé `[[lng, lat], …]`.
   def call(tracks)
     sampled = tracks.map { |t| cells_of(t) }
-    visited = visited_cells(sampled.flatten.uniq)
+    visited = visited_cells(sampled.flatten.uniq.map { |k| TrackFingerprint.coarsen(k) }.uniq)
     sampled.map do |cells|
       next 0.0 if cells.empty?
 
@@ -25,7 +28,26 @@ class ExploredShare
     end
   end
 
+  # Carte grossière du déjà-fait autour d'un point, pour orienter les boucles :
+  # `[[i, j, n]]` — bloc (i, j) de BLOCK cellules de côté, n cellules déjà traversées.
+  def blocks(lat, lng, radius_m)
+    dlat = radius_m / 111_320.0
+    dlng = dlat / Math.cos(lat * Math::PI / 180)
+    lats = steps(lat - dlat, lat + dlat, TrackFingerprint::COARSE_LAT_STEP)
+    lngs = steps(lng - dlng, lng + dlng, TrackFingerprint::COARSE_LNG_STEP)
+    coarse = lats.product(lngs).map { |a, b| "#{a}:#{b}" }
+
+    visited_cells(coarse).each_with_object(Hash.new(0)) do |key, out|
+      i, j = key.split(':').map(&:to_i)
+      out[[i.div(BLOCK), j.div(BLOCK)]] += 1
+    end.map { |(i, j), n| [i, j, n] }
+  end
+
   private
+
+  def steps(from, to, step)
+    ((from / step).floor..(to / step).floor).to_a
+  end
 
   # Cellules à intervalle régulier le long du tracé (répétitions comprises : la part
   # est ainsi proportionnelle à la distance).
@@ -43,8 +65,7 @@ class ExploredShare
 
   # Cellules des sorties passées, limitées aux sorties qui touchent la même zone
   # grossière (index GIN sur `track_cells -> 'coarse'`).
-  def visited_cells(cells)
-    coarse = cells.map { |k| TrackFingerprint.coarsen(k) }.uniq
+  def visited_cells(coarse)
     return Set.new if coarse.empty?
 
     [StravaActivity, ImportedActivity].each_with_object(Set.new) do |klass, out|

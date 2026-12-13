@@ -12,6 +12,22 @@ class ExploredSharesController < ApplicationController
     render json: { shares: ExploredShare.new(current_user, params[:sport].to_s).call(tracks) }
   end
 
+  MAX_EDGE_POINTS = 20_000
+
+  # { sport, track: [[lng, lat], …] } — un drapeau (1 = route nouvelle) par arête du tracé.
+  def edges
+    track = Array(params[:track]).first(MAX_EDGE_POINTS + 1)
+    return head :unprocessable_entity if track.length > MAX_EDGE_POINTS
+
+    points = track.filter_map do |p|
+      lng, lat = Array(p).first(2).map { |v| Float(v.to_s, exception: false) }
+      [lng, lat] if lng && lat && lng.abs <= 180 && lat.abs <= 85
+    end
+    return head :unprocessable_entity unless points.length == track.length
+
+    render json: { flags: ExploredShare.new(current_user, params[:sport].to_s).edge_flags(points) }
+  end
+
   MAX_RADIUS_M = 120_000
 
   # ?sport=&lat=&lng=&radius_m= — carte grossière du déjà-fait autour du départ.

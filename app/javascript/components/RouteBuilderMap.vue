@@ -16,6 +16,8 @@ import { selectionStore } from '../stores/selectionStore'
 import { sunStore } from '../stores/sunStore'
 import { windStore } from '../stores/windStore'
 import { buildWindSegments, windPaintExpression, WIND_COLORS, WIND_STATES } from '../windExposure'
+import DepartureField from './DepartureField.vue'
+import { exploredStore } from '../stores/exploredStore'
 import { buildSunSegments, sunPaintExpression, SUN_COLORS, SUN_STATES } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
 import type { Place } from '../stores/placesStore'
@@ -920,6 +922,24 @@ function straightEdgeFlags(): boolean[] {
   return flags
 }
 
+// Neuf = magenta (comme la surbrillance « Nouvelles routes » d'une activité), déjà fait = gris.
+const EXPLORED_NEW_COLOR = '#e5007d'
+const EXPLORED_OLD_COLOR = '#8a94a6'
+
+// `flags` : un drapeau par arête de `coords` (1 = route nouvelle), regroupées en runs.
+function buildExploredEdges(coords: LngLat[], flags: number[]): any[] {
+  const features: any[] = []
+  let j = 0
+  while (j < coords.length - 1) {
+    const f = flags[j] ?? 0
+    let k = j + 1
+    while (k < coords.length - 1 && (flags[k] ?? 0) === f) k++
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords.slice(j, k + 1) }, properties: { explored: f } })
+    j = k
+  }
+  return features
+}
+
 function applyColorMode() {
   if (!mapInstance) return
   const src = mapInstance.getSource('builder-route-graded')
@@ -937,6 +957,8 @@ function applyColorMode() {
     ? sunStore.states.value : null
   const windStates = props.state.colorMode === 'wind' && windStore.states.value?.length === geom.length
     ? windStore.states.value : null
+  const exploredFlags = props.state.colorMode === 'explored' && exploredStore.flags.value?.length === geom.length - 1
+    ? exploredStore.flags.value : null
   const routedFeatures: any[] = []
   const straightFeatures: any[] = []
   let paint: any = routePrefs().color
@@ -945,6 +967,7 @@ function applyColorMode() {
     if (gradeMode) paint = gradePaintExpression()
     else if (sunStates) paint = sunPaintExpression()
     else if (windStates) paint = windPaintExpression()
+    else if (exploredFlags) paint = ['case', ['==', ['get', 'explored'], 1], EXPLORED_NEW_COLOR, EXPLORED_OLD_COLOR]
     const flags = straightEdgeFlags()
     const altitudes = geom.map((c) => c[2])
     const distances = [0]
@@ -968,6 +991,8 @@ function applyColorMode() {
           target.push(...buildSunSegments(sub, sunStates.slice(j, k + 1)))
         } else if (windStates) {
           target.push(...buildWindSegments(sub, windStates.slice(j, k + 1)))
+        } else if (exploredFlags) {
+          target.push(...buildExploredEdges(sub, exploredFlags.slice(j, k)))
         } else {
           target.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: sub }, properties: {} })
         }
@@ -2949,6 +2974,16 @@ function toggleSun() {
   applyColorMode()
 }
 
+// Coloration des routes jamais roulées, exclusive avec les précédentes.
+function toggleExplored() {
+  props.state.colorMode = props.state.colorMode === 'explored' ? 'none' : 'explored'
+  applyColorMode()
+}
+
+watch(() => props.state.colorMode, (mode) => exploredStore.setActive(mode === 'explored'), { immediate: true })
+watch(exploredStore.flags, () => { if (props.state.colorMode === 'explored') applyColorMode() })
+onBeforeUnmount(() => exploredStore.setActive(false))
+
 // Coloration vent de face / de côté / de dos, exclusive avec les précédentes.
 function toggleWind() {
   props.state.colorMode = props.state.colorMode === 'wind' ? 'none' : 'wind'
@@ -2966,18 +3001,6 @@ const windSummaryParts = computed(() => {
 watch(() => props.state.colorMode, (mode) => windStore.setActive(mode === 'wind'), { immediate: true })
 watch(windStore.exposure, () => { if (props.state.colorMode === 'wind') applyColorMode() })
 onBeforeUnmount(() => windStore.setActive(false))
-
-// Valeur d'un <input type="datetime-local"> (heure locale, sans fuseau).
-const sunDepartureInput = computed(() => {
-  const d = sunStore.departure.value
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-})
-
-function onSunDepartureInput(e: Event) {
-  const v = (e.target as HTMLInputElement).value
-  if (v) sunStore.setDeparture(new Date(v))
-}
 
 const sunSummaryParts = computed(() => {
   const s = sunStore.summary.value
@@ -3255,6 +3278,11 @@ defineExpose({
               <i class="fa-solid fa-diamond-turn-right fa-fw" aria-hidden="true"></i>{{ t('routes.layer_turns') }}
             </button>
           </li>
+          <li v-if="sunStore.needed.value || windStore.needed.value">
+            <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">
+              <DepartureField id="route-departure-input" />
+            </div>
+          </li>
           <li>
             <button type="button" class="dropdown-item d-flex align-items-center gap-2"
               :class="{ active: state.colorMode === 'sun' }" @click="toggleSun">
@@ -3265,9 +3293,6 @@ defineExpose({
           </li>
           <li v-if="state.colorMode === 'sun'">
             <div class="dropdown-item-text px-3 py-1 small">
-              <label for="sun-departure-input" class="d-block mb-1 text-muted">{{ t('routes.sun.departure') }}</label>
-              <input id="sun-departure-input" type="datetime-local" class="form-control form-control-sm"
-                :value="sunDepartureInput" @change="onSunDepartureInput" />
               <div v-if="sunSummaryParts.length" class="d-flex flex-wrap gap-2 mt-2">
                 <span v-for="p in sunSummaryParts" :key="p.key" class="d-inline-flex align-items-center gap-1">
                   <span class="sun-swatch" :style="{ background: p.color }"></span>{{ t(`routes.sun.state_${p.key}`) }} {{ p.pct }} %
@@ -3287,11 +3312,26 @@ defineExpose({
               <span v-if="state.colorMode === 'wind' && windStore.loading.value" class="spinner-border spinner-border-sm ms-auto" aria-hidden="true"></span>
             </button>
           </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: state.colorMode === 'explored' }" @click="toggleExplored">
+              <i class="fa-solid" :class="state.colorMode === 'explored' ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-compass fa-fw" aria-hidden="true"></i>{{ t('routes.explored.layer') }}
+              <span v-if="state.colorMode === 'explored' && exploredStore.loading.value" class="spinner-border spinner-border-sm ms-auto" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li v-if="state.colorMode === 'explored'">
+            <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">
+              <div class="d-flex flex-wrap gap-2">
+                <span class="d-inline-flex align-items-center gap-1"><span class="sun-swatch" :style="{ background: EXPLORED_NEW_COLOR }"></span>{{ t('routes.explored.new') }}</span>
+                <span class="d-inline-flex align-items-center gap-1"><span class="sun-swatch" :style="{ background: EXPLORED_OLD_COLOR }"></span>{{ t('routes.explored.done') }}</span>
+              </div>
+              <div v-if="exploredStore.unavailable.value" class="text-warning-emphasis mt-1">{{ t('routes.explored.unavailable') }}</div>
+              <div class="text-muted mt-1">{{ t('routes.explored.hint') }}</div>
+            </div>
+          </li>
           <li v-if="state.colorMode === 'wind'">
             <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">
-              <label for="wind-departure-input" class="d-block mb-1 text-muted">{{ t('routes.sun.departure') }}</label>
-              <input id="wind-departure-input" type="datetime-local" class="form-control form-control-sm"
-                :value="sunDepartureInput" @change="onSunDepartureInput" />
               <template v-if="windStore.exposure.value">
                 <div class="d-flex flex-wrap gap-2 mt-2">
                   <span v-for="p in windSummaryParts" :key="p.key" class="d-inline-flex align-items-center gap-1">

@@ -198,6 +198,7 @@ Rails.application.routes.draw do
   get "/api/route_wind", to: "route_wind#show"
   post "/api/explored_share", to: "explored_shares#create"
   get "/api/explored_share", to: "explored_shares#show"
+  post "/api/explored_share/edges", to: "explored_shares#edges"
 
   # Profils de routage personnalisés (profil BRouter de base + réglages)
   get "/api/routing_profiles", to: "routing_profiles#index"

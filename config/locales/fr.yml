@@ -1831,6 +1831,13 @@ fr:
     layer_grade: "Couleurs de pente"
     layer_turns: "Intersections"
     turn_silent_fork: "Embranchement sans annonce"
+    chart_bands: "Bandes sous le profil"
+    explored:
+      layer: "Nouvelles routes"
+      new: "Jamais roulé"
+      done: "Déjà roulé"
+      unavailable: "Calcul impossible pour le moment."
+      hint: "Compare le tracé à tes sorties passées du même sport (Strava et .fit), à une cellule voisine près (~100 m)."
     wind:
       layer: "Vent"
       state_head: "De face"

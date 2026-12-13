@@ -3,6 +3,7 @@ import { ref, computed, onBeforeUnmount, toRaw } from 'vue'
 import { t } from '../i18n'
 import { routeStore } from '../stores/routeStore'
 import { sunStore } from '../stores/sunStore'
+import DepartureField from './DepartureField.vue'
 import { generateLoops } from '../loopGenerator'
 import type { LoopCandidate } from '../loopGenerator'
 import { findOwnRoutes, loadOwnRoute } from '../ownRoutes'
@@ -49,28 +50,6 @@ const before = ref(snapshot())
 // s'écarter du départ demandé) ; dès qu'on touche aux points, il est relu.
 let start: LngLat | null = null
 let abort: AbortController | null = null
-
-// Heure locale au format d'un <input type="datetime-local">.
-const departureInput = computed(() => {
-  const d = sunStore.departure.value
-  return new Date(d.valueOf() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-})
-
-function onDeparture(e: Event) {
-  const v = (e.target as HTMLInputElement).value
-  if (v) sunStore.setDeparture(new Date(v))
-}
-
-const PRESETS = [{ key: 'tomorrow_morning', hour: 9 }, { key: 'tomorrow_afternoon', hour: 13 }]
-
-function tomorrowAt(hour: number): Date {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
-  d.setHours(hour, 0, 0, 0)
-  return d
-}
-
-const isDeparture = (hour: number) => sunStore.departure.value.valueOf() === tomorrowAt(hour).valueOf()
 
 const replacesRoute = computed(() => before.value.waypoints.length > 1)
 
@@ -230,16 +209,7 @@ onBeforeUnmount(() => abort?.abort())
         <input id="loop-wind" v-model="windSmart" type="checkbox" class="form-check-input" />
         <label for="loop-wind" class="form-check-label">{{ t('routes.loop.wind_smart') }}</label>
       </div>
-      <label class="d-block mb-2">{{ t('routes.sun.departure') }}
-        <input type="datetime-local" class="form-control form-control-sm" :value="departureInput" @change="onDeparture" />
-      </label>
-      <div class="d-flex gap-2 mb-2">
-        <button v-for="p in PRESETS" :key="p.key" type="button" class="btn btn-sm btn-outline-secondary flex-fill"
-          :class="{ active: isDeparture(p.hour) }" :aria-pressed="isDeparture(p.hour)"
-          @click="sunStore.setDeparture(tomorrowAt(p.hour))">
-          {{ t(`routes.loop.${p.key}`) }}
-        </button>
-      </div>
+      <DepartureField id="loop-departure" class="d-block mb-2" />
       <div v-if="replacesRoute" class="text-warning-emphasis mb-2">{{ t('routes.loop.replaces') }}</div>
 
       <button type="submit" class="btn btn-sm btn-warning w-100" :disabled="running">

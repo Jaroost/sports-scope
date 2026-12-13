@@ -10,7 +10,11 @@ import type { WindExposure } from '../windExposure'
 const DEBOUNCE_MS = 500
 
 class WindStore {
+  // Mode de coloration de la carte.
   readonly active = ref(false)
+  // Bande au pied du graphique d'altitude : cumulable avec les autres, indépendante de la carte.
+  readonly chartBand = ref(false)
+  readonly needed = computed(() => this.active.value || this.chartBand.value)
   readonly loading = ref(false)
   // Prévision indisponible (départ au-delà de l'horizon, hors ligne).
   readonly unavailable = ref(false)
@@ -25,7 +29,7 @@ class WindStore {
 
   constructor() {
     watch(
-      [this.active, routeStore.geometry, sunStore.departure, routeStore.avgSpeedKmh],
+      [this.needed, routeStore.geometry, sunStore.departure, routeStore.avgSpeedKmh],
       ([active, geom], [, prevGeom]) => {
         if (geom !== prevGeom) this.exposure.value = null
         if (this.timer) clearTimeout(this.timer)

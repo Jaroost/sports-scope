@@ -146,46 +146,54 @@ const gradeFillPlugin = {
 
 // États soleil / ombre alignés sur le tracé courant, ou null (mode inactif, calcul en cours).
 function currentSunStates() {
-  const st = sunStore.active.value ? sunStore.states.value : null
+  const st = sunStore.needed.value ? sunStore.states.value : null
   return st && st.length === routeStore.geometry.value.length ? st : null
 }
 
 function currentWindStates() {
-  const st = windStore.active.value ? windStore.states.value : null
+  const st = windStore.needed.value ? windStore.states.value : null
   return st && st.length === routeStore.geometry.value.length ? st : null
 }
 
-// Couleur par sommet du mode de coloration actif (soleil ou vent, exclusifs), ou null.
-function bandColors(): string[] | null {
-  return currentSunStates()?.map((s) => SUN_COLORS[s]) ?? currentWindStates()?.map((s) => WIND_COLORS[s]) ?? null
+// Bandes au pied du graphique, de bas en haut : soleil / ombre puis vent. Cumulables.
+function bandLayers(): string[][] {
+  const layers: string[][] = []
+  const sun = currentSunStates()
+  if (sun) layers.push(sun.map((s) => SUN_COLORS[s]))
+  const wind = currentWindStates()
+  if (wind) layers.push(wind.map((s) => WIND_COLORS[s]))
+  return layers
 }
 
-// Bande soleil / ombre ou vent au pied du graphique, quand la carte est colorée ainsi.
 const SUN_BAND_PX = 6
 const sunBandPlugin = {
   id: 'routeSunBand',
   afterDatasetsDraw(chart: any) {
-    const st = bandColors()
+    const layers = bandLayers()
     const ds = chart.data.datasets[0]?.data
-    if (!st || !ds || ds.length !== st.length) return
+    if (!layers.length || !ds) return
     const { ctx, chartArea } = chart
     const xScale = chart.scales.x
     ctx.save()
     ctx.beginPath()
     ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top)
     ctx.clip()
-    let j = 0
-    while (j < ds.length - 1) {
-      let k = j + 1
-      while (k < ds.length - 1 && st[k] === st[j]) k++
-      const x0 = xScale.getPixelForValue(ds[j].x)
-      const x1 = xScale.getPixelForValue(ds[k].x)
-      if (x1 >= chartArea.left && x0 <= chartArea.right) {
-        ctx.fillStyle = st[j]
-        ctx.fillRect(x0, chartArea.bottom - SUN_BAND_PX, Math.max(1, x1 - x0), SUN_BAND_PX)
+    layers.forEach((st, layer) => {
+      if (ds.length !== st.length) return
+      const y = chartArea.bottom - SUN_BAND_PX * (layer + 1) - layer
+      let j = 0
+      while (j < ds.length - 1) {
+        let k = j + 1
+        while (k < ds.length - 1 && st[k] === st[j]) k++
+        const x0 = xScale.getPixelForValue(ds[j].x)
+        const x1 = xScale.getPixelForValue(ds[k].x)
+        if (x1 >= chartArea.left && x0 <= chartArea.right) {
+          ctx.fillStyle = st[j]
+          ctx.fillRect(x0, y, Math.max(1, x1 - x0), SUN_BAND_PX)
+        }
+        j = k
       }
-      j = k
-    }
+    })
     ctx.restore()
   },
 }
@@ -839,7 +847,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
 
 watch(selectionStore.hoverIdx, () => update())
 watch(selectionStore.selectionRange, () => update())
-watch([sunStore.states, sunStore.active, windStore.exposure, windStore.active], () => update())
+watch([sunStore.states, sunStore.needed, windStore.exposure, windStore.needed], () => update())
 
 // ─── Expose ───────────────────────────────────────────────────────────────────
 
@@ -988,6 +996,18 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
           <span>{{ t('routes.reset_zoom') }}</span>
         </button>
         <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+          <div v-if="routeStore.hasGeometry.value" class="btn-group btn-group-sm" role="group" :aria-label="t('routes.chart_bands')">
+            <button type="button" class="btn btn-outline-secondary" :class="{ active: sunStore.chartBand.value }"
+              :aria-pressed="sunStore.chartBand.value" :title="t('routes.sun.layer')" @click="sunStore.chartBand.value = !sunStore.chartBand.value">
+              <i class="fa-solid fa-sun" aria-hidden="true"></i>
+              <span v-if="sunStore.chartBand.value && sunStore.loading.value" class="spinner-border spinner-border-sm ms-1" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" :class="{ active: windStore.chartBand.value }"
+              :aria-pressed="windStore.chartBand.value" :title="t('routes.wind.layer')" @click="windStore.chartBand.value = !windStore.chartBand.value">
+              <i class="fa-solid fa-wind" aria-hidden="true"></i>
+              <span v-if="windStore.chartBand.value && windStore.loading.value" class="spinner-border spinner-border-sm ms-1" aria-hidden="true"></span>
+            </button>
+          </div>
           <template v-if="routeStore.hasGeometry.value">
             <span class="stat-pill stat-pill-distance">
               <i class="fa-solid fa-route me-1" aria-hidden="true"></i>

@@ -28,6 +28,22 @@ class ExploredShare
     end
   end
 
+  # Un drapeau par arête d'un tracé `[[lng, lat], …]` : 1 si elle passe majoritairement
+  # par des routes jamais faites (mêmes règles que `call`), 0 sinon.
+  def edge_flags(track)
+    return [] if track.length < 2
+
+    per_edge = track.each_cons(2).map { |a, b| cells_of([a, b]) }
+    visited = visited_cells(per_edge.flatten.uniq.map { |k| TrackFingerprint.coarsen(k) }.uniq)
+    per_edge.map do |cells|
+      fresh = cells.count do |key|
+        lat, lng = key.split(':').map(&:to_i)
+        [-1, 0, 1].product([-1, 0, 1]).none? { |a, b| visited.include?("#{lat + a}:#{lng + b}") }
+      end
+      fresh * 2 >= cells.size ? 1 : 0
+    end
+  end
+
   # Carte grossière du déjà-fait autour d'un point, pour orienter les boucles :
   # `[[i, j, n]]` — bloc (i, j) de BLOCK cellules de côté, n cellules déjà traversées.
   def blocks(lat, lng, radius_m)

@@ -1831,6 +1831,13 @@ en:
     layer_grade: "Grade colors"
     layer_turns: "Intersections"
     turn_silent_fork: "Fork without cue"
+    chart_bands: "Bands under the profile"
+    explored:
+      layer: "New roads"
+      new: "Never ridden"
+      done: "Already ridden"
+      unavailable: "Could not compute right now."
+      hint: "Compares the route with your past outings of the same sport (Strava and .fit), within one neighbouring cell (~100 m)."
     wind:
       layer: "Wind"
       state_head: "Headwind"

@@ -19,7 +19,11 @@ function defaultDeparture(): Date {
 }
 
 class SunStore {
+  // Mode de coloration de la carte.
   readonly active = ref(false)
+  // Bande au pied du graphique d'altitude : cumulable avec les autres, indépendante de la carte.
+  readonly chartBand = ref(false)
+  readonly needed = computed(() => this.active.value || this.chartBand.value)
   readonly departure = ref<Date>(defaultDeparture())
   // Aligné sur routeStore.geometry (un état par sommet) ; null tant que rien n'est
   // calculé pour la géométrie courante — on ne colore jamais avec un tableau périmé.
@@ -50,7 +54,7 @@ class SunStore {
 
   constructor() {
     watch(
-      [this.active, routeStore.geometry, this.departure, routeStore.avgSpeedKmh],
+      [this.needed, routeStore.geometry, this.departure, routeStore.avgSpeedKmh],
       ([active, geom], [, prevGeom]) => {
         if (geom !== prevGeom) this.states.value = null
         if (this.timer) clearTimeout(this.timer)

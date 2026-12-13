@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { routeStore } from './routeStore'
 import { routeLegs } from '../brouterLegs'
 import { classifyEdges, shares } from '../surfaces'
@@ -14,6 +14,9 @@ class SurfaceStore {
   // Une classe par arête de routeStore.geometry ; null tant que rien n'est calculé pour le
   // tracé courant.
   readonly classes = shallowRef<EdgeClass[] | null>(null)
+
+  // Bande au pied du profil d'altitude.
+  readonly chartBand = ref(true)
 
   readonly surfaceShares = computed(() => this.sharesOf((c) => c.surface))
   readonly wayShares = computed(() => this.sharesOf((c) => c.way))

@@ -923,4 +923,5 @@ demande de le faire porter deux couples paquet/empreintes.
   les listes appliquent `duration_factor` (servi par Rails) à distance ÷ vitesse. La navigation
   garde sa vitesse GPS.
 - **Revêtements** (`surfaces.ts`, `stores/surfaceStore.ts`) : tags OSM des `messages` BRouter,
-  rattachés au tracé par proximité ; lignes droites et chemins swisstopo = « inconnu ».
+  rattachés au tracé par proximité ; lignes droites et chemins swisstopo = « inconnu ». Barre des
+  parts dans les statistiques, et bande par kilomètre au pied du profil d'altitude.

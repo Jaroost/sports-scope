@@ -2564,7 +2564,7 @@ onBeforeUnmount(() => {
     <!-- Chart hors écran utilisé uniquement pour l'export image -->
     <div v-if="exportChartMounted" aria-hidden="true"
       style="position: fixed; left: -99999px; top: 0; width: 900px; height: 320px; pointer-events: none;">
-      <RouteBuilderChart ref="exportChartRef" />
+      <RouteBuilderChart ref="exportChartRef" no-surface-band />
     </div>
 
     <!-- Desktop header -->

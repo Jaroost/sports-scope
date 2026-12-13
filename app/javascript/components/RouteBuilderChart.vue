@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import RouteSurfaceBar from './RouteSurfaceBar.vue'
+import { surfaceStore } from '../stores/surfaceStore'
+import { SURFACE_COLORS } from '../surfaces'
 import { themeChart } from '../chartTheme'
 import { ref, computed, watch, nextTick, useTemplateRef } from 'vue'
 import { t } from '../i18n'
@@ -18,7 +20,8 @@ import { useAthleteState } from '../composables/useAthleteState'
 import { estimateRouteLoad } from '../routeLoad'
 import { FEAS_COLOR } from '../composables/useTrainingPlan'
 
-const props = defineProps<{ simplified?: boolean }>()
+// `noSurfaceBand` : graphique de l'export image, qui n'a pas de légende pour la lire.
+const props = defineProps<{ simplified?: boolean; noSurfaceBand?: boolean }>()
 
 // TSS estimé de l'itinéraire ENTIER (comme le temps estimé voisin, et non la
 // sélection) : la barre mobile remplace le panneau latéral. Null = non estimable
@@ -156,9 +159,18 @@ function currentWindStates() {
   return st && st.length === routeStore.geometry.value.length ? st : null
 }
 
-// Bandes au pied du graphique, de bas en haut : soleil / ombre puis vent. Cumulables.
+// Revêtement par arête du tracé courant, ou null (bande masquée, calcul en cours).
+function currentSurfaces() {
+  const classes = surfaceStore.chartBand.value && !props.noSurfaceBand ? surfaceStore.classes.value : null
+  return classes && classes.length === routeStore.geometry.value.length - 1 ? classes.map((c) => c.surface) : null
+}
+
+// Bandes au pied du graphique, de bas en haut : revêtement, soleil / ombre puis vent. Cumulables.
 function bandLayers(): string[][] {
   const layers: string[][] = []
+  const surfaces = currentSurfaces()
+  // Une couleur par sommet, comme les autres bandes : la dernière arête est reconduite.
+  if (surfaces) layers.push([...surfaces, surfaces[surfaces.length - 1]].map((s) => SURFACE_COLORS[s]))
   const sun = currentSunStates()
   if (sun) layers.push(sun.map((s) => SUN_COLORS[s]))
   const wind = currentWindStates()
@@ -425,6 +437,8 @@ async function render() {
               const wind = currentWindStates()
               const windTime = wind ? passageTime(i) : null
               if (wind && windTime) out.push(`${t('routes.sun.passage', { time: windTime })} · ${t(`routes.wind.state_${wind[i]}`)}`)
+              const surfaces = currentSurfaces()
+              if (surfaces) out.push(`${t('routes.surface.layer')}: ${t(`routes.surface.${surfaces[Math.min(i, surfaces.length - 1)]}`)}`)
               return out
             },
           },
@@ -847,7 +861,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
 
 watch(selectionStore.hoverIdx, () => update())
 watch(selectionStore.selectionRange, () => update())
-watch([sunStore.states, sunStore.needed, windStore.exposure, windStore.needed], () => update())
+watch([sunStore.states, sunStore.needed, windStore.exposure, windStore.needed, surfaceStore.classes, surfaceStore.chartBand], () => update())
 
 // ─── Expose ───────────────────────────────────────────────────────────────────
 
@@ -998,6 +1012,11 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
         </button>
         <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
           <div v-if="routeStore.hasGeometry.value" class="btn-group btn-group-sm" role="group" :aria-label="t('routes.chart_bands')">
+            <button type="button" class="btn btn-outline-secondary" :class="{ active: surfaceStore.chartBand.value }"
+              :aria-pressed="surfaceStore.chartBand.value" :title="t('routes.surface.layer')" :aria-label="t('routes.surface.layer')"
+              @click="surfaceStore.chartBand.value = !surfaceStore.chartBand.value">
+              <i class="fa-solid fa-road" aria-hidden="true"></i>
+            </button>
             <button type="button" class="btn btn-outline-secondary" :class="{ active: sunStore.chartBand.value }"
               :aria-pressed="sunStore.chartBand.value" :title="t('routes.sun.layer')" @click="sunStore.chartBand.value = !sunStore.chartBand.value">
               <i class="fa-solid fa-sun" aria-hidden="true"></i>

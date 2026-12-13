@@ -284,22 +284,29 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   color: var(--bs-secondary-color);
 }
 
-/* Téléphone : feuille pleine largeur au bas de l'écran plutôt qu'un menu étroit. */
+/* Téléphone : feuille pleine largeur collée en HAUT de l'écran — le clavier occupe la
+   moitié basse, une feuille en bas serait masquée par lui. La liste est bornée pour
+   que l'ensemble tienne au-dessus du clavier. */
 @media (max-width: 575.98px) {
   .ss-panel {
     position: fixed;
-    top: auto;
+    top: 0;
     left: 0;
     right: 0;
-    bottom: 0;
+    bottom: auto;
     width: auto;
     max-width: none;
     margin: 0;
-    border-radius: var(--bs-border-radius-lg) var(--bs-border-radius-lg) 0 0;
-    padding-bottom: calc(0.4rem + env(safe-area-inset-bottom));
+    border-width: 0 0 1px;
+    border-radius: 0 0 var(--bs-border-radius-lg) var(--bs-border-radius-lg);
+    padding: calc(0.5rem + env(safe-area-inset-top)) 0.5rem 0.5rem;
+  }
+  .ss-search {
+    font-size: 1rem; /* 16 px : évite le zoom automatique d'iOS au focus */
   }
   .ss-list {
-    max-height: 50vh;
+    max-height: calc(45vh - 4rem);
+    max-height: calc(45dvh - 4rem);
   }
   .ss-option {
     padding: 0.55rem 0.6rem;

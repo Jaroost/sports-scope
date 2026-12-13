@@ -569,6 +569,16 @@ fr:
       match: "%{pct} % du tracé en commun"
       compare: "Comparer"
   strava:
+    unmapped:
+      show: "Chercher les chemins absents de la carte (swisstopo)"
+      hide: "Masquer les chemins absents de la carte"
+      title: "Chemin absent de la carte"
+      hint: "Tronçon de %{length} loin de tout chemin swisstopo. Le tracé est lissé mais approximatif (GPS sous couvert) : sers-t'en de guide dans iD, ne l'importe pas tel quel."
+      download: "Télécharger le GPX"
+      none: "Aucun chemin absent de la carte sur cette sortie"
+      outside: "Disponible seulement en Suisse"
+      too_large: "Sortie trop étendue pour l'analyse"
+      unavailable: "Cartes swisstopo indisponibles"
     recent_activities: "Activités récentes"
     activity_count: "Nombre total d'activités Strava synchronisées"
     no_activities: "Aucune activité pour l'instant."

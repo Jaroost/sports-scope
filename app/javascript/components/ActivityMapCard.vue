@@ -25,6 +25,8 @@ import {
   buildOffsetDisplayLine, haversine, bearingAlongRoute,
 } from '../routeHelpers'
 import { buildCoordPopupContent, attachLongPress } from '../mapCoordPopup'
+import { findUnmappedTrails, downloadGpx, insideSwitzerland, UnmappedTrailsError, type Run } from '../unmappedTrails'
+import { escapeHtml, osmEditUrl, popupHeaderHtml, popupLinkHtml, popupActionHtml } from '../placePopup'
 import type { LngLat, Climb } from '../routeHelpers'
 import { sportPreferences, userPreferences, routeProfileForSport, turnAnomalyDiameterForSport, mapStyleChain, persistAutoSwitch } from '../userPreferences'
 import { repairAgainstTrack } from '../routeRepair'
@@ -617,6 +619,23 @@ function installRouteLayers() {
     paint: { 'line-color': '#e5007d', 'line-width': SELECTED_LINE_WIDTH },
   })
 
+  // Chemins absents de la carte (analyse à la demande) : orange pointillé au-dessus du tracé.
+  mapInstance.addSource('unmapped-trails', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+  })
+  mapInstance.addLayer({
+    id: 'unmapped-trails-line',
+    type: 'line',
+    source: 'unmapped-trails',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#ff7a00', 'line-width': SELECTED_LINE_WIDTH + 1, 'line-dasharray': [1.5, 1.2] },
+  })
+  mapInstance.on('click', 'unmapped-trails-line', onUnmappedClick)
+  mapInstance.on('mouseenter', 'unmapped-trails-line', () => { mapInstance.getCanvas().style.cursor = 'pointer' })
+  mapInstance.on('mouseleave', 'unmapped-trails-line', () => { mapInstance.getCanvas().style.cursor = '' })
+  refreshUnmappedTrails()
+
   // Tracé d'une autre sortie (onglet Segments) : plus fin que la sélection, pour que
   // celle-ci reste visible là où les deux se superposent.
   mapInstance.addSource('overlay-track', {
@@ -964,6 +983,76 @@ function refreshExploredRoute() {
   mapInstance.getSource('explored-route').setData({ type: 'FeatureCollection', features })
 }
 
+// ─── Chemins absents de la carte ────────────────────────────────────────
+// Analyse à la demande (elle télécharge les tuiles swisstopo traversées) : les portions de la
+// trace loin de tout chemin connu, à proposer à OpenStreetMap.
+const unmappedRuns = ref<Run[] | null>(null)
+const unmappedBusy = ref(false)
+const unmappedError = ref<string | null>(null)
+const canFindUnmapped = computed(() => {
+  const first = props.streams?.latlng?.data?.[0]
+  return hasLatLngStream.value && Array.isArray(first) && insideSwitzerland(first[0], first[1])
+})
+
+function refreshUnmappedTrails() {
+  const source = mapInstance?.getSource('unmapped-trails')
+  if (!source) return
+  const features = (unmappedRuns.value ?? []).map((run, i) => ({
+    type: 'Feature', properties: { i }, geometry: { type: 'LineString', coordinates: run.path },
+  }))
+  source.setData({ type: 'FeatureCollection', features })
+}
+
+async function toggleUnmapped() {
+  if (unmappedBusy.value) return
+  if (unmappedRuns.value) {
+    unmappedRuns.value = null
+    unmappedError.value = null
+    closeCoordPopup()
+    refreshUnmappedTrails()
+    return
+  }
+  unmappedBusy.value = true
+  unmappedError.value = null
+  try {
+    unmappedRuns.value = await findUnmappedTrails(props.streams.latlng.data)
+    if (!unmappedRuns.value.length) unmappedError.value = t('strava.unmapped.none')
+  } catch (e) {
+    unmappedError.value = t(`strava.unmapped.${e instanceof UnmappedTrailsError ? e.reason : 'unavailable'}`)
+  } finally {
+    unmappedBusy.value = false
+    refreshUnmappedTrails()
+  }
+}
+
+function onUnmappedClick(e: any) {
+  const i = e.features?.[0]?.properties?.i
+  const run = unmappedRuns.value?.[i]
+  if (!run || !_maplibregl || !mapInstance) return
+  suppressNextMapClick = true
+  setTimeout(() => { suppressNextMapClick = false }, 300)
+  closeCoordPopup()
+  const mid = run.path[Math.floor(run.path.length / 2)]
+  const km = run.lengthM >= 1000 ? `${(run.lengthM / 1000).toFixed(2)} km` : `${Math.round(run.lengthM)} m`
+  const root = document.createElement('div')
+  root.className = 'place-popup'
+  root.innerHTML = `${popupHeaderHtml(t('strava.unmapped.title'))}
+    <div class="small px-2 pb-1">${escapeHtml(t('strava.unmapped.hint', { length: km }))}</div>
+    ${popupLinkHtml({ href: osmEditUrl(mid[1], mid[0]), icon: 'fa-solid fa-pen-to-square', label: t('routes.osm_edit') })}
+    ${popupActionHtml({ className: 'place-popup-link--gpx', icon: 'fa-solid fa-download', label: t('strava.unmapped.download') })}`
+  root.querySelector('.place-popup-close')?.addEventListener('click', closeCoordPopup)
+  root.querySelector('.place-popup-link--gpx')?.addEventListener('click', () => {
+    downloadGpx(run, `${(props.activity?.name || 'activite').trim().slice(0, 40)}-chemin-${i + 1}`)
+  })
+  coordPopup = new _maplibregl.Popup({ offset: 12, closeButton: false, closeOnClick: true, className: 'place-popup-container' })
+    .setLngLat(mid)
+    .setDOMContent(root)
+    .addTo(mapInstance)
+  coordPopup.on('close', () => { coordPopup = null })
+}
+
+watch(() => props.streams?.latlng?.data, () => { unmappedRuns.value = null; unmappedError.value = null })
+
 const overlayTrack = overlayTrackStore.track
 
 function refreshOverlayTrack() {
@@ -1231,9 +1320,9 @@ async function renderMap() {
 // ni l'autre de rejouer les marqueurs de cols/photos ou les poignées A/B.
 function reinstallRouteColorLayers() {
   if (!mapInstance) return
-  const layers = ['route-direction', FLOW_LAYER, FLOW_HALO_LAYER, 'route-line', 'route-border', 'explored-route-line', 'overlay-track-line', 'selected-route-line']
+  const layers = ['route-direction', FLOW_LAYER, FLOW_HALO_LAYER, 'route-line', 'route-border', 'explored-route-line', 'unmapped-trails-line', 'overlay-track-line', 'selected-route-line']
   layers.forEach((id) => { if (mapInstance.getLayer(id)) mapInstance.removeLayer(id) })
-  const sources = ['route', 'route-graded', 'explored-route', 'overlay-track', 'selected-route']
+  const sources = ['route', 'route-graded', 'explored-route', 'unmapped-trails', 'overlay-track', 'selected-route']
   sources.forEach((id) => { if (mapInstance.getSource(id)) mapInstance.removeSource(id) })
   if (mapInstance.hasImage('route-arrow')) mapInstance.removeImage('route-arrow')
   installRouteLayers()
@@ -1560,6 +1649,18 @@ onBeforeUnmount(() => {
               @click="togglePhotos"
             >
               <i class="fa-solid fa-camera" aria-hidden="true"></i>
+            </button>
+            <button
+              v-if="canFindUnmapped"
+              type="button"
+              class="btn map-ctrl-btn"
+              :class="unmappedRuns?.length ? 'btn-warning text-dark active' : 'btn-light'"
+              :title="unmappedError || t(unmappedRuns ? 'strava.unmapped.hide' : 'strava.unmapped.show')"
+              :aria-pressed="!!unmappedRuns?.length"
+              :disabled="unmappedBusy"
+              @click="toggleUnmapped"
+            >
+              <i :class="unmappedBusy ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-person-hiking'" aria-hidden="true"></i>
             </button>
             <button
               type="button"

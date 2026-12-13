@@ -569,6 +569,16 @@ en:
       match: "%{pct}% of the track in common"
       compare: "Compare"
   strava:
+    unmapped:
+      show: "Find paths missing from the map (swisstopo)"
+      hide: "Hide paths missing from the map"
+      title: "Path missing from the map"
+      hint: "%{length} stretch far from any swisstopo path. The trace is smoothed but approximate (GPS under cover): use it as a guide in iD, don't import it as is."
+      download: "Download GPX"
+      none: "No path missing from the map on this activity"
+      outside: "Only available in Switzerland"
+      too_large: "Activity too large to analyse"
+      unavailable: "swisstopo maps unavailable"
     recent_activities: "Recent activities"
     activity_count: "Total Strava activities synced"
     no_activities: "No activities yet."

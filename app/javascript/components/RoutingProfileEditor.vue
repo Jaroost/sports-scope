@@ -16,16 +16,15 @@ import {
 import { customProfileForSpec, deleteRoutingProfile, saveRoutingProfile } from '../routingProfiles'
 
 // Éditeur d'un profil de routage personnalisé : profil de base + réglages (revêtement par
-// type, trafic, dénivelé, ambiance, accès). Un profil se SAUVE sous un nom (réutilisable
-// partout) ou s'APPLIQUE tel quel, sans nom, à l'itinéraire en cours. Dans les deux cas ce
-// qui sort est un spec (cf. routingProfile.ts) ; seuls les réglages qui s'écartent du
-// défaut du profil de base y figurent.
+// type, trafic, dénivelé, ambiance, accès). Un profil se SAUVE toujours sous un nom avant
+// de servir : il n'y a pas de réglage « en cours » sans nom. Ce qui sort est un spec (cf.
+// routingProfile.ts) ; seuls les réglages qui s'écartent du défaut du profil de base y
+// figurent.
 const props = defineProps<{
   show: boolean
   sport: Sport
   spec: string // profil actuellement sélectionné (base ou personnalisé)
   createNew?: boolean // ouvrir un nouveau profil plutôt qu'éditer le nommé courant
-  hideApply?: boolean // gestion depuis le profil : pas d'« appliquer sans enregistrer »
 }>()
 
 const emit = defineEmits<{
@@ -161,19 +160,16 @@ async function remove() {
   busy.value = true
   try {
     await deleteRoutingProfile(editingId.value)
-    // L'itinéraire garde son tracé : il retombe sur le profil de base, sans les réglages.
-    emit('apply', base.value)
+    // L'itinéraire retombe sur le profil de base, sans les réglages — ou, depuis un atelier
+    // (qui n'est pas proposé tel quel), sur le premier profil du sport.
+    const fixed = profilesForSport(props.sport)
+    emit('apply', fixed.includes(base.value) ? base.value : fixed[0])
     emit('close')
   } catch (e: any) {
     error.value = e?.message || t('routes.routing_profile.save_failed')
   } finally {
     busy.value = false
   }
-}
-
-function applyOnly() {
-  emit('apply', spec.value)
-  emit('close')
 }
 </script>
 
@@ -255,9 +251,6 @@ function applyOnly() {
               <i class="fa-solid fa-trash me-1" aria-hidden="true"></i>{{ t('routes.routing_profile.delete') }}
             </button>
             <button type="button" class="btn btn-sm btn-link" @click="reset">{{ t('routes.routing_profile.reset') }}</button>
-            <button v-if="!hideApply" type="button" class="btn btn-sm btn-outline-secondary" @click="applyOnly">
-              {{ t('routes.routing_profile.apply_only') }}
-            </button>
             <button type="button" class="btn btn-sm btn-warning" :disabled="!name.trim() || busy" @click="save">
               {{ t('routes.routing_profile.save') }}
             </button>

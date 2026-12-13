@@ -1645,6 +1645,7 @@ fr:
     routing_profile:
       title: "Profil de routage personnalisé"
       mine: "Mes profils"
+      choose: "Choisir un profil…"
       new: "＋ Nouveau profil personnalisé…"
       edit: "Régler ce profil"
       unsaved: "%{base} (personnalisé)"
@@ -1652,7 +1653,6 @@ fr:
       name_placeholder: "ex. Gravel sans sable"
       base: "Profil de base"
       save: "Enregistrer"
-      apply_only: "Appliquer sans enregistrer"
       reset: "Réinitialiser"
       delete: "Supprimer"
       confirm_delete: "Supprimer le profil « %{name} » ? Les itinéraires déjà tracés gardent leur tracé."

@@ -1645,6 +1645,7 @@ en:
     routing_profile:
       title: "Custom routing profile"
       mine: "My profiles"
+      choose: "Choose a profile…"
       new: "＋ New custom profile…"
       edit: "Adjust this profile"
       unsaved: "%{base} (custom)"
@@ -1652,7 +1653,6 @@ en:
       name_placeholder: "e.g. Gravel without sand"
       base: "Base profile"
       save: "Save"
-      apply_only: "Apply without saving"
       reset: "Reset"
       delete: "Delete"
       confirm_delete: "Delete the profile “%{name}”? Routes already drawn keep their path."

@@ -151,7 +151,6 @@ const newSpec = computed(() => profilesForSport(props.sport)[0])
       :sport="sport"
       :spec="editorSpec"
       :create-new="editorNew"
-      hide-apply
       @close="editorOpen = false"
     />
   </div>

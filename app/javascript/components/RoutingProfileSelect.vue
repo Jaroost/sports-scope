@@ -10,7 +10,6 @@ import {
   customProfilesForSport,
   loadRoutingProfiles,
   profileDescription,
-  profileLabel,
 } from '../routingProfiles'
 import RoutingProfileEditor from './RoutingProfileEditor.vue'
 
@@ -38,9 +37,10 @@ onMounted(loadRoutingProfiles)
 
 const fixed = computed(() => profilesForSport(props.sport))
 const customs = computed(() => customProfilesForSport(props.sport))
-// Réglage jamais enregistré (« Appliquer sans enregistrer ») : affiché tel quel pour que
-// le sélecteur ne montre pas un autre profil que celui qui route réellement.
-const isUnsaved = computed(
+// Spec qui ne correspond plus à aucun profil (profil modifié ou supprimé depuis, les
+// itinéraires et préférences en gardant une copie) : il n'entre pas dans la liste, le
+// sélecteur invite à choisir. Le routage garde ce spec tant qu'on n'a rien choisi.
+const isUnmatched = computed(
   () => !fixed.value.includes(props.modelValue) && !customProfileForSpec(props.modelValue, props.sport),
 )
 const canCustomize = computed(() => loggedIn && isCustomizable(specBase(props.modelValue)))
@@ -72,14 +72,14 @@ function openEditor(createNew: boolean) {
       :title="profileDescription(modelValue)"
       @change="onChange"
     >
+      <option v-if="isUnmatched" :value="modelValue" disabled hidden>{{ t('routes.routing_profile.choose') }}</option>
       <option v-for="p in fixed" :key="p" :value="p" :title="t(`routes.brouter_profile.${p}_desc`)">
         {{ t(`routes.brouter_profile.${p}`) }}
       </option>
-      <optgroup v-if="customs.length || isUnsaved" :label="t('routes.routing_profile.mine')">
+      <optgroup v-if="customs.length" :label="t('routes.routing_profile.mine')">
         <option v-for="c in customs" :key="c.id" :value="c.spec" :title="t(`routes.brouter_profile.${specBase(c.spec)}_desc`)">
           {{ c.name }}
         </option>
-        <option v-if="isUnsaved" :value="modelValue">{{ profileLabel(modelValue, sport) }}</option>
       </optgroup>
       <option v-if="loggedIn" :value="NEW">{{ t('routes.routing_profile.new') }}</option>
     </select>

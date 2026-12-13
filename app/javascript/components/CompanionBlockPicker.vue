@@ -28,6 +28,7 @@ import { computed, onMounted, onBeforeUnmount, nextTick, ref, watch } from 'vue'
 import { t } from '../i18n'
 import CompanionBlockPreview from './CompanionBlockPreview.vue'
 import CompanionColorPicker from './CompanionColorPicker.vue'
+import SearchSelect from './SearchSelect.vue'
 import {
   blockChoices, blockFor, defaultGaugeThresholds, gaugeThresholdBandIndex, gaugeThresholdColor, isChoiceOf,
   isDurationMetric, isDynamicGaugeMetric, isRangeGaugeMetric, isWindowableMetric,
@@ -632,6 +633,10 @@ const primaryMetricChoices = computed(() => {
   return [...metrics].sort((a, b) => metricLabel(a).localeCompare(metricLabel(b)))
 })
 
+const metricOptions = computed(() =>
+  primaryMetricChoices.value.map((m) => ({ value: m, label: metricLabel(m) })),
+)
+
 // Le nom d'une vignette : celui du mode, ou celui du genre quand il n'en a pas.
 function labelOf(choice: BlockChoice): string {
   return choice.mode
@@ -1070,11 +1075,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div v-if="group.kind === 'metric'" class="cbpk-metric-params">
             <label class="cbpk-field small">
               {{ t('companion.settings.metric') }}
-              <select v-model="metric" class="form-select form-select-sm">
-                <option v-for="m in primaryMetricChoices" :key="m" :value="m">
-                  {{ metricLabel(m) }}
-                </option>
-              </select>
+              <SearchSelect v-model="metric" :options="metricOptions" />
             </label>
 
             <!-- Pas d'étiquette personnalisée pour l'horloge : elle affiche

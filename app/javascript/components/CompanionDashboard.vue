@@ -5,6 +5,7 @@ import { csrfToken } from '../csrf'
 import CompanionBlockPicker from './CompanionBlockPicker.vue'
 import CompanionBlockPreview from './CompanionBlockPreview.vue'
 import CompanionColorPicker from './CompanionColorPicker.vue'
+import SearchSelect from './SearchSelect.vue'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
 import { catalogDefaultForSport } from '../brouter'
 import { routeProfileForSport, SPORTS } from '../userPreferences'
@@ -1535,6 +1536,21 @@ const BUTTON_CONTROLS = computed(() =>
 // clé, une page qui vient d'être ajoutée n'en a pas encore.
 const goToPageTargets = computed(() => preset.value.pages.filter((page) => page.key))
 
+// Options du sélecteur d'action d'une touche : commandes du catalogue, puis « Aller à… »
+// vers chaque page déjà nommée.
+const buttonActionOptions = computed(() => [
+  ...props.catalog.button_actions.map((action) => ({
+    value: action,
+    label: buttonActionLabel(action),
+    group: t('companion.settings.button_actions_group'),
+  })),
+  ...goToPageTargets.value.map((page) => ({
+    value: `go_to_page:${page.key}`,
+    label: pageLabel(page),
+    group: t('companion.settings.button_go_to_page_group'),
+  })),
+])
+
 // ── les sets de commandes ───────────────────────────────────────────────────
 //
 // Sans `button_sets`, les touches sont celles de `preset.buttons` (un seul jeu
@@ -3040,24 +3056,13 @@ async function save() {
                 <label class="form-label small mb-0 cdb-gesture-label">
                   {{ t(`companion.settings.button_gestures.${gesture}`) }}
                 </label>
-                <select class="form-select form-select-sm flex-grow-1"
-                        :class="{ 'cdb-action-unset': !buttonAction(channel, gesture as keyof ButtonChannel) }"
-                        style="min-width: 0; width: auto"
-                        :value="buttonActionKind(buttonAction(channel, gesture as keyof ButtonChannel))"
-                        @change="setButtonActionKind(channel, gesture as keyof ButtonChannel,
-                                                      ($event.target as HTMLSelectElement).value)">
-                  <option value="">{{ t('companion.settings.button_action_none') }}</option>
-                  <optgroup :label="t('companion.settings.button_actions_group')">
-                    <option v-for="action in catalog.button_actions" :key="action" :value="action">
-                      {{ buttonActionLabel(action) }}
-                    </option>
-                  </optgroup>
-                  <optgroup v-if="goToPageTargets.length" :label="t('companion.settings.button_go_to_page_group')">
-                    <option v-for="page in goToPageTargets" :key="page.key" :value="`go_to_page:${page.key}`">
-                      {{ pageLabel(page) }}
-                    </option>
-                  </optgroup>
-                </select>
+                <SearchSelect class="flex-grow-1" style="min-width: 0; width: auto"
+                              :muted="!buttonAction(channel, gesture as keyof ButtonChannel)"
+                              :model-value="buttonActionKind(buttonAction(channel, gesture as keyof ButtonChannel))"
+                              :options="buttonActionOptions"
+                              :empty-label="t('companion.settings.button_action_none')"
+                              :aria-label="t(`companion.settings.button_gestures.${gesture}`)"
+                              @update:model-value="setButtonActionKind(channel, gesture as keyof ButtonChannel, $event)" />
                 <input v-if="buttonActionLapSeries(buttonAction(channel, gesture as keyof ButtonChannel)) !== null"
                        class="form-control form-control-sm ms-auto" style="flex: 1 1 100%"
                        :value="buttonActionLapSeries(buttonAction(channel, gesture as keyof ButtonChannel))"

@@ -28,6 +28,8 @@ export interface PlannedRouteSummary {
   // Vitesse moyenne ajustée pour CE tracé, ou null quand l'itinéraire suit le réglage
   // du profil pour son sport (cf. Route#avg_speed_kmh / routeStore.avgSpeedOverride).
   avg_speed_kmh: number | null
+  // Coefficient de relief à appliquer à distance ÷ vitesse (cf. SpeedModel).
+  duration_factor?: number
 }
 
 export interface PlannedRide {
@@ -177,7 +179,7 @@ export function planTss(plan: PlannedRide, athlete: AthleteState | null): number
     {
       distanceM: plan.route.distance_m ?? 0,
       elevGainM: plan.route.elevation_gain_m ?? 0,
-      speedKmh: planSpeedKmh(plan),
+      speedKmh: planSpeedKmh(plan) / (plan.route.duration_factor ?? 1),
       sport,
     },
     athlete,

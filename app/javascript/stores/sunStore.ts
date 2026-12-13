@@ -54,7 +54,7 @@ class SunStore {
 
   constructor() {
     watch(
-      [this.needed, routeStore.geometry, this.departure, routeStore.avgSpeedKmh],
+      [this.needed, routeStore.geometry, this.departure, routeStore.passageSeconds],
       ([active, geom], [, prevGeom]) => {
         if (geom !== prevGeom) this.states.value = null
         if (this.timer) clearTimeout(this.timer)
@@ -70,7 +70,9 @@ class SunStore {
     const gen = this.generation
     const geom = routeStore.geometry.value
     try {
-      const { states, forestAvailable } = await computeSunExposure(geom, this.departure.value, routeStore.avgSpeedKmh.value)
+      const { states, forestAvailable } = await computeSunExposure(
+        geom, this.departure.value, routeStore.avgSpeedKmh.value, routeStore.passageSeconds.value,
+      )
       if (gen !== this.generation) return
       this.states.value = states
       this.forestAvailable.value = forestAvailable

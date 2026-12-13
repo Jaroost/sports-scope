@@ -5,6 +5,8 @@ import { userPreferences, speedForSport, routeProfileForSport, setActiveSport } 
 import type { Sport } from '../userPreferences'
 import { isProfileValidForSport } from '../brouter'
 import type { RouteMarker } from '../routeMarkers'
+import { passageSeconds } from '../speedModel'
+import { speedModelFor } from './speedModelStore'
 
 // Plafond du nombre de waypoints — doit rester ≤ MAX_WAYPOINTS côté serveur
 // (RoutesController = 500), qui tronque silencieusement au-delà à la sauvegarde.
@@ -69,11 +71,31 @@ class RouteStore {
   readonly hasGeometry = computed(() => this.geometry.value.length >= 2)
   readonly isEditMode = computed(() => this.currentId.value != null)
 
+  // Secondes depuis le départ à chaque sommet, pente comprise (cf. speedModel.ts) : la
+  // référence commune du temps estimé, du soleil, du vent et du profil d'altitude.
+  readonly passageSeconds = computed(() => {
+    const v = this.avgSpeedKmh.value
+    if (!Number.isFinite(v) || v <= 0) return []
+    return passageSeconds(this.geometry.value, v, speedModelFor(this.sport.value))
+  })
+
   readonly estimatedSeconds = computed(() => {
     const d = this.distanceM.value
     const v = this.avgSpeedKmh.value
     if (!d || !Number.isFinite(v) || v <= 0) return 0
-    return Math.round(((d / 1000) / v) * 3600)
+    const geom = this.geometry.value
+    const times = this.passageSeconds.value
+    let length = 0
+    for (let i = 1; i < geom.length; i++) length += haversine(geom[i - 1], geom[i])
+    // La distance affichée (BRouter) fait foi : le tracé ne donne que la répartition.
+    if (!(length > 0) || times.length !== geom.length) return Math.round(((d / 1000) / v) * 3600)
+    return Math.round(times[times.length - 1] * (d / length))
+  })
+
+  // Vitesse moyenne réelle de CE tracé, relief compris.
+  readonly effectiveSpeedKmh = computed(() => {
+    const s = this.estimatedSeconds.value
+    return s > 0 ? (this.distanceM.value / s) * 3.6 : this.avgSpeedKmh.value
   })
 
   readonly detectedClimbs = computed((): Climb[] => {

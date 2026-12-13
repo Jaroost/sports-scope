@@ -34,6 +34,7 @@ interface RouteOption {
   elevation_gain_m: number | null
   // Vitesse ajustée pour ce tracé, ou null s'il suit le réglage du profil.
   avg_speed_kmh: number | null
+  duration_factor?: number
   preview_segments?: { d: string; c: number }[]
 }
 
@@ -96,7 +97,7 @@ function tssOf(r: RouteOption): number | null {
     {
       distanceM: r.distance_m ?? 0,
       elevGainM: r.elevation_gain_m ?? 0,
-      speedKmh: speedOverrideOf(r) ?? speedForSport(sport),
+      speedKmh: (speedOverrideOf(r) ?? speedForSport(sport)) / (r.duration_factor ?? 1),
       sport,
     },
     props.athlete,

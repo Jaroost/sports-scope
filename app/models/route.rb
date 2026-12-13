@@ -182,7 +182,13 @@ class Route < ApplicationRecord
   def estimated_seconds
     v = avg_speed_kmh
     return 0 unless distance_m.to_f.positive? && v.positive?
-    ((distance_m.to_f / 1000) / v * 3600).round
+    ((distance_m.to_f / 1000) / v * 3600 * duration_factor).round
+  end
+
+  # Coefficient de relief (cf. SpeedModel). `model` évite de le relire pour chaque ligne
+  # d'une liste.
+  def duration_factor(model = SpeedModel.for_user(user, activity))
+    SpeedModel.terrain_factor(geometry, model).round(3)
   end
 
   # Sous-échantillonnage régulier à au plus `max` points, dernier point conservé.

@@ -164,7 +164,11 @@ export interface SunExposure {
  * État soleil / ombre de chaque sommet de `geom`, pour un départ à `departure` et une
  * vitesse moyenne constante `speedKmh`.
  */
-export async function computeSunExposure(geom: Coord[], departure: Date, speedKmh: number): Promise<SunExposure> {
+export async function computeSunExposure(
+  geom: Coord[], departure: Date, speedKmh: number,
+  // Secondes depuis le départ à chaque sommet ; à défaut, allure constante.
+  times?: number[],
+): Promise<SunExposure> {
   if (geom.length === 0 || !(speedKmh > 0)) return { states: geom.map(() => 'unknown'), forestAvailable: true }
   const mps = speedKmh / 3.6
   const t0 = departure.valueOf()
@@ -178,7 +182,7 @@ export async function computeSunExposure(geom: Coord[], departure: Date, speedKm
     if (cum - lastSampled < SAMPLE_SPACING_M && i !== geom.length - 1) continue
     lastSampled = cum
     const here: LngLat = [geom[i][0], geom[i][1]]
-    const at = new Date(t0 + (cum / mps) * 1000)
+    const at = new Date(t0 + (times?.[i] ?? cum / mps) * 1000)
     const { altitude, bearing } = sunPosition(at, here[0], here[1])
     samples.push({ idx: i, here, altitude, bearing, leavesOff: leavesOff(at) })
   }

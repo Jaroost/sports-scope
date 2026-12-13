@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import RouteSurfaceBar from './RouteSurfaceBar.vue'
+import { speedModelFor } from '../stores/speedModelStore'
 import { ref, computed, nextTick } from 'vue'
 import { t } from '../i18n'
 import { routeStore } from '../stores/routeStore'
@@ -89,6 +91,14 @@ const tssExpanded = ref(false)
 // template) : la suggestion y est alignée, sinon le navigateur refuse la valeur.
 const SPEED_STEP = 1
 
+const timeHint = computed(() => {
+  const model = speedModelFor(routeStore.sport.value)
+  return t(model.calibrated ? 'routes.estimated_time_hint' : 'routes.estimated_time_hint_generic', {
+    speed: routeStore.avgSpeedKmh.value,
+    route: routeStore.effectiveSpeedKmh.value.toFixed(1),
+  })
+})
+
 const speedSuggestion = computed(() =>
   speedSuggestionFor(athlete.value, routeStore.sport.value, routeStore.avgSpeedKmh.value, SPEED_STEP),
 )
@@ -103,7 +113,7 @@ const routeLoad = computed(() => {
     {
       distanceM: routeStore.distanceM.value,
       elevGainM: routeStore.elevGainM.value,
-      speedKmh: routeStore.avgSpeedKmh.value,
+      speedKmh: routeStore.effectiveSpeedKmh.value,
       sport: routeStore.sport.value,
     },
     athlete.value,
@@ -195,7 +205,7 @@ const routeLoad = computed(() => {
            d'actions du bandeau (cf. RouteBuilder.vue). -->
 
       <!-- Temps estimé -->
-      <span class="stat-pill stat-pill-time" :title="t('routes.estimated_time_hint', { speed: routeStore.avgSpeedKmh.value })">
+      <span class="stat-pill stat-pill-time" :title="timeHint">
         <span class="d-flex align-items-center gap-2">
           <i class="fa-solid fa-clock" aria-hidden="true"></i>
           <strong>{{ formatDuration(routeStore.estimatedSeconds.value) }}</strong>
@@ -271,6 +281,8 @@ const routeLoad = computed(() => {
           </span>
         </span>
       </button>
+
+      <RouteSurfaceBar />
 
       <!-- Lieux -->
       <template v-if="placesStore.relevantPlaces.value.length || placesStore.isFetchingPlaces.value || placesStore.placesFetchFailed.value">

@@ -109,7 +109,11 @@ function windAt(s: Series, t: number): { x: number; y: number } | null {
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }
 }
 
-export function computeWindExposure(geom: Coord[], departure: Date, speedKmh: number, field: WindField): WindExposure {
+export function computeWindExposure(
+  geom: Coord[], departure: Date, speedKmh: number, field: WindField,
+  // Secondes depuis le départ à chaque sommet ; à défaut, allure constante.
+  times?: number[],
+): WindExposure {
   const cum = cumulative(geom)
   const total = cum[cum.length - 1] || 0
   const mps = speedKmh / 3.6
@@ -133,7 +137,7 @@ export function computeWindExposure(geom: Coord[], departure: Date, speedKmh: nu
     }
     while (before < i && cum[i] - cum[before + 1] >= HEADING_SPAN_M) before++
     while (after < geom.length - 1 && cum[after] - cum[i] < HEADING_SPAN_M) after++
-    const wind = windAt(field.points[nearest].series, t0 + cum[i] / mps)
+    const wind = windAt(field.points[nearest].series, t0 + (times?.[i] ?? cum[i] / mps))
     const dx = (geom[after][0] - geom[before][0]) * Math.cos(here[1] * RAD)
     const dy = geom[after][1] - geom[before][1]
     const norm = Math.hypot(dx, dy)

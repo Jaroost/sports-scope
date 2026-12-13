@@ -81,7 +81,8 @@ class RoutesController < ApplicationController
     record_open(route)
     # `owned` : le propriétaire qui ouvre son propre lien doit pouvoir repasser en
     # édition depuis la vue en lecture seule. Faux pour un visiteur non connecté.
-    render json: { route: serialize_full(route).merge(owned: current_user&.id == route.user_id) }
+    # `speed_model` : celui de l'auteur, pour que le visiteur lise les mêmes heures.
+    render json: { route: serialize_full(route).merge(owned: current_user&.id == route.user_id, speed_model: speed_model(route)) }
   end
 
   # POST /api/routes
@@ -468,6 +469,7 @@ class RoutesController < ApplicationController
       # suit le réglage du profil », ce qui lui permet de continuer à recalculer ses
       # estimations quand on bouge le curseur de vitesse de la liste.
       avg_speed_kmh: route[:avg_speed_kmh],
+      duration_factor: route.duration_factor(speed_model(route)),
       share_token: route.share_token,
       # Fond imposé par l'auteur aux destinataires du lien (nil = choix du visiteur).
       # Dans le résumé : la liste des itinéraires règle aussi ce réglage.
@@ -479,6 +481,11 @@ class RoutesController < ApplicationController
       map_polyline: route.map_polyline,
       updated_at: route.updated_at.iso8601,
     }
+  end
+
+  # Un seul calcul par pratique et par requête.
+  def speed_model(route)
+    (@speed_models ||= {})[[ route.user_id, route.activity ]] ||= SpeedModel.for_user(route.user, route.activity)
   end
 
   def serialize_full(route)

@@ -9,6 +9,7 @@ import {
 } from '../mapStyles'
 import { RouteBuilderState } from '../pageState'
 import MapStyleDropdown from './MapStyleDropdown.vue'
+import { routeHistory } from '../stores/routeHistory'
 import { routeStore, MAX_WAYPOINTS } from '../stores/routeStore'
 import { persistDefaultMapStyle, persistAutoSwitch, persistOverlays, sportPreferences, mapStyleChain, userPreferences } from '../userPreferences'
 import type { MapStyleId } from '../userPreferences'
@@ -18,6 +19,8 @@ import { windStore } from '../stores/windStore'
 import { buildWindSegments, windPaintExpression, WIND_COLORS, WIND_STATES } from '../windExposure'
 import DepartureField from './DepartureField.vue'
 import { exploredStore } from '../stores/exploredStore'
+import { surfaceStore } from '../stores/surfaceStore'
+import { buildSurfaceSegments, surfacePaintExpression, SURFACES, SURFACE_COLORS } from '../surfaces'
 import { buildSunSegments, sunPaintExpression, SUN_COLORS, SUN_STATES } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
 import type { Place } from '../stores/placesStore'
@@ -959,6 +962,8 @@ function applyColorMode() {
     ? windStore.states.value : null
   const exploredFlags = props.state.colorMode === 'explored' && exploredStore.flags.value?.length === geom.length - 1
     ? exploredStore.flags.value : null
+  const surfaces = props.state.colorMode === 'surface' && surfaceStore.classes.value?.length === geom.length - 1
+    ? surfaceStore.classes.value.map((c) => c.surface) : null
   const routedFeatures: any[] = []
   const straightFeatures: any[] = []
   let paint: any = routePrefs().color
@@ -968,6 +973,7 @@ function applyColorMode() {
     else if (sunStates) paint = sunPaintExpression()
     else if (windStates) paint = windPaintExpression()
     else if (exploredFlags) paint = ['case', ['==', ['get', 'explored'], 1], EXPLORED_NEW_COLOR, EXPLORED_OLD_COLOR]
+    else if (surfaces) paint = surfacePaintExpression()
     const flags = straightEdgeFlags()
     const altitudes = geom.map((c) => c[2])
     const distances = [0]
@@ -993,6 +999,8 @@ function applyColorMode() {
           target.push(...buildWindSegments(sub, windStates.slice(j, k + 1)))
         } else if (exploredFlags) {
           target.push(...buildExploredEdges(sub, exploredFlags.slice(j, k)))
+        } else if (surfaces) {
+          target.push(...buildSurfaceSegments(sub, surfaces.slice(j, k)))
         } else {
           target.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: sub }, properties: {} })
         }
@@ -1703,6 +1711,7 @@ async function saveMarkerFromDialog() {
   const idx = routeStore.markers.value.indexOf(marker)
   if (idx < 0) return
   routeStore.markers.value[idx] = { ...routeStore.markers.value[idx], address }
+  routeHistory.amend('markers')
   // Reconstruit les repères de la carte : le gestionnaire de clic posé par
   // installRouteMarkers() plus haut a capturé l'ancien objet (sans adresse) dans sa
   // closure, il faut le réinstaller pour qu'un clic ouvre la popup à jour.
@@ -2984,6 +2993,14 @@ watch(() => props.state.colorMode, (mode) => exploredStore.setActive(mode === 'e
 watch(exploredStore.flags, () => { if (props.state.colorMode === 'explored') applyColorMode() })
 onBeforeUnmount(() => exploredStore.setActive(false))
 
+// Coloration par revêtement, exclusive avec les précédentes.
+function toggleSurface() {
+  props.state.colorMode = props.state.colorMode === 'surface' ? 'none' : 'surface'
+  applyColorMode()
+}
+
+watch(surfaceStore.classes, () => { if (props.state.colorMode === 'surface') applyColorMode() })
+
 // Coloration vent de face / de côté / de dos, exclusive avec les précédentes.
 function toggleWind() {
   props.state.colorMode = props.state.colorMode === 'wind' ? 'none' : 'wind'
@@ -3178,6 +3195,12 @@ defineExpose({
   applyAlternative,
   refreshWaypointMarkers,
   refreshRouteMarkers: installRouteMarkers,
+  // Retire le dernier point mesuré, si le mode mesure est actif (Ctrl+Z du créateur).
+  undoMeasure: () => {
+    if (!measureMode.value) return false
+    undoMeasurePoint()
+    return true
+  },
   recomputeWaypointGeomIndices,
   fitMapToRoute,
   fitMapToSelection,
@@ -3270,6 +3293,20 @@ defineExpose({
               <i class="fa-solid" :class="state.showGrade ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
               <i class="fa-solid fa-palette fa-fw" aria-hidden="true"></i>{{ t('routes.layer_grade') }}
             </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: state.colorMode === 'surface' }" @click="toggleSurface">
+              <i class="fa-solid" :class="state.colorMode === 'surface' ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-road fa-fw" aria-hidden="true"></i>{{ t('routes.surface.layer') }}
+            </button>
+          </li>
+          <li v-if="state.colorMode === 'surface'">
+            <div class="dropdown-item-text px-3 py-1 small d-flex flex-wrap gap-2" style="max-width: 18rem; white-space: normal;">
+              <span v-for="k in SURFACES" :key="k" class="d-inline-flex align-items-center gap-1">
+                <span class="sun-swatch" :style="{ background: SURFACE_COLORS[k] }"></span>{{ t(`routes.surface.${k}`) }}
+              </span>
+            </div>
           </li>
           <li>
             <button type="button" class="dropdown-item d-flex align-items-center gap-2"

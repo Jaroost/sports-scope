@@ -669,13 +669,13 @@ function speedFor(r) {
   return Number.isFinite(own) && own > 0 ? own : speeds[activityOf(r)]
 }
 
-// Estimated ride time: distance / speed. Mirrors the builder — the chosen
-// avg speed already accounts for terrain, so no climb penalty is added.
+// Estimated ride time, mirroring the builder: distance / speed, corrected by the
+// route's terrain factor (cf. SpeedModel).
 function estimatedSecondsFor(r) {
   const d = r?.distance_m
   const v = speedFor(r)
   if (!d || !Number.isFinite(v) || v <= 0) return 0
-  return Math.round(((d / 1000) / v) * 3600)
+  return Math.round(((d / 1000) / v) * 3600 * (r.duration_factor ?? 1))
 }
 
 // TSS estimé : même modèle que le créateur (routeLoad.ts), avec la vitesse du
@@ -694,7 +694,7 @@ const routeLoads = computed(() => {
       {
         distanceM: r?.distance_m ?? 0,
         elevGainM: r?.elevation_gain_m ?? 0,
-        speedKmh: speedFor(r),
+        speedKmh: speedFor(r) / (r.duration_factor ?? 1),
         sport,
       },
       athlete.value,
@@ -1112,7 +1112,7 @@ onMounted(() => {
                     <span
                       v-if="estimatedSecondsFor(r) > 0"
                       class="d-inline-flex align-items-center gap-1"
-                      :title="t('routes.estimated_time_hint', { speed: speedFor(r) })"
+                      :title="t('routes.estimated_time_hint_short', { speed: speedFor(r) })"
                     >
                       <i class="fa-regular fa-clock" aria-hidden="true"></i>{{ formatDuration(estimatedSecondsFor(r)) }}
                     </span>

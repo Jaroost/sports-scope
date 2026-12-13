@@ -7,6 +7,9 @@
 // Un point tombé au bout d'une impasse donne un aller-retour : `trimSpurs` les coupe, puis
 // les points d'étape sont repris sur le tracé nettoyé — la boucle rendue est celle que le
 // créateur recalculera à partir de ces points.
+import { passageSeconds } from './speedModel'
+import { speedModelFor } from './stores/speedModelStore'
+import type { Sport } from './userPreferences'
 import { haversine, computeGainLoss, simplifyTrack } from './routeHelpers'
 import type { Coord, LngLat } from './routeHelpers'
 import { routeLegs } from './brouterLegs'
@@ -294,7 +297,9 @@ export async function generateLoops(
     const overlap = overlapShare(geometry)
     const newShare = shares?.[i] ?? null
     const field = await fetchWindField(geometry, o.departure, durationS, signal)
-    const exposure = field ? computeWindExposure(geometry, o.departure, o.speedKmh, field) : null
+    const exposure = field ? computeWindExposure(
+      geometry, o.departure, o.speedKmh, field, passageSeconds(geometry, o.speedKmh, speedModelFor(o.sport as Sport)),
+    ) : null
     const wind = exposure ? { first: exposure.headFirst, second: exposure.headSecond } : null
 
     // Plus petit = meilleur.

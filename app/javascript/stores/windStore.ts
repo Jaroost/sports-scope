@@ -1,6 +1,8 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { routeStore } from './routeStore'
 import { sunStore } from './sunStore'
+import { speedModelFor } from './speedModelStore'
+import { passageSeconds } from '../speedModel'
 import { computeWindExposure, fetchWindField } from '../windExposure'
 import type { WindExposure } from '../windExposure'
 
@@ -29,7 +31,7 @@ class WindStore {
 
   constructor() {
     watch(
-      [this.needed, routeStore.geometry, sunStore.departure, routeStore.avgSpeedKmh],
+      [this.needed, routeStore.geometry, sunStore.departure, routeStore.passageSeconds],
       ([active, geom], [, prevGeom]) => {
         if (geom !== prevGeom) this.exposure.value = null
         if (this.timer) clearTimeout(this.timer)
@@ -48,15 +50,17 @@ class WindStore {
     const departure = sunStore.departure.value
     const speed = routeStore.avgSpeedKmh.value
     try {
-      const duration = (routeStore.distanceM.value / 1000 / speed) * 3600
+      const duration = routeStore.estimatedSeconds.value
       const field = await fetchWindField(geom, departure, duration, abort.signal)
       if (abort.signal.aborted) return
       if (!field) {
         this.exposure.value = null
         this.unavailable.value = true
       } else {
-        const exposure = computeWindExposure(geom, departure, speed, field)
-        this.reverseGainM.value = exposure.headM - computeWindExposure([...geom].reverse(), departure, speed, field).headM
+        const exposure = computeWindExposure(geom, departure, speed, field, routeStore.passageSeconds.value)
+        const back = [...geom].reverse()
+        const backTimes = passageSeconds(back, speed, speedModelFor(routeStore.sport.value))
+        this.reverseGainM.value = exposure.headM - computeWindExposure(back, departure, speed, field, backTimes).headM
         this.exposure.value = exposure
       }
     } catch (e: any) {

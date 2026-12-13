@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RouteSurfaceBar from './RouteSurfaceBar.vue'
 import { themeChart } from '../chartTheme'
 import { ref, computed, watch, nextTick, useTemplateRef } from 'vue'
 import { t } from '../i18n'
@@ -29,7 +30,7 @@ const routeLoad = computed(() => {
     {
       distanceM: routeStore.distanceM.value,
       elevGainM: routeStore.elevGainM.value,
-      speedKmh: routeStore.avgSpeedKmh.value,
+      speedKmh: routeStore.effectiveSpeedKmh.value,
       sport: routeStore.sport.value,
     },
     athlete.value,
@@ -198,12 +199,11 @@ const sunBandPlugin = {
   },
 }
 
-// Heure de passage au point i (départ + distance / vitesse moyenne), comme le calcul.
+// Heure de passage au point i (départ + temps de parcours, pente comprise), comme le calcul.
 function passageTime(i: number): string | null {
-  const km = selectionStore.cumDistKm[i]
-  const v = routeStore.avgSpeedKmh.value
-  if (km == null || !(v > 0)) return null
-  const d = new Date(sunStore.departure.value.valueOf() + (km / v) * 3_600_000)
+  const s = routeStore.passageSeconds.value[i]
+  if (s == null) return null
+  const d = new Date(sunStore.departure.value.valueOf() + s * 1000)
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
@@ -894,6 +894,7 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
             {{ t(`routes.tss.level_${routeLoad.level}`) }}
           </small>
         </span>
+        <RouteSurfaceBar />
       </div>
       <!-- Actions sur la sélection (mobile) : apparaissent dès qu'une plage est
            sélectionnée au doigt sur le profil d'altitude. -->

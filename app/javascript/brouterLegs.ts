@@ -1,6 +1,8 @@
 import { haversine } from './routeHelpers'
 import { BROUTER_URL } from './brouter'
 import { brouterProfileQuery } from './routingProfile'
+import { parseRuns } from './routingDebug'
+import type { TaggedWay } from './surfaces'
 import type { Coord, VoiceHint } from './routeHelpers'
 
 // Routage BRouter **jambe par jambe** : une requête à 2 points par tronçon
@@ -116,6 +118,8 @@ export interface RoutedLegs {
   // Au moins un tronçon est en ligne droite : l'appelant doit densifier la géométrie
   // (BRouter ne renvoie que les extrémités, sans altitude, pour ces tronçons).
   hasStraight: boolean
+  // Voies empruntées et leurs tags OSM (revêtement, type) ; rien pour les lignes droites.
+  ways: TaggedWay[]
 }
 
 // Échec imputé à un tronçon précis — c'est tout l'intérêt du découpage : la requête
@@ -145,6 +149,7 @@ interface Leg {
   hints: VoiceHint[]
   // Chemin suivi hors OSM : BRouter n'a rien annoncé à ses raccords.
   followed?: boolean
+  ways?: TaggedWay[]
 }
 
 const legCache = new Map<string, Leg>()
@@ -228,7 +233,8 @@ async function fetchLeg(
     })
     .filter(Boolean) as VoiceHint[]
 
-  const leg: Leg = { coords, lengthM, hints }
+  const ways = straight ? [] : parseRuns(coords, feature.properties?.messages).map(({ coords, tags }) => ({ coords, tags }))
+  const leg: Leg = { coords, lengthM, hints, ways }
   remember(key, leg)
   return leg
 }
@@ -315,7 +321,7 @@ export async function routeLegs(
   signal: AbortSignal,
 ): Promise<RoutedLegs> {
   const legCount = waypoints.length - 1
-  if (legCount < 1) return { geometry: [], distanceM: 0, voiceHints: [], hasStraight: false }
+  if (legCount < 1) return { geometry: [], distanceM: 0, voiceHints: [], hasStraight: false, ways: [] }
 
   const isStraight = (i: number): boolean => waypoints[i + 1].free === true
 
@@ -352,5 +358,5 @@ export async function routeLegs(
     }
   })
 
-  return { geometry, distanceM, voiceHints, hasStraight }
+  return { geometry, distanceM, voiceHints, hasStraight, ways: legs.flatMap((leg) => leg.ways ?? []) }
 }

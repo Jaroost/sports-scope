@@ -125,6 +125,9 @@ class PlannedRidesController < ApplicationController
         # créateur l'a ajustée pour ce tracé » — d'où un TSS estimé sur CETTE vitesse,
         # et le repère affiché à côté dans le planificateur.
         avg_speed_kmh: plan.route[:avg_speed_kmh],
+        duration_factor: plan.route.duration_factor(
+          (@speed_models ||= {})[plan.route.activity] ||= SpeedModel.for_user(current_user, plan.route.activity)
+        ),
       },
     }
   end

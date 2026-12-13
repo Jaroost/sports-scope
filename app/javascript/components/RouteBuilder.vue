@@ -5,6 +5,9 @@ import { t } from '../i18n'
 import { mapStyleFor, exportTileInfoFor, MAP_STYLES, groupForStyle, styleCoversPoint, suggestedStyleForView, coverageWarnMinZoom, hasCoverageTable, styleUsableForView } from '../mapStyles'
 import { RouteBuilderState } from '../pageState'
 import { routeStore } from '../stores/routeStore'
+import { routeHistory } from '../stores/routeHistory'
+import { pinSpeedModel } from '../stores/speedModelStore'
+import type { RouteSnapshot } from '../stores/routeHistory'
 import { selectionStore } from '../stores/selectionStore'
 import { placesStore } from '../stores/placesStore'
 import { POI_CATEGORIES, isPointType, categoryForType } from '../poiCategories'
@@ -668,6 +671,7 @@ async function fetchSharedRoute(token: string) {
     // Vitesse du créateur, pas celle du visiteur : la durée annoncée en lecture seule
     // doit être la même que sur la page de partage.
     routeStore.setAvgSpeedKmh(r.avg_speed_kmh)
+    if (r.speed_model) pinSpeedModel(routeStore.sport.value, r.speed_model)
     routeStore.waypoints.value = Array.isArray(r.waypoints) ? r.waypoints : []
     routeStore.geometry.value = Array.isArray(r.geometry) ? r.geometry : []
     routeStore.voiceHints.value = Array.isArray(r.voice_hints) ? r.voice_hints : []
@@ -748,7 +752,10 @@ function pruneAcceptedUturns() {
   // ancré par coordonnée dans cette liste.
   const uturnPts = hints.map((h) => [h.lng, h.lat] as LngLat)
   const kept = acc.filter((a) => uturnPts.some((u) => haversine(u, [a.lng, a.lat]) <= UTURN_ACCEPT_RADIUS_M))
-  if (kept.length !== acc.length) routeStore.acceptedUturns.value = kept
+  if (kept.length !== acc.length) {
+    routeStore.acceptedUturns.value = kept
+    routeHistory.amend('acceptedUturns')
+  }
 }
 
 // Un demi-tour sans point d'étape à portée n'accuse personne : faute de numéro de point,
@@ -1092,6 +1099,7 @@ async function persist() {
     // combler) : sans ça, la liste garderait les cols « par défaut » dans le style
     // grisé de climb-pill-name-default jusqu'au prochain fetchRoute.
     routeStore.climbNames.value = Array.isArray(r?.climb_names) ? r.climb_names : climbNamesToSave
+    routeHistory.amend('climbNames')
     if (!isEditMode() && r?.id) {
       routeStore.currentId.value = r.id
       window.history.replaceState({}, '', `${localePrefix}/routes/${r.id}/edit`)
@@ -1679,11 +1687,50 @@ watch(() => selectionStore.selectionRange.value, (r) => {
 
 // ─── Undo / clear ─────────────────────────────────────────────────────────────
 
-function undoLast() {
-  if (!routeStore.waypoints.value.length) return
-  routeStore.waypoints.value = routeStore.waypoints.value.slice(0, -1)
+// Réapplique une étape de l'historique (cf. stores/routeHistory.ts) et ne recalcule le
+// tracé que si ce qui le détermine a changé.
+function applySnapshot(snapshot: RouteSnapshot | null) {
+  if (!snapshot) return
+  const routing = (s: Pick<RouteSnapshot, 'waypoints' | 'sport' | 'profile' | 'acceptedUturns'>) =>
+    JSON.stringify([s.waypoints, s.sport, s.profile, s.acceptedUturns])
+  const reroute = routing(snapshot) !== routing({
+    waypoints: routeStore.waypoints.value,
+    sport: routeStore.sport.value,
+    profile: routeStore.profile.value,
+    acceptedUturns: routeStore.acceptedUturns.value,
+  })
+  routeStore.setSport(snapshot.sport)
+  routeStore.profile.value = snapshot.profile
+  routeStore.waypoints.value = snapshot.waypoints
+  routeStore.acceptedUturns.value = snapshot.acceptedUturns
+  routeStore.markers.value = snapshot.markers
+  routeStore.climbNames.value = snapshot.climbNames
   mapRef.value?.refreshWaypointMarkers()
-  recomputeRoute()
+  mapRef.value?.refreshRouteMarkers()
+  if (reroute) recomputeRoute()
+  else mapRef.value?.installClimbMarkers()
+}
+
+function undo() {
+  if (!routeStore.readOnly.value) applySnapshot(routeHistory.undo())
+}
+
+function redo() {
+  if (!routeStore.readOnly.value) applySnapshot(routeHistory.redo())
+}
+
+// Ctrl/⌘+Z, Ctrl/⌘+Maj+Z, Ctrl+Y. Dans un champ de saisie, le navigateur garde la main.
+function onHistoryKey(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return
+  const key = e.key.toLowerCase()
+  const isRedo = (key === 'z' && e.shiftKey) || key === 'y'
+  if (!isRedo && key !== 'z') return
+  if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return
+  e.preventDefault()
+  // En mode mesure, Ctrl+Z retire le dernier point mesuré, pas un point de l'itinéraire.
+  if (!isRedo && mapRef.value?.undoMeasure()) return
+  if (isRedo) redo()
+  else undo()
 }
 
 function clearAll() {
@@ -2387,6 +2434,8 @@ onMounted(async () => {
   // import GPX en cours (applyPendingGpxImport) reste lui marqué comme non
   // enregistré, ses mutations de points étant vues une fois trackDirty activé.
   trackDirty = true
+  routeHistory.start()
+  window.addEventListener('keydown', onHistoryKey)
 })
 
 onBeforeUnmount(() => {
@@ -2394,6 +2443,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('mousemove', onResizeH); document.removeEventListener('mouseup', stopResizeH)
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('keydown', onHistoryKey)
+  routeHistory.stop()
   navbarResizeObserver?.disconnect(); navbarResizeObserver = null
   document.getElementById('navbar-route-save-btn')?.removeEventListener('click', save)
   actionsToggleEl.value?.removeEventListener('show.bs.dropdown', sizeActionsMenu)
@@ -2448,6 +2499,16 @@ onBeforeUnmount(() => {
             <!-- Type d'itinéraire — accessible seulement ici sur téléphone (panneau latéral
                  masqué). Modifie le tracé, donc réservé à l'édition. -->
             <template v-if="!readOnly">
+              <div class="btn-group w-100 mb-2" role="group">
+                <button type="button" class="btn btn-outline-secondary" :disabled="!routeHistory.canUndo.value"
+                  @click="undo(); closeActionsMenu()">
+                  <i class="fa-solid fa-rotate-left me-1" aria-hidden="true"></i>{{ t('routes.undo') }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary" :disabled="!routeHistory.canRedo.value"
+                  @click="redo(); closeActionsMenu()">
+                  <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>{{ t('routes.redo') }}
+                </button>
+              </div>
               <h6 class="actions-modal-group">{{ t('routes.wt_sport') }}</h6>
               <div class="activity-toggle btn-group btn-group-sm w-100" role="group" :aria-label="t('routes.wt_sport')">
                 <button
@@ -2531,8 +2592,14 @@ onBeforeUnmount(() => {
         </span>
         <div class="d-flex gap-2 flex-shrink-0">
           <button v-if="!readOnly" type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
-            :disabled="!routeStore.hasGeometry.value" @click="undoLast" :title="t('routes.undo')">
+            :disabled="!routeHistory.canUndo.value" @click="undo" :title="`${t('routes.undo')} (Ctrl+Z)`"
+            :aria-label="t('routes.undo')">
             <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+          </button>
+          <button v-if="!readOnly" type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+            :disabled="!routeHistory.canRedo.value" @click="redo" :title="`${t('routes.redo')} (Ctrl+Maj+Z)`"
+            :aria-label="t('routes.redo')">
+            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
           </button>
           <button v-if="!readOnly" type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
             :disabled="!routeStore.hasGeometry.value" @click="clearAll" :title="t('routes.clear')">
@@ -2923,7 +2990,7 @@ onBeforeUnmount(() => {
       />
     </Transition>
 
-    <!-- Débogage du profil de routage : coût par voie, passage forcé, réglages responsables -->
+    <!-- Générateur de boucles -->
     <Transition name="modal">
       <RouteLoopPanel
         v-if="showLoopPanel && !readOnly"
@@ -2932,7 +2999,10 @@ onBeforeUnmount(() => {
         @apply="applyLoop"
         @close="showLoopPanel = false"
       />
+    </Transition>
 
+    <!-- Débogage du profil de routage : coût par voie, passage forcé, réglages responsables -->
+    <Transition name="modal">
       <RoutingDebugDialog
         v-if="showRoutingDebug"
         :waypoints="routeStore.waypoints.value"

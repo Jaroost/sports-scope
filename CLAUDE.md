@@ -909,3 +909,18 @@ reconstruit à partir des seules clés qu'il connaît.
 ⚠️ `WellKnownController` (assetlinks) ne publie **qu'un seul** paquet, celui du TWA.
 Activer l'App Link vérifié de l'app compagnon (`ch.logicraft.sports.companion`)
 demande de le faire porter deux couples paquet/empreintes.
+
+## Créateur : annuler, temps estimé, revêtements
+
+- **Annuler / rétablir** (`stores/routeHistory.ts`) : instantanés des données éditées (points,
+  repères, noms de cols, demi-tours assumés, sport, profil), pas du tracé. Rien n'est mémorisé
+  tant qu'un pointeur est enfoncé (un glisser = une étape). Une retouche **automatique** de ces
+  données doit appeler `routeHistory.amend(champ)`, sinon elle devient une étape à annuler et
+  efface le « rétablir ».
+- **Temps estimé** : pente comprise, calibrée sur les sorties (`SpeedModel`, `/api/speed_model`).
+  `speed_model.rb` et `speedModel.ts` sont des miroirs. La vitesse réglée reste celle d'une
+  sortie habituelle (`typical`). Créateur, soleil et vent lisent `routeStore.passageSeconds` ;
+  les listes appliquent `duration_factor` (servi par Rails) à distance ÷ vitesse. La navigation
+  garde sa vitesse GPS.
+- **Revêtements** (`surfaces.ts`, `stores/surfaceStore.ts`) : tags OSM des `messages` BRouter,
+  rattachés au tracé par proximité ; lignes droites et chemins swisstopo = « inconnu ».

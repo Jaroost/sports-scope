@@ -117,7 +117,6 @@
 }
 .place-popup-link i { width: 14px; text-align: center; flex-shrink: 0; }
 .place-popup-link:hover { background: rgba(0, 0, 0, 0.06); color: #212529; text-decoration: none; }
-.place-popup-link--disabled { opacity: 0.38; pointer-events: none; cursor: default; }
 .place-popup-link--copy {
   border: none;
   background: none;

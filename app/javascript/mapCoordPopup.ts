@@ -5,7 +5,7 @@
 // `.place-popup*` (`styles/placePopup.css`, chargée par `placePopup.ts`) ; on ne dépend
 // donc d'aucune feuille de style propre à un composant.
 import { t } from './i18n'
-import { streetViewUrl, probeStreetViewLink } from './streetView'
+import { streetViewUrl } from './streetView'
 import {
   popupHeaderHtml, popupLinkHtml, popupActionHtml, popupMapLinksHtml, popupCoordsRowHtml,
   googleMapsUrl, osmUrl, osmEditUrl,
@@ -75,7 +75,6 @@ export function buildCoordPopupContent(
       copyText(btn.dataset.coord || '', btn)
     })
   })
-  probeStreetViewLink(wrap.querySelector<HTMLElement>('.place-popup-link--streetview'), lat, lng)
   return wrap
 }
 
@@ -110,7 +109,6 @@ export function buildDestPointPopupContent(
       copyText(btn.dataset.coord || '', btn)
     })
   })
-  probeStreetViewLink(wrap.querySelector<HTMLElement>('.place-popup-link--streetview'), lat, lng)
   return wrap
 }
 

@@ -2701,6 +2701,8 @@ fr:
       reset_color: "Par défaut"
       custom_color: "Personnalisée"
       no_recent_colors: "Aucune couleur utilisée pour l'instant."
+      zone_colors: "Couleurs de zone"
+      base_colors: "Couleurs de base"
       bands: "Bandeau du bas"
       bands_help: "Les jeux de valeurs entre lesquels un glissé fait défiler, sans changer de page. Quatre cases au plus : au-delà, les chiffres ne se lisent plus d'un coup d'œil en roulant."
       band_set_title: "Jeu %{n}"

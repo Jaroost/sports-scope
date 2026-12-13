@@ -31,7 +31,7 @@ import {
   buildDistancesM, turnsFromVoiceHints,
 } from '../routeHelpers'
 import {
-  streetViewUrl, checkStreetView, probeStreetViewLink, applyStreetViewState,
+  streetViewUrl,
 } from '../streetView'
 import type { Climb, ClimbLocality, Coord, LngLat } from '../routeHelpers'
 import { buildCoordPopupContent, attachLongPress } from '../mapCoordPopup'
@@ -1182,10 +1182,6 @@ function showPlacePopup(place: Place) {
     void savePlaceAsPoi(place)
     closePlacePopup()
   })
-  const svLink = wrap.querySelector<HTMLElement>('.place-popup-link--streetview')
-  if (svLink) {
-    probeStreetViewLink(svLink, place.lat, place.lng)
-  }
 }
 
 function closeRoutePointPopup() {
@@ -1269,10 +1265,6 @@ function showRoutePointPopup(lng: number, lat: number) {
       copyCoords(el, el.dataset.coord || '')
     })
   })
-  const svLink = wrap.querySelector<HTMLElement>('.wp-tooltip-action--streetview')
-  if (svLink) {
-    probeStreetViewLink(svLink, lat, lng, 'wp-tooltip-action--disabled')
-  }
 }
 
 // Rend une icône persistante et cliquable pour chaque POI ponctuel filtré (eau,
@@ -1492,10 +1484,6 @@ function showSavedPoiPopup(poi: SavedPoi) {
     await savedPoisStore.remove(poi.id)
     installSavedPoiMarkers()
   })
-  const svLink = wrap.querySelector<HTMLElement>('.place-popup-link--streetview')
-  if (svLink) {
-    probeStreetViewLink(svLink, poi.lat, poi.lng)
-  }
 }
 
 // Ouvre le dialogue de création (nom + catégorie) au point cliqué en mode « poser ».
@@ -1655,10 +1643,6 @@ function showRouteMarkerPopup(marker: { kind: string; lng: number; lat: number; 
     routeStore.markers.value.splice(idx, 1)
     installRouteMarkers()
   })
-  const svLink = wrap.querySelector<HTMLElement>('.place-popup-link--streetview')
-  if (svLink) {
-    probeStreetViewLink(svLink, marker.lat, marker.lng)
-  }
 }
 
 // Sélectionne le mode d'édition (dropdown). Ferme les dialogues/popups de pose en
@@ -2182,12 +2166,6 @@ function selectWaypoint(idx: number) {
   }
   // Le point sélectionné doit rester visible : il prend la tête de son amas.
   regroupWaypointMarkers()
-  const wp = routeStore.waypoints.value[idx]
-  if (wp) {
-    checkStreetView(wp.lat, wp.lng).then((ok) => {
-      if (selectedWpIdx === idx && waypointMarkers[idx]) applySVState(waypointMarkers[idx].getElement(), ok)
-    })
-  }
 }
 
 function deselectAll() {
@@ -2691,15 +2669,6 @@ function attachWaypointDrag(el: HTMLElement, marker: any, idx: number) {
     el.addEventListener('touchend', onTouchEnd)
     el.addEventListener('touchcancel', onTouchEnd)
   }, { passive: false })
-}
-
-// ─── Street View ──────────────────────────────────────────────────────────────
-
-// Grise le lien Street View DANS la tooltip d'un point d'ancrage (convention de classes
-// propre à ces tooltips). Le lien est re-cherché au moment de la réponse : la sélection a
-// pu changer entre-temps, c'est à l'appelant de vérifier qu'il s'agit encore du bon point.
-function applySVState(markerEl: HTMLElement, available: boolean) {
-  applyStreetViewState(markerEl.querySelector<HTMLElement>('.wp-tooltip-action--streetview'), available, 'wp-tooltip-action--disabled')
 }
 
 // ─── Map style ────────────────────────────────────────────────────────────────

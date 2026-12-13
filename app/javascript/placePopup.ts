@@ -93,8 +93,7 @@ export function popupActionHtml({ className, icon, label }: PopupAction): string
 // Les deux liens externes que TOUTE tooltip de lieu propose : la fiche Google Maps et le
 // panorama Street View. Les URL sont passées telles quelles — les appelants les composent
 // différemment (décalage de la fiche pour ne pas masquer un POI, orientation de la caméra
-// Street View selon le tracé). Le lien Street View porte sa classe de ciblage, car il est
-// grisé après coup selon la disponibilité (cf. probeStreetViewLink).
+// Street View selon le tracé). Le lien Street View porte sa classe de ciblage.
 export function popupMapLinksHtml(mapsUrl: string, svUrl: string): string {
   return (
     popupLinkHtml({ href: mapsUrl, icon: 'fa-brands fa-google', label: 'Google Maps' }) +

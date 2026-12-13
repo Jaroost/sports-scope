@@ -139,6 +139,12 @@ function setColor(index: number, value: string | null) {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  padding: 0.5rem;
+  margin-left: 0.55rem;
+  border: 1px solid var(--bs-border-color);
+  border-left: 3px solid var(--bs-primary);
+  border-radius: var(--bs-border-radius);
+  background: var(--bs-tertiary-bg);
 }
 .cte-row {
   display: flex;

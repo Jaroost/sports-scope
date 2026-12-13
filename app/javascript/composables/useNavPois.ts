@@ -1,7 +1,7 @@
 import { reactive, ref, computed, watch } from 'vue'
 import { t } from '../i18n'
 import { haversine, bearingFromRoute } from '../routeHelpers'
-import { streetViewUrl, probeStreetViewLink } from '../streetView'
+import { streetViewUrl } from '../streetView'
 import { popupHeaderHtml, popupActionHtml, popupMapLinksHtml, popupOpeningHoursHtml, googleMapsUrl } from '../placePopup'
 import type { Coord, LngLat } from '../routeHelpers'
 import { userPreferences } from '../userPreferences'
@@ -429,7 +429,6 @@ export function useNavPois(deps: {
       closePlacePopup()
       onInsertVia?.(place)
     })
-    probeStreetViewLink(wrap.querySelector<HTMLElement>('.place-popup-link--streetview'), place.lat, place.lng)
   }
 
   // Ferme le popup de POI et retire le surlignage « actif » de son marqueur.

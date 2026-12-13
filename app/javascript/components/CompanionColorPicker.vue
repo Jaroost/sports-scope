@@ -23,6 +23,15 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 
+// Palette de base, disponible partout : les couleurs de zone (celles de
+// `ZONE_COLORS`, `CompanionBlockPreview.vue` / `ui/zone_colors.dart`) puis une
+// dizaine de teintes qui vont bien ensemble, lisibles sur fond sombre.
+const ZONE_SWATCHES = ['#2E6FD6', '#2E9E4F', '#E0C000', '#E8760C', '#D32F2F', '#8E24AA', '#5E35B1']
+const BASE_SWATCHES = [
+  '#FFFFFF', '#9AA3AD', '#1F2226', '#26A69A', '#4FC3F7',
+  '#7CB342', '#FFCA28', '#FF8A65', '#EC407A', '#AB47BC',
+]
+
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
 const colors = ref<string[]>([])
@@ -92,6 +101,25 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
         {{ t('companion.settings.no_recent_colors') }}
       </p>
 
+      <div class="ccp-section small text-body-secondary">{{ t('companion.settings.zone_colors') }}</div>
+      <div class="ccp-recent">
+        <button
+          v-for="c in ZONE_SWATCHES" :key="c" type="button"
+          class="ccp-recent-swatch"
+          :class="{ 'ccp-recent-swatch--current': c === modelValue }"
+          :style="{ backgroundColor: c }" :aria-label="c" :title="c" @click="pick(c)"
+        />
+      </div>
+      <div class="ccp-section small text-body-secondary">{{ t('companion.settings.base_colors') }}</div>
+      <div class="ccp-recent">
+        <button
+          v-for="c in BASE_SWATCHES" :key="c" type="button"
+          class="ccp-recent-swatch"
+          :class="{ 'ccp-recent-swatch--current': c === modelValue }"
+          :style="{ backgroundColor: c }" :aria-label="c" :title="c" @click="pick(c)"
+        />
+      </div>
+
       <label class="ccp-custom small">
         {{ t('companion.settings.custom_color') }}
         <input
@@ -152,6 +180,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 .ccp-recent-swatch--current {
   outline: 2px solid var(--bs-primary);
   outline-offset: 1px;
+}
+.ccp-section {
+  margin-bottom: 0.25rem;
 }
 .ccp-empty {
   width: 9.5rem;

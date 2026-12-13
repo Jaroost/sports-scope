@@ -3040,7 +3040,9 @@ async function save() {
                 <label class="form-label small mb-0 cdb-gesture-label">
                   {{ t(`companion.settings.button_gestures.${gesture}`) }}
                 </label>
-                <select class="form-select form-select-sm flex-grow-1" style="min-width: 0; width: auto"
+                <select class="form-select form-select-sm flex-grow-1"
+                        :class="{ 'cdb-action-unset': !buttonAction(channel, gesture as keyof ButtonChannel) }"
+                        style="min-width: 0; width: auto"
                         :value="buttonActionKind(buttonAction(channel, gesture as keyof ButtonChannel))"
                         @change="setButtonActionKind(channel, gesture as keyof ButtonChannel,
                                                       ($event.target as HTMLSelectElement).value)">
@@ -3691,6 +3693,17 @@ async function save() {
     margin-left: 0 !important;
     justify-content: flex-start !important;
   }
+}
+.cdb-action-unset {
+  border-style: dashed;
+  color: var(--bs-secondary-color);
+  background-color: var(--bs-tertiary-bg);
+  font-style: italic;
+}
+.cdb-action-unset option,
+.cdb-action-unset optgroup {
+  font-style: normal;
+  color: var(--bs-body-color);
 }
 .cdb-gesture-label {
   flex: 0 0 6.5rem;

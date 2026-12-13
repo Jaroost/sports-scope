@@ -1686,6 +1686,7 @@ en:
         ambiance: "Ambiance"
         access: "Access"
       param_help:
+        prefer_mtbroutes: "Favours ways that belong to a signed MTB route in OpenStreetMap (others are penalised). The difficulty limit and forbidden ways still apply."
         avoid_unsafe: "Adds a penalty to roads (motorway, trunk, primary, secondary, tertiary, unclassified) that have neither a cycling facility (lane, track) nor a cycle route. There is no traffic or speed criterion: only the road's OSM class counts. Residential streets, service roads, tracks and paths are not affected, and the penalty is the same for every class concerned (it comes on top of the per-road-type settings)."
         consider_traffic: "Uses the traffic estimate (class 0 to 7) that BRouter data provides for each segment: a penalty from +0.2 (classes 1-2) to +1 (classes 6-7), none when there is no estimate. It is added to the way's cost whatever its type, not only to roads: a busy stretch on a neighbourhood street counts too. Cycling facilities do not soften it."
       param:
@@ -1726,6 +1727,7 @@ en:
         primary_penalty: "Aversion to main roads"
         ignore_cycleroutes: "Ignore cycle routes"
         stick_to_cycleroutes: "Stick to cycle routes"
+        prefer_mtbroutes: "Follow MTB routes"
         uphillcost: "Avoid climbs"
         consider_noise: "Prefer quiet"
         consider_river: "Prefer waterside"

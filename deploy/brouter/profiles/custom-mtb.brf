@@ -18,6 +18,7 @@ assign   allow_motorways          = false  # %allow_motorways% | Set true to all
 assign   ignore_cycleroutes       = false  # %ignore_cycleroutes% | Set true for better elevation results | boolean
 assign   stick_to_cycleroutes     = false  # %stick_to_cycleroutes% | Set true to just follow cycleroutes | boolean
 assign   use_proposed_cycleroutes = false  # %use_proposed_cycleroutes% | Set to true to consider proposed and regular cycleroutes as equals | boolean
+assign   prefer_mtbroutes         = 0  # %prefer_mtbroutes% | Favor signed MTB routes (0 = no, 0.5 = a little, 1 = strongly) | number
 assign   avoid_unsafe             = false  # %avoid_unsafe% | Set true to avoid standard highways | boolean
 
 assign   add_beeline              = false  # %add_beeline% | Enable beeline on distant start/end points | boolean
@@ -115,6 +116,18 @@ assign any_cycleroute =
      else if route_bicycle_rcn=yes|proposed then true
      else if route_bicycle_lcn=yes|proposed then true
      else false
+
+# Itinéraires VTT balisés (relations route=mtb, reportées sur les voies)
+assign any_mtbroute =
+       or route=mtb
+       or route_mtb_=yes
+       or route_mtb_lcn=yes
+       or route_mtb_rcn=yes
+       or route_mtb_ncn=yes
+       or route_mtb_mtb=yes route_bicycle_mtb=yes
+
+assign mtbroutepenalty =
+  if any_mtbroute then 0 else multiply prefer_mtbroutes 1.5
 
 assign nodeaccessgranted =
      if any_cycleroute then true
@@ -379,6 +392,7 @@ assign basecostfactor =
   add noise_penalty
   add traffic_penalty
   add max onewaypenalty accesspenalty
+  add mtbroutepenalty
   add ( if is_ldcr then 0 else if stick_to_cycleroutes then 0.5 else 0.05 )
   add ( if ( and avoid_unsafe and not isbike isroadclass ) then 2 else 0 )
   classcost

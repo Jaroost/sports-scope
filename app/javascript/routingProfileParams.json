@@ -73,6 +73,13 @@
       "default": false,
       "group": "cycleroutes"
     },
+    "prefer_mtbroutes": {
+      "type": "choice",
+      "values": [0, 0.5, 1],
+      "labels": "ambiance",
+      "default": 0,
+      "group": "cycleroutes"
+    },
     "uphillcost": {
       "type": "number",
       "min": 0,
@@ -570,6 +577,7 @@
         "avoid_unsafe",
         "ignore_cycleroutes",
         "stick_to_cycleroutes",
+        "prefer_mtbroutes",
         "uphillcost",
         "consider_noise",
         "consider_river",
@@ -922,6 +930,7 @@
         "avoid_unsafe",
         "ignore_cycleroutes",
         "stick_to_cycleroutes",
+        "prefer_mtbroutes",
         "uphillcost",
         "consider_noise",
         "consider_river",
@@ -985,6 +994,7 @@
         "avoid_unsafe",
         "ignore_cycleroutes",
         "stick_to_cycleroutes",
+        "prefer_mtbroutes",
         "uphillcost",
         "consider_noise",
         "consider_river",
@@ -1048,6 +1058,7 @@
         "avoid_unsafe",
         "ignore_cycleroutes",
         "stick_to_cycleroutes",
+        "prefer_mtbroutes",
         "uphillcost",
         "consider_noise",
         "consider_river",

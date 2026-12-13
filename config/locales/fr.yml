@@ -1686,6 +1686,7 @@ fr:
         ambiance: "Ambiance"
         access: "Accès"
       param_help:
+        prefer_mtbroutes: "Favorise les voies qui font partie d'un itinéraire VTT balisé dans OpenStreetMap (les autres sont pénalisées). La limite de difficulté et les voies interdites restent respectées."
         avoid_unsafe: "Ajoute une pénalité aux routes (autoroute, trunk, nationale, secondaire, tertiaire, non classée) qui n'ont ni aménagement cyclable (bande, piste) ni itinéraire vélo. Aucun critère de trafic ou de vitesse : seule compte la classe OSM de la route. Les rues résidentielles, voies de service, pistes et chemins ne sont pas touchés, et la pénalité est la même pour toutes les classes concernées (elle s'ajoute aux réglages par type de route)."
         consider_traffic: "Utilise l'estimation de trafic (classe 0 à 7) fournie par les données BRouter pour chaque tronçon : pénalité de +0,2 (classes 1-2) à +1 (classes 6-7), nulle sans estimation. Elle s'ajoute au coût de la voie, quel que soit son type, et pas seulement aux routes : un tronçon fréquenté sur une route de quartier compte aussi. Les aménagements cyclables ne l'atténuent pas."
       param:
@@ -1726,6 +1727,7 @@ fr:
         primary_penalty: "Aversion pour les routes nationales"
         ignore_cycleroutes: "Ignorer les itinéraires cyclables"
         stick_to_cycleroutes: "Suivre les itinéraires cyclables"
+        prefer_mtbroutes: "Suivre les itinéraires VTT"
         uphillcost: "Éviter les montées"
         consider_noise: "Préférer le calme"
         consider_river: "Préférer le bord de l'eau"

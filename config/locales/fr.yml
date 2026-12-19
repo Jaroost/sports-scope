@@ -700,6 +700,7 @@ fr:
     overlay_mountainbikeland: "Itinéraires VTT"
     overlay_wanderland: "Itinéraires de randonnée"
     overlay_wanderwege: "Chemins pédestres"
+    overlay_skitouren: "Itinéraires à skis"
     map_style_cyclosm: "Vélo"
     map_style_cycle: "Cycle"
     map_style_topo: "Topo"

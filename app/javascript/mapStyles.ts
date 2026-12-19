@@ -334,6 +334,7 @@ export interface MapOverlay {
   layer?: string // identifiant de couche WMTS geo.admin.ch (kind: 'wmts')
   url?: string // gabarit d'URL de tuiles {z}/{x}/{y} (kind: 'raster')
   attribution?: string
+  maxzoom?: number // dernier zoom servi (kind: 'wmts'), 19 par défaut
 }
 
 export const MAP_OVERLAYS: MapOverlay[] = [
@@ -348,6 +349,8 @@ export const MAP_OVERLAYS: MapOverlay[] = [
   { id: 'mountainbikeland', icon: 'fa-person-biking', group: 'swiss', kind: 'wmts', layer: 'ch.astra.mountainbikeland' },
   { id: 'wanderland',       icon: 'fa-person-hiking', group: 'swiss', kind: 'wmts', layer: 'ch.astra.wanderland' },
   { id: 'wanderwege',       icon: 'fa-shoe-prints',   group: 'swiss', kind: 'wmts', layer: 'ch.swisstopo.swisstlm3d-wanderwege' },
+  // Pas de tuiles au-delà de z17 (400) : MapLibre agrandit celles-ci.
+  { id: 'skitouren',        icon: 'fa-person-skiing-nordic', group: 'swiss', kind: 'wmts', layer: 'ch.swisstopo-karto.skitouren', maxzoom: 17 },
 ]
 
 // Ordre des en-têtes de groupe dans le menu « Affichage ».
@@ -388,7 +391,7 @@ export function overlaySource(overlay: MapOverlay): object {
       `https://wmts.geo.admin.ch/1.0.0/${overlay.layer}/default/current/3857/{z}/{x}/{y}.png`,
     ],
     tileSize: 256,
-    maxzoom: 19,
+    maxzoom: overlay.maxzoom ?? 19,
     attribution:
       '© <a href="https://www.swisstopo.admin.ch" target="_blank" rel="noopener">swisstopo</a>',
   }

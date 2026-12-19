@@ -700,6 +700,7 @@ en:
     overlay_mountainbikeland: "Mountain bike routes"
     overlay_wanderland: "Hiking routes"
     overlay_wanderwege: "Footpaths"
+    overlay_skitouren: "Ski touring routes"
     map_style_cyclosm: "CyclOSM"
     map_style_cycle: "OpenCycle"
     map_style_topo: "Topo"

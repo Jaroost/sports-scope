@@ -29,6 +29,8 @@ export const PROFILES_BY_SPORT: Record<Sport, string[]> = {
   ],
   mtb: ['preset-mtb-gravel', 'preset-mtb-trekking', 'preset-mtb-shortest'],
   hiking: ['preset-hiking-mountain', 'preset-hiking-easy', 'preset-hiking-shortest'],
+  // Pas un profil BRouter : le réseau à skis de swisstopo (skiPaths.ts).
+  skitour: ['skitour'],
 }
 
 // Anciens profils BRouter amont, remplacés par des presets de l'atelier (leurs formules
@@ -52,6 +54,7 @@ export const WORKSHOP_BY_SPORT: Record<Sport, string> = {
   cycling: 'custom-cycling',
   mtb: 'custom-mtb',
   hiking: 'custom-hiking',
+  skitour: 'skitour',
 }
 
 // Union dédoublonnée de tous les profils du catalogue — sert à la validation

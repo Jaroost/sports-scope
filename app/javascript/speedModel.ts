@@ -9,6 +9,8 @@ export interface SpeedModel {
   typical: number
   // Tiré des sorties de l'utilisateur ; sinon valeurs génériques.
   calibrated: boolean
+  // Ski de randonnée : méthode de Munter, au lieu de `factors`.
+  munter?: boolean
 }
 
 const GRADES = [-12, -9, -6, -3, 0, 3, 6, 9, 12, 15]
@@ -17,16 +19,27 @@ export const DEFAULT_SPEED_MODELS: Record<Sport, SpeedModel> = {
   cycling: { factors: [1.55, 1.55, 1.45, 1.25, 1, 0.68, 0.48, 0.37, 0.29, 0.24], typical: 1.12, calibrated: false },
   mtb: { factors: [1.25, 1.3, 1.3, 1.2, 1, 0.7, 0.5, 0.39, 0.31, 0.25], typical: 1.15, calibrated: false },
   hiking: { factors: [0.93, 1.04, 1.15, 1.11, 1, 0.9, 0.81, 0.73, 0.66, 0.59], typical: 1.12, calibrated: false },
+  skitour: { factors: [], typical: 1, calibrated: false, munter: true },
 }
 
 const CHUNK_M = 100
 
 export function gradeFactor(model: SpeedModel, grade: number): number {
+  if (model.munter) return munterFactor(grade)
   const f = model.factors
   if (grade <= GRADES[0]) return f[0]
   if (grade >= GRADES[GRADES.length - 1]) return f[f.length - 1]
   const i = GRADES.findIndex((g) => g >= grade)
   return f[i - 1] + (f[i] - f[i - 1]) * ((grade - GRADES[i - 1]) / (GRADES[i] - GRADES[i - 1]))
+}
+
+// Vitesse rapportée au plat : 4 unités/h à la montée, 10 à la descente (1 unité = 1 km ou
+// 100 m de dénivelé). Fondu sur les 3 premiers % de descente, sinon le bruit du relief à
+// plat ferait sauter la vitesse.
+function munterFactor(grade: number): number {
+  if (grade >= 0) return 1 / (1 + grade / 10)
+  const down = 2.5 / (1 - grade / 10)
+  return grade <= -3 ? down : 1 + (down - 1) * (-grade / 3)
 }
 
 /** Secondes écoulées depuis le départ à chaque sommet de `geom`. */

@@ -54,11 +54,11 @@ const searchInputEl = ref<HTMLInputElement | null>(null)
 
 // Catégorie d'activité enregistrée avec l'itinéraire (cycling | mtb | hiking).
 function activityOf(r: RouteOption): Sport {
-  return r.activity === 'mtb' || r.activity === 'hiking' ? r.activity : 'cycling'
+  return r.activity === 'mtb' || r.activity === 'hiking' || r.activity === 'skitour' ? r.activity : 'cycling'
 }
 
 function sportIcon(s: Sport): string {
-  return s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 // Couleur d'un segment de l'aperçu selon la pente (1 = montée, 2 = descente, 0 = plat),

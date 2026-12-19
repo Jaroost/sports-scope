@@ -82,7 +82,7 @@ function routePrefs() {
 // Icône FontAwesome du sport courant (même logique que la sidebar Stats).
 function sportIcon() {
   const s = routeStore.sport.value
-  return s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 let mapInstance: any = null

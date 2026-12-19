@@ -139,6 +139,9 @@ export function effectiveValue(spec: string, key: string): ParamValue {
 // Fragment de requête BRouter : `profile=<base>&profile:<k>=<v>…`. Seul point où un spec
 // devient une URL — tous les appels de routage passent par ici.
 export function brouterProfileQuery(spec: string): string {
+  // Le ski de randonnée suit son propre réseau (skiPaths.ts) ; ce qui passe encore par
+  // BRouter (lignes droites, « aller à », alternatives) prend la rando en montagne.
+  if (specBase(spec) === 'skitour') return brouterProfileQuery('preset-hiking-mountain')
   const { base, params } = parseSpec(spec)
   const engine = PROFILES[base]?.extends
   // Un preset est envoyé comme son profil d'atelier + toutes les valeurs qui s'en écartent.

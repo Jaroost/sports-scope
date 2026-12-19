@@ -80,6 +80,8 @@ Rails.application.routes.draw do
 
   # Masque des forêts (soleil / ombre des itinéraires). Sans préfixe de langue : des
   # tuiles, lues à URL fixe par le front (cf. ForestTilesController).
+  get "/api/ski_network", to: "ski_network#index"
+
   get "/forest/:z/:x/:y", to: "forest_tiles#show", format: false,
     constraints: { z: /\d{1,2}/, x: /\d{1,7}/, y: /\d{1,7}\.png/ }
 

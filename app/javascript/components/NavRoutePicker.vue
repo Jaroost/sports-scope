@@ -37,7 +37,7 @@ const error = ref<string | null>(null)
 const loadingToken = ref<string | null>(null)
 
 function sportIcon(activity?: string) {
-  return activity === 'hiking' ? 'fa-person-hiking' : activity === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return activity === 'skitour' ? 'fa-person-skiing-nordic' : activity === 'hiking' ? 'fa-person-hiking' : activity === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 // Couleur d'un segment de l'aperçu selon la catégorie de pente calculée côté

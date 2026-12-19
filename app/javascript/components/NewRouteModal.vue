@@ -20,10 +20,10 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking']
+const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking', 'skitour']
 
 function sportIcon(s: Sport) {
-  return s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 const name = ref('')

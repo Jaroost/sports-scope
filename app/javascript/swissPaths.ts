@@ -30,9 +30,10 @@ const STUB_M = 8
 
 // Coordonnées de travail : mètres locaux autour du point de départ.
 type Pt = [number, number]
-interface Edge { a: number; b: number; factor: number }
+// `back` : pénalité dans le sens b → a, quand elle diffère de `factor`.
+interface Edge { a: number; b: number; factor: number; back: number }
 
-class Graph {
+export class Graph {
   readonly nodes: Pt[] = []
   readonly edges: Edge[] = []
   private readonly cells = new Map<string, number[]>()
@@ -55,8 +56,8 @@ class Graph {
     return i
   }
 
-  edge(a: number, b: number, factor: number): void {
-    if (a !== b) this.edges.push({ a, b, factor })
+  edge(a: number, b: number, factor: number, back = factor): void {
+    if (a !== b) this.edges.push({ a, b, factor, back })
   }
 
   /** Arête la plus proche de `p` (hors celles qui touchent `skip`), dans un rayon `max`. */
@@ -82,7 +83,7 @@ class Graph {
   split(edge: Edge, point: Pt): number {
     const n = this.node(point)
     if (n !== edge.a && n !== edge.b) {
-      this.edges.push({ a: n, b: edge.b, factor: edge.factor })
+      this.edges.push({ a: n, b: edge.b, factor: edge.factor, back: edge.back })
       edge.b = n
     }
     return n
@@ -94,7 +95,7 @@ class Graph {
     for (let i = 0; i < degree.length; i++) {
       if (degree[i] !== 1) continue
       const hit = this.nearest(this.nodes[i], JOIN_M, i)
-      if (hit) this.edge(i, this.split(hit.edge, hit.point), hit.edge.factor)
+      if (hit) this.edge(i, this.split(hit.edge, hit.point), Math.max(hit.edge.factor, hit.edge.back))
     }
   }
 
@@ -139,10 +140,10 @@ class Graph {
   /** Dijkstra ; renvoie la suite des nœuds, ou null si les deux ne sont pas reliés. */
   shortest(from: number, to: number): number[] | null {
     const adj: Array<Array<[number, number]>> = this.nodes.map(() => [])
-    for (const { a, b, factor } of this.edges) {
-      const w = Math.hypot(this.nodes[a][0] - this.nodes[b][0], this.nodes[a][1] - this.nodes[b][1]) * factor
-      adj[a].push([b, w])
-      adj[b].push([a, w])
+    for (const { a, b, factor, back } of this.edges) {
+      const len = Math.hypot(this.nodes[a][0] - this.nodes[b][0], this.nodes[a][1] - this.nodes[b][1])
+      adj[a].push([b, len * factor])
+      adj[b].push([a, len * back])
     }
     const dist = new Array<number>(this.nodes.length).fill(Infinity)
     const prev = new Array<number>(this.nodes.length).fill(-1)

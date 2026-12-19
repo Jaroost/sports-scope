@@ -367,6 +367,20 @@ route large en forêt est dans le contour OSM, donc « sous les arbres » même 
   `REGIONS` (sinon bumper `PIPELINE_VERSION`) ; la synchro complète
   `docker compose exec poi-sync /sync.sh` l'enchaîne.
 
+## Ski de randonnée
+
+Sport `skitour` du créateur (Suisse). Son « profil » `skitour` n'est pas un profil BRouter :
+`brouterLegs.ts` suit le réseau à skis de swisstopo (`skiPaths.ts`, graphe de
+`swissPaths.ts`, sens de montée / descente recommandés pénalisés à rebours) ; sans itinéraire
+entre deux points, le tronçon est droit et le créateur le signale. Le reste (lignes droites,
+« aller à », alternatives, réparation) passe par BRouter en `preset-hiking-mountain`.
+Altitudes lues sur le relief. Temps estimé par la méthode de Munter (`munter` dans
+`speedModel.ts` / `speed_model.rb`, jamais calibré). Pas de profil personnalisé ni de boucles.
+
+Réseau : `deploy/osm-pois/ski.sh` (appelé par `sync.sh`) → table `ski_segments` de la base
+`osm` → `SkiSegment` → `GET /api/ski_network?bbox=sud,ouest,nord,est`. Forcer :
+`docker compose exec poi-sync /ski.sh` (image à rebuilder si `ogr2ogr` manque).
+
 ## Envoi d'une activité importée vers Strava
 
 `POST /api/imported_activities/:id/strava_upload` → `StravaUploadJob` → `StravaUploader`

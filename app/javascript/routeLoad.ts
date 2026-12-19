@@ -38,7 +38,7 @@ const BIKE: Record<string, { crr: number; cda: number; massKg: number }> = {
 
 // Facteur d'intensité par défaut, repli sans FTP/poids. Mêmes valeurs que
 // TrainingLoad::ESTIMATED_IF côté serveur (mtb = vélo).
-const ESTIMATED_IF: Record<string, number> = { cycling: 0.7, mtb: 0.7, hiking: 0.5 }
+const ESTIMATED_IF: Record<string, number> = { cycling: 0.7, mtb: 0.7, hiking: 0.5, skitour: 0.55 }
 
 // Borne l'IF, comme TrainingLoad::INTENSITY_CAP : évite un TSS absurde sur une
 // vitesse saisie irréaliste (80 km/h) ou une FTP fantaisiste.

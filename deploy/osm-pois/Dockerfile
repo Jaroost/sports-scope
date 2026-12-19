@@ -20,7 +20,9 @@ COPY sync.sh /sync.sh
 COPY extract.py /extract.py
 COPY forest.sh /forest.sh
 COPY forest_classes.py /forest_classes.py
-RUN chmod +x /sync.sh /extract.py /forest.sh /forest_classes.py && mkdir -p /data /forest
+COPY ski.sh /ski.sh
+COPY ski_segments.py /ski_segments.py
+RUN chmod +x /sync.sh /extract.py /forest.sh /forest_classes.py /ski.sh /ski_segments.py && mkdir -p /data /forest
 
 ENV OSM_POI_SYNC_INTERVAL=604800
 

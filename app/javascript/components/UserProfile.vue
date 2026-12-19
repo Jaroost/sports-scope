@@ -119,7 +119,7 @@ const error = ref<string | null>(null)
 let savedTimer: ReturnType<typeof setTimeout> | undefined
 
 function sportIcon(s: Sport): string {
-  return s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 // ─── Sport en cours d'édition ───────────────────────────────────────────────

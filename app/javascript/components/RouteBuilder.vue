@@ -551,6 +551,11 @@ async function recomputeRoute() {
     } else {
       await fetchElevation(token)
     }
+    // Après l'altitude, dont l'échec a son propre message.
+    const off = routed.offNetwork?.[0]
+    if (token === recomputeToken && off !== undefined && !routeStore.error.value) {
+      routeStore.error.value = t('routes.ski_off_network', { from: off + 1, to: off + 2 })
+    }
   } catch (e: any) {
     // Recalcul supplanté par un plus récent : on a nous-mêmes annulé ses requêtes,
     // ce n'est pas une erreur à montrer.
@@ -1388,7 +1393,8 @@ const menuGroups = computed<MenuGroup[]>(() => {
     groups.push({ key: 'share', label: t('routes.group_share'), items: shareItems })
   }
 
-  if (!readOnly.value) {
+  // Le générateur de boucles tire des points au hasard : hors réseau à ski la plupart du temps.
+  if (!readOnly.value && routeStore.sport.value !== 'skitour') {
     groups.push({
       key: 'loop',
       items: [{
@@ -1465,9 +1471,9 @@ function togglePoiCategory(key: string) {
 // Sélecteur de type d'itinéraire (sport + profil de routage) : dans le panneau latéral
 // sur ordinateur, mais celui-ci est masqué sur téléphone — on le rejoue donc dans la
 // modale d'actions. Même helpers que RouteBuilderStats.
-const ACTIVITIES = ['cycling', 'mtb', 'hiking'] as const
+const ACTIVITIES = ['cycling', 'mtb', 'hiking', 'skitour'] as const
 function sportIcon(s: Sport) {
-  return s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 // Attributs du déclencheur de préférences, posés seulement sur l'entrée concernée.
@@ -2179,7 +2185,7 @@ function applyImportedWaypoints(
 ) {
   if (!Array.isArray(wps) || wps.length < 2) return
   if (name && !routeStore.name.value.trim()) routeStore.name.value = String(name).slice(0, 80)
-  if (activity === 'cycling' || activity === 'mtb' || activity === 'hiking') {
+  if (activity === 'cycling' || activity === 'mtb' || activity === 'hiking' || activity === 'skitour') {
     routeStore.setSport(activity)
   }
   // setSport a réaligné le profil sur le défaut du sport ; on applique ensuite le
@@ -2401,7 +2407,7 @@ onMounted(async () => {
         u.searchParams.delete('name')
       }
       const presetActivity = u.searchParams.get('activity')
-      if (presetActivity === 'cycling' || presetActivity === 'mtb' || presetActivity === 'hiking') {
+      if (presetActivity === 'cycling' || presetActivity === 'mtb' || presetActivity === 'hiking' || presetActivity === 'skitour') {
         routeStore.setSport(presetActivity)
         u.searchParams.delete('activity')
       }
@@ -2993,7 +2999,7 @@ onBeforeUnmount(() => {
     <!-- Générateur de boucles -->
     <Transition name="modal">
       <RouteLoopPanel
-        v-if="showLoopPanel && !readOnly"
+        v-if="showLoopPanel && !readOnly && routeStore.sport.value !== 'skitour'"
         ref="loopPanelRef"
         :get-start="loopStart"
         @apply="applyLoop"

@@ -135,7 +135,7 @@ const newSpec = computed(() => profilesForSport(props.sport)[0])
     </ul>
     <p v-else class="text-muted small">{{ t('profile.routing.none') }}</p>
 
-    <div class="d-flex flex-wrap gap-2">
+    <div v-if="sport !== 'skitour'" class="d-flex flex-wrap gap-2">
       <button type="button" class="btn btn-primary btn-sm" @click="open(newSpec, true)">
         <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>{{ t('profile.routing.new') }}
       </button>

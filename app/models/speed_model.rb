@@ -16,7 +16,9 @@ module SpeedModel
     "cycling" => { factors: [1.55, 1.55, 1.45, 1.25, 1.0, 0.68, 0.48, 0.37, 0.29, 0.24], typical: 1.12 },
     "mtb"     => { factors: [1.25, 1.3, 1.3, 1.2, 1.0, 0.7, 0.5, 0.39, 0.31, 0.25], typical: 1.15 },
     # Loi de Tobler, rapportée au plat.
-    "hiking"  => { factors: [0.93, 1.04, 1.15, 1.11, 1.0, 0.9, 0.81, 0.73, 0.66, 0.59], typical: 1.12 }
+    "hiking"  => { factors: [0.93, 1.04, 1.15, 1.11, 1.0, 0.9, 0.81, 0.73, 0.66, 0.59], typical: 1.12 },
+    # Méthode de Munter (cf. speedModel.ts), jamais calibrée sur les sorties.
+    "skitour" => { factors: [], typical: 1.0, munter: true }
   }.freeze
 
   # Sorties retenues par pratique. Ni vélos électriques ni home-trainer.
@@ -38,7 +40,7 @@ module SpeedModel
 
   def for_user(user, sport)
     sport = "cycling" unless DEFAULTS.key?(sport)
-    return default(sport) unless user
+    return default(sport) unless user && MATCHERS.key?(sport)
 
     Rails.cache.fetch([ "speed_model/v1", user.id, sport, UserActivities.data_version(user.id) ]) do
       compute(user, sport)
@@ -50,6 +52,8 @@ module SpeedModel
   end
 
   def factor(model, grade_pct)
+    return munter_factor(grade_pct) if model[:munter]
+
     factors = model[:factors]
     return factors.first if grade_pct <= GRADES.first
     return factors.last if grade_pct >= GRADES.last
@@ -57,6 +61,13 @@ module SpeedModel
     i = GRADES.index { |g| g >= grade_pct }
     f = (grade_pct - GRADES[i - 1]).fdiv(GRADES[i] - GRADES[i - 1])
     factors[i - 1] + (factors[i] - factors[i - 1]) * f
+  end
+
+  def munter_factor(grade_pct)
+    return 1.0 / (1 + grade_pct / 10.0) if grade_pct >= 0
+
+    down = 2.5 / (1 - grade_pct / 10.0)
+    grade_pct <= -3 ? down : 1 + (down - 1) * (-grade_pct / 3.0)
   end
 
   # Coefficient à appliquer à « distance ÷ vitesse moyenne » pour le tracé `geometry`

@@ -55,6 +55,7 @@ class ProfilesController < ApplicationController
     "cycling" => %w[preset-cycling-trekking preset-cycling-fast preset-cycling-fast-quiet preset-cycling-shortest custom-cycling],
     "mtb" => %w[preset-mtb-gravel preset-mtb-trekking preset-mtb-shortest custom-mtb],
     "hiking" => %w[preset-hiking-mountain preset-hiking-easy preset-hiking-shortest custom-hiking],
+    "skitour" => %w[skitour],
   }.freeze
 
   # GET /profile — page HTML qui monte l'îlot Vue UserProfile.

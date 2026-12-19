@@ -1,6 +1,7 @@
 import { haversine } from './routeHelpers'
 import { BROUTER_URL } from './brouter'
-import { brouterProfileQuery } from './routingProfile'
+import { brouterProfileQuery, specBase } from './routingProfile'
+import { followSkiPath } from './skiPaths'
 import { parseRuns } from './routingDebug'
 import type { TaggedWay } from './surfaces'
 import type { Coord, VoiceHint } from './routeHelpers'
@@ -120,6 +121,8 @@ export interface RoutedLegs {
   hasStraight: boolean
   // Voies empruntées et leurs tags OSM (revêtement, type) ; rien pour les lignes droites.
   ways: TaggedWay[]
+  // Rangs des tronçons à ski tracés droits faute d'itinéraire.
+  offNetwork?: number[]
 }
 
 // Échec imputé à un tronçon précis — c'est tout l'intérêt du découpage : la requête
@@ -150,6 +153,8 @@ interface Leg {
   // Chemin suivi hors OSM : BRouter n'a rien annoncé à ses raccords.
   followed?: boolean
   ways?: TaggedWay[]
+  // Ski de randonnée : aucun itinéraire ne relie les deux points, tronçon tracé droit.
+  offNetwork?: boolean
 }
 
 const legCache = new Map<string, Leg>()
@@ -195,6 +200,13 @@ async function fetchLeg(
   const cached = legCache.get(key)
   if (cached) return cached
 
+  // Ski de randonnée : le réseau swisstopo remplace BRouter (sauf point libre).
+  if (!straight && specBase(profile) === 'skitour') {
+    const leg = await skiLeg(from, to, legIndex, signal)
+    remember(key, leg)
+    return leg
+  }
+
   const lonlats = `${coordKey(from)}|${coordKey(to)}`
   // `straight` indexe les tronçons de LA requête : sur une requête à 2 points, le seul
   // tronçon possible est le 0.
@@ -237,6 +249,21 @@ async function fetchLeg(
   const leg: Leg = { coords, lengthM, hints, ways }
   remember(key, leg)
   return leg
+}
+
+async function skiLeg(from: LegWaypoint, to: LegWaypoint, legIndex: number, signal: AbortSignal): Promise<Leg> {
+  const ends: [number, number][] = [[from.lng, from.lat], [to.lng, to.lat]]
+  let found
+  try {
+    found = await followSkiPath(ends[0], ends[1], signal)
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw e
+    throw new LegRoutingError(legIndex, e?.message || 'network error')
+  }
+  const coords = found?.path ?? ends
+  let lengthM = 0
+  for (let i = 1; i < coords.length; i++) lengthM += haversine(coords[i - 1], coords[i])
+  return { coords, lengthM, hints: forkHints(coords, found?.forks ?? []), followed: true, offNetwork: !found }
 }
 
 // Inversion de cap (deg) à partir de laquelle une jonction entre deux tronçons est tenue
@@ -336,7 +363,8 @@ export async function routeLegs(
 
   legs.forEach((leg, i) => {
     distanceM += leg.lengthM
-    if (isStraight(i)) hasStraight = true
+    // Un tronçon à ski n'a ni altitude ni, hors réseau, de points intermédiaires.
+    if (isStraight(i) || specBase(profile) === 'skitour') hasStraight = true
     // Le hint de jonction vient AVANT ceux du tronçon suivant : turnsFromVoiceHints
     // apparie les hints au tracé avec un curseur monotone, l'ordre de parcours fait foi.
     if (i > 0) {
@@ -358,5 +386,6 @@ export async function routeLegs(
     }
   })
 
-  return { geometry, distanceM, voiceHints, hasStraight, ways: legs.flatMap((leg) => leg.ways ?? []) }
+  return { geometry, distanceM, voiceHints, hasStraight, ways: legs.flatMap((leg) => leg.ways ?? []),
+    offNetwork: legs.flatMap((leg, i) => (leg.offNetwork ? [i] : [])) }
 }

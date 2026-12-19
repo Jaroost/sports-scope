@@ -2,7 +2,7 @@ class Route < ApplicationRecord
   # Catégorie d'activité — pilote la vitesse moyenne d'estimation, l'icône de la
   # liste et le fond de sentiers. Le profil de routage BRouter (`profile`) lui est
   # lié mais réglable indépendamment (cf. brouter.ts / PROFILES_BY_SPORT).
-  ACTIVITIES = %w[cycling mtb hiking].freeze
+  ACTIVITIES = %w[cycling mtb hiking skitour].freeze
 
   # Fonds de carte proposés à l'auteur pour son lien de partage — doit rester aligné
   # sur MAP_STYLES (app/javascript/mapStyles.ts). `nil` (aucune consigne) reste la

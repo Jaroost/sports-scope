@@ -4,7 +4,7 @@ class User < ApplicationRecord
   # un « col » à vélo n'est pas un col à pied, et le fond de carte utile n'est pas le
   # même. Les arguments sont les réglages que l'on différencie d'un sport à l'autre ;
   # le reste part sur des valeurs communes, à charge de l'utilisateur de les ajuster.
-  def self.sport_defaults(speed:, route_profile:, turn_anomaly_m:, climb_detection:)
+  def self.sport_defaults(speed:, route_profile:, turn_anomaly_m:, climb_detection:, overlays: [])
     {
       # Vitesse moyenne (km/h) — estimation du temps de parcours.
       "speed" => speed,
@@ -26,7 +26,7 @@ class User < ApplicationRecord
       # (données OSM plus lacunaires) se révèlent trop bavards.
       "snap_warn_m" => 25,
       "map" => {
-        "overlays" => [],   # couches transparentes actives (SuisseMobile/swisstopo)
+        "overlays" => overlays, # couches transparentes actives (SuisseMobile/swisstopo)
       },
       # Tracé de l'itinéraire dans le créateur (hors mode pente pour la couleur).
       "route" => {
@@ -64,7 +64,7 @@ class User < ApplicationRecord
 
   # Sports gérés, dans leur ordre d'affichage. Miroir du type `Sport` côté front
   # (userPreferences.ts) et de ProfilesController::ALLOWED_SPORTS.
-  SPORTS = %w[cycling mtb hiking].freeze
+  SPORTS = %w[cycling mtb hiking skitour].freeze
 
   # Préférences par défaut du créateur d'itinéraire. Sert à la fois de valeurs
   # initiales et de schéma de référence (clés autorisées + types) pour assainir
@@ -144,7 +144,7 @@ class User < ApplicationRecord
       "worldwide_fallback" => false, # étendre au monde entier si aucun résultat dans les pays ci-dessus
     },
     "display" => {
-      "default_sport" => "cycling",   # cycling | mtb | hiking — sport des pages sans itinéraire
+      "default_sport" => "cycling",   # cycling | mtb | hiking | skitour — sport des pages sans itinéraire
       "show_grade_colors" => true,
       "show_elevation_chart" => true,
       # Widget de cirage de chaîne sur la page d'accueil (n'apparaît de toute façon
@@ -197,6 +197,14 @@ class User < ApplicationRecord
       # 6 % on marche à plat, et une bosse de moins de 100 m de D+ n'est pas une montée.
       "hiking" => sport_defaults(
         speed: 4.5, route_profile: "preset-hiking-mountain", turn_anomaly_m: 60,
+        climb_detection: {
+          "min_grade" => 6, "min_gain_m" => 100, "min_length_m" => 250,
+          "grade_smoothing_m" => 30, "merge_gap_m" => 200,
+        }
+      ),
+      # À ski : mêmes seuils qu'à pied, et le réseau à skis affiché d'office.
+      "skitour" => sport_defaults(
+        speed: 4, route_profile: "skitour", turn_anomaly_m: 60, overlays: [ "skitouren" ],
         climb_detection: {
           "min_grade" => 6, "min_gain_m" => 100, "min_length_m" => 250,
           "grade_smoothing_m" => 30, "merge_gap_m" => 200,

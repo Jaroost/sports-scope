@@ -263,7 +263,11 @@ const sunBandPlugin = {
     const e = args.event
     const a = chart.chartArea
     if (!a || e.type !== 'mousemove' || e.x == null || e.y == null) return
-    if (e.x >= a.left && e.x <= a.right && e.y > a.bottom && e.y <= chart.height) e.y = a.bottom - 1
+    if (e.x >= a.left && e.x <= a.right && e.y > a.bottom && e.y <= chart.height) {
+      e.y = a.bottom - 1
+      // inChartArea est calculé par Chart.js avant ce hook : sans ça l'infobulle reste figée.
+      args.inChartArea = true
+    }
   },
   afterDraw(chart: any) {
     const layers = bandLayers()

@@ -1992,6 +1992,7 @@ fr:
       forest_unavailable: "Forêts indisponibles pour une partie du tracé : seul le relief compte."
       passage: "Passage à %{time}"
     tooltip:
+      toggle: "Infobulle du graphique"
       passage: "Passage estimé à %{time}"
       sun: "Soleil"
       wind: "Vent"

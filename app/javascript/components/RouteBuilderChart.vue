@@ -257,6 +257,14 @@ const sunBandPlugin = {
     const pad = chart.options.layout?.padding
     if (pad && typeof pad === 'object') pad.bottom = bandsReserve()
   },
+  // Survol des bandes (ou de l'axe) : Chart.js ignore les événements hors de la zone du
+  // tracé ; on les ramène au bord bas pour que l'infobulle suive le curseur.
+  beforeEvent(chart: any, args: any) {
+    const e = args.event
+    const a = chart.chartArea
+    if (!a || e.type !== 'mousemove' || e.x == null || e.y == null) return
+    if (e.x >= a.left && e.x <= a.right && e.y > a.bottom && e.y <= chart.height) e.y = a.bottom - 1
+  },
   afterDraw(chart: any) {
     const layers = bandLayers()
     const ds = chart.data.datasets[0]?.data
@@ -544,9 +552,17 @@ async function render() {
 
 let tooltipEl: HTMLDivElement | null = null
 
+// Infobulle du graphique : réglage d'appareil, gardé en localStorage.
+const TOOLTIP_KEY = 'routeChartTooltip'
+const tooltipOn = ref(localStorage.getItem(TOOLTIP_KEY) !== '0')
+watch(tooltipOn, (on) => {
+  localStorage.setItem(TOOLTIP_KEY, on ? '1' : '0')
+  if (!on && tooltipEl) tooltipEl.style.opacity = '0'
+})
+
 function externalTooltip(context: any) {
   const { chart, tooltip } = context
-  if (tooltip.opacity === 0 || !tooltip.body) {
+  if (!tooltipOn.value || tooltip.opacity === 0 || !tooltip.body) {
     if (tooltipEl) tooltipEl.style.opacity = '0'
     return
   }
@@ -1149,6 +1165,18 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
           <span>{{ t('routes.reset_zoom') }}</span>
         </button>
         <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+          <button
+            v-if="routeStore.hasGeometry.value"
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            :class="{ active: tooltipOn }"
+            :aria-pressed="tooltipOn"
+            :title="t('routes.tooltip.toggle')"
+            :aria-label="t('routes.tooltip.toggle')"
+            @click="tooltipOn = !tooltipOn"
+          >
+            <i class="fa-solid fa-message" aria-hidden="true"></i>
+          </button>
           <div v-if="routeStore.hasGeometry.value" class="btn-group btn-group-sm" role="group" :aria-label="t('routes.chart_bands')">
             <button type="button" class="btn btn-outline-secondary" :class="{ active: surfaceStore.chartBand.value }"
               :aria-pressed="surfaceStore.chartBand.value" :title="t('routes.surface.layer')" :aria-label="t('routes.surface.layer')"

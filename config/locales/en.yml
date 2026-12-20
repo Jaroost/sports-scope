@@ -1992,6 +1992,7 @@ en:
       forest_unavailable: "Forests unavailable for part of the route: only terrain is taken into account."
       passage: "Passing at %{time}"
     tooltip:
+      toggle: "Chart tooltip"
       passage: "Estimated passage at %{time}"
       sun: "Sun"
       wind: "Wind"

@@ -55,8 +55,8 @@ class ProfilesController < ApplicationController
     "cycling" => %w[preset-cycling-trekking preset-cycling-fast preset-cycling-fast-quiet preset-cycling-shortest custom-cycling],
     "mtb" => %w[preset-mtb-gravel preset-mtb-trekking preset-mtb-shortest custom-mtb],
     "hiking" => %w[preset-hiking-mountain preset-hiking-easy preset-hiking-shortest custom-hiking],
-    "snowshoe" => %w[snowshoe preset-hiking-mountain preset-hiking-easy preset-hiking-shortest custom-hiking],
-    "nordic" => %w[nordic preset-hiking-easy preset-hiking-mountain preset-hiking-shortest custom-hiking],
+    "snowshoe" => %w[snowshoe],
+    "nordic" => %w[nordic],
     "skitour" => %w[skitour],
   }.freeze
 

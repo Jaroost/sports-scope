@@ -15,7 +15,7 @@ import { haversine, buildDistancesM, buildVertexGrid, densifyGeometry, formatDur
 import { routeElevations } from '../terrainTiles'
 import type { Coord, LngLat, TurnAnomaly } from '../routeHelpers'
 import type { Sport } from '../userPreferences'
-import { turnAnomalyDiameterForSport, snapWarnDistanceForSport, routeProfileForSport, mapStyleChain } from '../userPreferences'
+import { SPORT_SEASONS, turnAnomalyDiameterForSport, snapWarnDistanceForSport, routeProfileForSport, mapStyleChain } from '../userPreferences'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
 import { profileDescription } from '../routingProfiles'
 import { routeLegs, LegRoutingError } from '../brouterLegs'
@@ -32,6 +32,9 @@ import RouteLoopPanel from './RouteLoopPanel.vue'
 import RoutingDebugDialog from './RoutingDebugDialog.vue'
 import ShareMapStyleDialog from './ShareMapStyleDialog.vue'
 import { csrfToken } from '../csrf'
+
+// Sports qui suivent un réseau de pistes : ni boucles ni profil personnalisé.
+const NETWORK_SPORTS: string[] = ['skitour', 'snowshoe', 'nordic']
 
 const props = defineProps({
   routeId: { type: [String, Number], default: null },
@@ -1394,7 +1397,7 @@ const menuGroups = computed<MenuGroup[]>(() => {
   }
 
   // Le générateur de boucles tire des points au hasard : hors réseau à ski la plupart du temps.
-  if (!readOnly.value && routeStore.sport.value !== 'skitour') {
+  if (!readOnly.value && !NETWORK_SPORTS.includes(routeStore.sport.value)) {
     groups.push({
       key: 'loop',
       items: [{
@@ -2516,19 +2519,23 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <h6 class="actions-modal-group">{{ t('routes.wt_sport') }}</h6>
-              <div class="activity-toggle btn-group btn-group-sm w-100" role="group" :aria-label="t('routes.wt_sport')">
-                <button
-                  v-for="s in ACTIVITIES"
-                  :key="s"
-                  type="button"
-                  class="btn"
-                  :class="routeStore.sport.value === s ? 'btn-primary' : 'btn-outline-secondary'"
-                  :aria-label="t(`routes.wt_sport_${s}`)"
-                  @click="onChangeSport(s)"
-                >
-                  <i :class="`fa-solid ${sportIcon(s)}`" aria-hidden="true"></i>
-                  <span class="ms-1">{{ t(`routes.wt_sport_${s}`) }}</span>
-                </button>
+              <div v-for="season in SPORT_SEASONS" :key="season.key" class="d-flex align-items-center gap-2 mb-1">
+                <span class="small text-muted season-label">{{ t(`routes.season_${season.key}`) }}</span>
+                <div class="activity-toggle btn-group btn-group-sm flex-grow-1" role="group" :aria-label="t(`routes.season_${season.key}`)">
+                  <button
+                    v-for="s in season.sports"
+                    :key="s"
+                    type="button"
+                    class="btn"
+                    :class="routeStore.sport.value === s ? 'btn-primary' : 'btn-outline-secondary'"
+                    :title="t(`routes.wt_sport_${s}`)"
+                    :aria-label="t(`routes.wt_sport_${s}`)"
+                    @click="onChangeSport(s)"
+                  >
+                    <i :class="`fa-solid ${sportIcon(s)}`" aria-hidden="true"></i>
+                    <span class="ms-1">{{ t(`routes.wt_sport_${s}`) }}</span>
+                  </button>
+                </div>
               </div>
               <label class="form-label small text-muted mb-1 mt-2" for="mobile-route-profile-select">
                 {{ t('routes.profile_label') }}
@@ -2628,20 +2635,23 @@ onBeforeUnmount(() => {
               <template v-if="!readOnly">
                 <li><h6 class="dropdown-header">{{ t('routes.wt_sport') }}</h6></li>
                 <li class="px-3 pb-2">
-                  <div class="activity-toggle btn-group btn-group-sm w-100" role="group" :aria-label="t('routes.wt_sport')">
-                    <button
-                      v-for="s in ACTIVITIES"
-                      :key="s"
-                      type="button"
-                      class="btn"
-                      :class="routeStore.sport.value === s ? 'btn-primary' : 'btn-outline-secondary'"
-                      :title="t(`routes.wt_sport_${s}`)"
-                      :aria-label="t(`routes.wt_sport_${s}`)"
-                      @click="onChangeSport(s)"
-                    >
-                      <i :class="`fa-solid ${sportIcon(s)}`" aria-hidden="true"></i>
-                      <span class="ms-1 d-none d-lg-inline">{{ t(`routes.wt_sport_${s}`) }}</span>
-                    </button>
+                  <div v-for="season in SPORT_SEASONS" :key="season.key" class="d-flex align-items-center gap-2 mb-1">
+                    <span class="small text-muted season-label">{{ t(`routes.season_${season.key}`) }}</span>
+                    <div class="activity-toggle btn-group btn-group-sm flex-grow-1" role="group" :aria-label="t(`routes.season_${season.key}`)">
+                      <button
+                        v-for="s in season.sports"
+                        :key="s"
+                        type="button"
+                        class="btn"
+                        :class="routeStore.sport.value === s ? 'btn-primary' : 'btn-outline-secondary'"
+                        :title="t(`routes.wt_sport_${s}`)"
+                        :aria-label="t(`routes.wt_sport_${s}`)"
+                        @click="onChangeSport(s)"
+                      >
+                        <i :class="`fa-solid ${sportIcon(s)}`" aria-hidden="true"></i>
+                        <span class="ms-1 d-none d-lg-inline">{{ t(`routes.wt_sport_${s}`) }}</span>
+                      </button>
+                    </div>
                   </div>
                   <label class="form-label small text-muted mb-1 mt-2" for="route-profile-select">
                     {{ t('routes.profile_label') }}
@@ -2999,7 +3009,7 @@ onBeforeUnmount(() => {
     <!-- Générateur de boucles -->
     <Transition name="modal">
       <RouteLoopPanel
-        v-if="showLoopPanel && !readOnly && routeStore.sport.value !== 'skitour'"
+        v-if="showLoopPanel && !readOnly && !NETWORK_SPORTS.includes(routeStore.sport.value)"
         ref="loopPanelRef"
         :get-start="loopStart"
         @apply="applyLoop"
@@ -3085,6 +3095,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.season-label { min-width: 3.5rem; }
 /* ─── Page layout ─────────────────────────────────────────────────────────── */
 .route-builder-page {
   display: flex;

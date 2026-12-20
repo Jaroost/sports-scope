@@ -15,6 +15,12 @@ export type Sport = 'cycling' | 'mtb' | 'hiking' | 'snowshoe' | 'nordic' | 'skit
 
 export const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking', 'snowshoe', 'nordic', 'skitour']
 
+// Les sports par saison : les sélecteurs les montrent sur deux lignes.
+export const SPORT_SEASONS: { key: 'summer' | 'winter'; sports: Sport[] }[] = [
+  { key: 'summer', sports: ['cycling', 'mtb', 'hiking'] },
+  { key: 'winter', sports: ['snowshoe', 'nordic', 'skitour'] },
+]
+
 // Réglages d'un sport. Tout ce qui dépend de la pratique vit ici plutôt qu'au premier
 // niveau : le sport courant (cf. currentSport) sélectionne le bloc à lire.
 export interface SportPreferences {

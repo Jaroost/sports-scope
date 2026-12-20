@@ -29,9 +29,10 @@ export const PROFILES_BY_SPORT: Record<Sport, string[]> = {
   ],
   mtb: ['preset-mtb-gravel', 'preset-mtb-trekking', 'preset-mtb-shortest'],
   hiking: ['preset-hiking-mountain', 'preset-hiking-easy', 'preset-hiking-shortest'],
-  // Réseau swisstopo (raquettes) / pistes OSM (fond), puis BRouter hors réseau.
-  snowshoe: ['snowshoe', 'preset-hiking-mountain', 'preset-hiking-easy', 'preset-hiking-shortest'],
-  nordic: ['nordic', 'preset-hiking-easy', 'preset-hiking-mountain', 'preset-hiking-shortest'],
+  // Raquettes (réseau swisstopo) et ski de fond (pistes OSM) : comme le ski de rando, le
+  // réseau seul, pas un profil BRouter.
+  snowshoe: ['snowshoe'],
+  nordic: ['nordic'],
   // Pas un profil BRouter : le réseau à skis de swisstopo (skiPaths.ts).
   skitour: ['skitour'],
 }
@@ -57,8 +58,8 @@ export const WORKSHOP_BY_SPORT: Record<Sport, string> = {
   cycling: 'custom-cycling',
   mtb: 'custom-mtb',
   hiking: 'custom-hiking',
-  snowshoe: 'custom-hiking',
-  nordic: 'custom-hiking',
+  snowshoe: 'snowshoe',
+  nordic: 'nordic',
   skitour: 'skitour',
 }
 

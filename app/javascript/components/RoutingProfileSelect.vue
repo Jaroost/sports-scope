@@ -81,7 +81,7 @@ function openEditor(createNew: boolean) {
           {{ c.name }}
         </option>
       </optgroup>
-      <option v-if="loggedIn && sport !== 'skitour'" :value="NEW">{{ t('routes.routing_profile.new') }}</option>
+      <option v-if="loggedIn && sport !== 'skitour' && sport !== 'snowshoe' && sport !== 'nordic'" :value="NEW">{{ t('routes.routing_profile.new') }}</option>
     </select>
     <button
       v-if="canCustomize"

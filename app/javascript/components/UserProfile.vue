@@ -8,7 +8,7 @@ import { usePointerSort } from '../composables/usePointerSort'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
 import RoutingProfilesManager from './RoutingProfilesManager.vue'
 import { profileDescription } from '../routingProfiles'
-import { SPORTS } from '../userPreferences'
+import { SPORTS, SPORT_SEASONS } from '../userPreferences'
 import type { Sport, UserPreferences, MapStyleId } from '../userPreferences'
 import { useAthleteState, speedSuggestionFor } from '../composables/useAthleteState'
 import { csrfToken } from '../csrf'
@@ -612,18 +612,23 @@ function placePreviewMarker(coords: [number, number]) {
       <div class="card-body py-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="text-muted small fw-semibold me-1">{{ t('profile.sport.picker') }}</span>
-          <div class="btn-group" role="group" :aria-label="t('profile.sport.picker')">
-            <button
-              v-for="s in SPORTS"
-              :key="s"
-              type="button"
-              class="btn btn-sm"
-              :class="editedSport === s ? 'btn-primary' : 'btn-outline-secondary'"
-              @click="editedSport = s"
-            >
-              <i :class="`fa-solid ${sportIcon(s)} me-1`" aria-hidden="true"></i>
-              {{ t(`profile.display.sport_${s}`) }}
-            </button>
+          <div class="d-flex flex-column gap-1">
+            <div v-for="season in SPORT_SEASONS" :key="season.key" class="d-flex align-items-center gap-2">
+              <span class="text-muted small season-label">{{ t(`routes.season_${season.key}`) }}</span>
+              <div class="btn-group" role="group" :aria-label="t(`routes.season_${season.key}`)">
+                <button
+                  v-for="s in season.sports"
+                  :key="s"
+                  type="button"
+                  class="btn btn-sm"
+                  :class="editedSport === s ? 'btn-primary' : 'btn-outline-secondary'"
+                  @click="editedSport = s"
+                >
+                  <i :class="`fa-solid ${sportIcon(s)} me-1`" aria-hidden="true"></i>
+                  {{ t(`profile.display.sport_${s}`) }}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
         <p class="text-muted small mb-0 mt-2">{{ t('profile.sport.picker_help') }}</p>
@@ -1447,6 +1452,7 @@ function placePreviewMarker(coords: [number, number]) {
 </template>
 
 <style scoped>
+.season-label { min-width: 3.5rem; }
 .profile-tabs {
   flex-wrap: nowrap;
   overflow-x: auto;

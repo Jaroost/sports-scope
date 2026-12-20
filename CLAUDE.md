@@ -367,7 +367,13 @@ route large en forêt est dans le contour OSM, donc « sous les arbres » même 
   `REGIONS` (sinon bumper `PIPELINE_VERSION`) ; la synchro complète
   `docker compose exec poi-sync /sync.sh` l'enchaîne.
 
-## Ski de randonnée
+## Ski de randonnée, raquettes, ski de fond
+
+Raquettes (`snowshoe`) : même fonctionnement que `skitour`, avec le réseau swisstopo des
+itinéraires en raquettes (`ski_segments.kind = 'snowshoe'`, `/api/ski_network?kind=snowshoe`).
+Ski de fond (`nordic`) : pistes OSM `piste:type=nordic` (`kind = 'nordic'`), profil `nordic`,
+même fonctionnement. `deploy/osm-pois/ski.sh` charge
+les trois réseaux, chacun remplacé séparément.
 
 Sport `skitour` du créateur (Suisse). Son « profil » `skitour` n'est pas un profil BRouter :
 `brouterLegs.ts` suit le réseau à skis de swisstopo (`skiPaths.ts`, graphe de

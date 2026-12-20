@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
 import { t } from '../i18n'
-import { userPreferences, routeProfileForSport } from '../userPreferences'
+import { userPreferences, routeProfileForSport, SPORT_SEASONS } from '../userPreferences'
 import type { Sport } from '../userPreferences'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
 import { profileDescription } from '../routingProfiles'
@@ -20,7 +20,6 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking', 'snowshoe', 'nordic', 'skitour']
 
 function sportIcon(s: Sport) {
   return s === 'skitour' || s === 'nordic' ? 'fa-person-skiing-nordic' : s === 'snowshoe' ? 'fa-shoe-prints' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
@@ -87,19 +86,22 @@ function submit() {
             <label class="form-label small fw-semibold mb-1 d-block">
               {{ t('routes.wt_sport') }}
             </label>
-            <div class="btn-group btn-group-sm w-100" role="group" :aria-label="t('routes.wt_sport')">
-              <button
-                v-for="s in SPORTS"
-                :key="s"
-                type="button"
-                class="btn"
-                :class="sport === s ? 'btn-primary' : 'btn-outline-secondary'"
-                :title="t(`routes.wt_sport_${s}`)"
-                @click="selectSport(s)"
-              >
-                <i :class="`fa-solid ${sportIcon(s)}`" aria-hidden="true"></i>
-                <span class="ms-1">{{ t(`routes.wt_sport_${s}`) }}</span>
-              </button>
+            <div v-for="season in SPORT_SEASONS" :key="season.key" class="d-flex align-items-center gap-2 mb-1">
+              <span class="small text-muted season-label">{{ t(`routes.season_${season.key}`) }}</span>
+              <div class="btn-group btn-group-sm flex-grow-1" role="group" :aria-label="t(`routes.season_${season.key}`)">
+                <button
+                  v-for="s in season.sports"
+                  :key="s"
+                  type="button"
+                  class="btn"
+                  :class="sport === s ? 'btn-primary' : 'btn-outline-secondary'"
+                  :title="t(`routes.wt_sport_${s}`)"
+                  @click="selectSport(s)"
+                >
+                  <i :class="`fa-solid ${sportIcon(s)}`" aria-hidden="true"></i>
+                  <span class="ms-1">{{ t(`routes.wt_sport_${s}`) }}</span>
+                </button>
+              </div>
             </div>
           </div>
           <div>
@@ -127,6 +129,7 @@ function submit() {
 </template>
 
 <style scoped>
+.season-label { min-width: 3.5rem; }
 .modal-backdrop-newroute {
   position: fixed;
   inset: 0;

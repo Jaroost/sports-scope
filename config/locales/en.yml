@@ -1604,6 +1604,8 @@ en:
     apply_alternative: "Choose"
     # Activity-type labels, reused by several components (sport pickers). Name inherited
     # from the former Waymarked Trails selector, now generic.
+    season_summer: "Summer"
+    season_winter: "Winter"
     wt_sport: "Route type"
     wt_sport_cycling: "Cycling"
     wt_sport_mtb: "MTB"
@@ -1769,10 +1771,10 @@ en:
       custom-hiking: "Hiking workshop — from scratch"
       custom-hiking_desc: "No fixed cost, plus SAC difficulty, sidewalks and path surfaces."
       skitour: "Ski touring"
-      snowshoe: "Snowshoe (swisstopo network)"
-      snowshoe_desc: "Follows swisstopo snowshoe routes (Switzerland). Off the network: BRouter, mountain hiking profile."
+      snowshoe: "Snowshoeing"
+      snowshoe_desc: "Follows swisstopo snowshoe routes (Switzerland). Off the network: straight line."
       nordic: "Cross-country (OSM pistes)"
-      nordic_desc: "Follows OpenStreetMap cross-country pistes. Off the pistes: BRouter, easy hiking profile."
+      nordic_desc: "Follows OpenStreetMap cross-country pistes. Off the network: straight line."
       skitour_desc: "Follows swisstopo ski touring routes (Switzerland). Off the network: straight line."
       trekking: "Touring"
       trekking_desc: "Avoids traffic, favours small roads and cycleways."

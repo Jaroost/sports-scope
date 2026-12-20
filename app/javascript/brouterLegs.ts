@@ -202,15 +202,13 @@ async function fetchLeg(
   const cached = legCache.get(key)
   if (cached) return cached
 
-  // Ski de randonnée : le réseau swisstopo remplace BRouter (sauf point libre). Raquettes et
-  // ski de fond suivent leur réseau quand il relie les deux points, sinon BRouter.
+  // Ski de randonnée, raquettes (swisstopo) et ski de fond (pistes OSM) : le réseau remplace
+  // BRouter (sauf point libre).
   const networkKind = NETWORK_KIND[specBase(profile)]
   if (!straight && networkKind) {
-    const leg = await skiLeg(from, to, legIndex, signal, networkKind, specBase(profile) !== 'skitour')
-    if (leg) {
-      remember(key, leg)
-      return leg
-    }
+    const leg = await skiLeg(from, to, legIndex, signal, networkKind)
+    remember(key, leg)
+    return leg
   }
 
   const lonlats = `${coordKey(from)}|${coordKey(to)}`
@@ -264,27 +262,21 @@ const NETWORK_KIND: Record<string, 'ski' | 'snowshoe' | 'nordic' | undefined> = 
   nordic: 'nordic',
 }
 
-// `fallback` : sans itinéraire sur le réseau, rend null (l'appelant passe à BRouter) au lieu
-// d'un tronçon droit.
 async function skiLeg(
   from: LegWaypoint,
   to: LegWaypoint,
   legIndex: number,
   signal: AbortSignal,
   kind: 'ski' | 'snowshoe' | 'nordic',
-  fallback: boolean,
-): Promise<Leg | null> {
+): Promise<Leg> {
   const ends: [number, number][] = [[from.lng, from.lat], [to.lng, to.lat]]
   let found
   try {
     found = await followSkiPath(ends[0], ends[1], signal, kind)
   } catch (e: any) {
     if (e?.name === 'AbortError') throw e
-    // Réseau pas encore synchronisé : raquettes et ski de fond routent par BRouter.
-    if (fallback) return null
     throw new LegRoutingError(legIndex, e?.message || 'network error')
   }
-  if (!found && fallback) return null
   const coords = found?.path ?? ends
   let lengthM = 0
   for (let i = 1; i < coords.length; i++) lengthM += haversine(coords[i - 1], coords[i])

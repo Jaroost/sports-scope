@@ -1604,6 +1604,8 @@ fr:
     apply_alternative: "Choisir"
     # Libellés de type d'activité, réutilisés par plusieurs composants (sélecteurs de
     # sport). Nom hérité de l'ancien sélecteur Waymarked Trails, désormais générique.
+    season_summer: "Été"
+    season_winter: "Hiver"
     wt_sport: "Type d'itinéraire"
     wt_sport_cycling: "Vélo"
     wt_sport_mtb: "VTT"
@@ -1769,10 +1771,10 @@ fr:
       custom-hiking: "Atelier randonnée — de zéro"
       custom-hiking_desc: "Aucun coût figé, avec la difficulté SAC, les trottoirs et le revêtement des sentiers."
       skitour: "Ski de rando"
-      snowshoe: "Raquettes (réseau swisstopo)"
-      snowshoe_desc: "Suit les itinéraires en raquettes de swisstopo (Suisse). Hors réseau : BRouter, profil rando en montagne."
+      snowshoe: "Raquettes"
+      snowshoe_desc: "Suit les itinéraires en raquettes de swisstopo (Suisse). Hors réseau : ligne droite."
       nordic: "Ski de fond (pistes OSM)"
-      nordic_desc: "Suit les pistes de ski de fond d'OpenStreetMap. Hors piste : BRouter, profil rando facile."
+      nordic_desc: "Suit les pistes de ski de fond d'OpenStreetMap. Hors réseau : ligne droite."
       skitour_desc: "Suit les itinéraires à skis de swisstopo (Suisse). Hors réseau : ligne droite."
       trekking: "Cyclotourisme"
       trekking_desc: "Évite le trafic, privilégie les petites routes et pistes cyclables."

@@ -307,7 +307,9 @@ describe('companionBridge', () => {
       const message = JSON.parse(sent[0])
       expect(message.type).toBe('training_budget')
       expect(message.budget.date).toBe(isoLocal(new Date()))
-      expect(message.budget.day.max).toBeGreaterThan(message.budget.day.target)
+      // `max` ne descend jamais sous la cible, mais l'égale quand la reco est déjà plafonnée
+      // par la fatigue (selon le jour de la semaine) : l'invariant est ≥, pas >.
+      expect(message.budget.day.max).toBeGreaterThanOrEqual(message.budget.day.target)
       expect(message.budget.form).toEqual({ ctl: 50, atl: 50, tsb: 0, zone: 'neutral' })
       expect(message.budget.risk).toEqual({ acwr: 1, zone: 'optimal' })
     })

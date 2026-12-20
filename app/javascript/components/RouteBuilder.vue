@@ -1240,15 +1240,6 @@ const editUrl = computed(() =>
   editableRouteId.value ? `${localePrefix}/routes/${editableRouteId.value}/edit` : null,
 )
 
-// La navigation n'est proposée qu'une fois l'itinéraire enregistré (jeton présent)
-// et tracé : elle s'appuie sur la géométrie publiée via le lien de partage.
-const canNavigate = computed(() => !!navigateToken.value && routeStore.hasGeometry.value)
-
-function navigateRoute() {
-  if (!navigateToken.value) return
-  window.location.href = `${localePrefix}/routes/${encodeURIComponent(navigateToken.value)}/navigate`
-}
-
 // ─── Partage ──────────────────────────────────────────────────────────────────
 
 // Même lien que la liste des itinéraires : la page de résumé publique, porteuse des
@@ -1429,13 +1420,6 @@ function sizeActionsMenu() {
 
 const menuGroups = computed<MenuGroup[]>(() => {
   const groups: MenuGroup[] = []
-
-  if (canNavigate.value) {
-    groups.push({
-      key: 'navigate',
-      items: [{ key: 'navigate', icon: 'fa-solid fa-location-arrow', label: t('routes.navigate'), run: navigateRoute }],
-    })
-  }
 
   const exportItems: MenuAction[] = [{
     key: 'image',
@@ -3369,8 +3353,6 @@ onBeforeUnmount(() => {
    Le plafond exact est posé en JS à l'ouverture (sizeActionsMenu), à partir de la
    position réelle du bouton ; la valeur ci-dessous n'est qu'un repli, volontairement
    prudent — la place perdue sous le bandeau du créateur y est déduite en dur. */
-.route-header-departure { width: 13.5rem; }
-.route-header-departure :deep(input) { height: 31px; }
 
 .route-actions-menu {
   min-width: 16rem;

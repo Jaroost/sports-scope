@@ -32,15 +32,23 @@ const isDeparture = (hour: number) => sunStore.departure.value.valueOf() === tom
 </script>
 
 <template>
-  <div class="departure-field">
+  <div class="departure-field" :class="{ 'd-flex align-items-stretch': props.compact }">
     <label :for="props.id" :class="props.compact ? 'visually-hidden' : 'd-block mb-1 text-muted'">{{ t('routes.sun.departure') }}</label>
-    <input :id="props.id" type="datetime-local" class="form-control form-control-sm" :value="input" @change="onInput" />
-    <div v-if="!props.compact" class="d-flex gap-2 mt-2">
-      <button v-for="p in PRESETS" :key="p.key" type="button" class="btn btn-sm btn-outline-secondary flex-fill"
-        :class="{ active: isDeparture(p.hour) }" :aria-pressed="isDeparture(p.hour)"
+    <input :id="props.id" type="datetime-local" class="form-control form-control-sm" :class="{ 'departure-compact-input': props.compact }"
+      :value="input" @change="onInput" />
+    <div class="d-flex" :class="props.compact ? 'departure-compact-presets' : 'gap-2 mt-2'" :role="props.compact ? 'group' : undefined">
+      <button v-for="p in PRESETS" :key="p.key" type="button" class="btn btn-sm btn-outline-secondary"
+        :class="{ active: isDeparture(p.hour), 'flex-fill': !props.compact }" :aria-pressed="isDeparture(p.hour)"
         @click="sunStore.setDeparture(tomorrowAt(p.hour))">
         {{ t(`routes.loop.${p.key}`) }}
       </button>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* En-tête : le champ et les deux raccourcis forment un seul bloc collé. */
+.departure-compact-input { width: 13.5rem; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.departure-compact-presets .btn { white-space: nowrap; border-radius: 0; margin-left: -1px; }
+.departure-compact-presets .btn:last-child { border-top-right-radius: var(--bs-border-radius-sm); border-bottom-right-radius: var(--bs-border-radius-sm); }
+</style>

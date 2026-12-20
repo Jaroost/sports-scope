@@ -107,14 +107,19 @@ describe('createScaledMarkerGroup', () => {
   it('ne s’emballe pas sur sa propre écriture', async () => {
     const e = el()
     s.group.add(e, [6.0, 46.5])
-    const spy = vi.spyOn(e.style, 'transform', 'set')
+    // happy-dom enveloppe `style` dans un proxy : on ne peut pas espionner son setter, on
+    // compte donc les mutations de l'attribut `style`.
+    let writes = 0
+    const watcher = new MutationObserver((records) => { writes += records.length })
+    watcher.observe(e, { attributes: true, attributeFilter: ['style'] })
 
     e.style.transform = 'translate(10px, 20px)'
     await flush()
     await flush()
+    watcher.disconnect()
 
     // Une seule réécriture par le groupe (la nôtre est ignorée à la passe suivante).
-    expect(spy).toHaveBeenCalledTimes(2)      // l'écriture du test + celle du groupe
+    expect(writes).toBe(2)      // l'écriture du test + celle du groupe
   })
 
   it('prend une échelle de 1 quand la carte n’en publie pas', async () => {

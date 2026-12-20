@@ -1991,6 +1991,13 @@ fr:
       hint: "Ombre du relief et des forêts OSM à l'heure de passage (vitesse moyenne de l'itinéraire). Arbres supposés hauts de 20 m, feuillus nus de novembre à mi-avril. Bâtiments et nuages non pris en compte."
       forest_unavailable: "Forêts indisponibles pour une partie du tracé : seul le relief compte."
       passage: "Passage à %{time}"
+    tooltip:
+      passage: "Passage estimé à %{time}"
+      sun: "Soleil"
+      wind: "Vent"
+      weather: "Météo"
+      way: "Type de voie"
+      closure: "Fermeture"
     layer_opacity: "Opacité des couches"
     layer_route_opacity: "Opacité du tracé"
     layer_readonly: "Lecture seule"

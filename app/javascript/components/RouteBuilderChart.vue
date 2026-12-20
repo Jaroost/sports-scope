@@ -494,26 +494,30 @@ async function render() {
               const i = item.dataIndex
               const grade = segmentGrades[i] != null ? segmentGrades[i] : segmentGrades[Math.max(0, i - 1)]
               const out = [`${t('routes.altitude')}: ${alt} m`]
+              const time = passageTime(i)
+              if (time) out.push(t('routes.tooltip.passage', { time }))
               if (grade != null) {
                 const sign = grade > 0 ? '+' : ''
                 out.push(`${t('routes.grade')}: ${sign}${(grade as number).toFixed(1)}%`)
               }
               const st = currentSunStates()
-              const time = st ? passageTime(i) : null
-              if (st && time) out.push(`${t('routes.sun.passage', { time })} · ${t(`routes.sun.state_${st[i]}`)}`)
+              if (st) out.push(`${t('routes.tooltip.sun')}: ${t(`routes.sun.state_${st[i]}`)}`)
               const wind = currentWindStates()
-              const windTime = wind ? passageTime(i) : null
-              if (wind && windTime) out.push(`${t('routes.sun.passage', { time: windTime })} · ${t(`routes.wind.state_${wind[i]}`)}`)
+              if (wind) out.push(`${t('routes.tooltip.wind')}: ${t(`routes.wind.state_${wind[i]}`)}`)
+              const weather = currentWeatherStates()
+              if (weather) {
+                const temp = weatherStore.exposure.value?.temps[i]
+                out.push(`${t('routes.tooltip.weather')}: ${t(`routes.weather.state_${weather[i]}`)}${temp != null ? ` · ${Math.round(temp)} °C` : ''}`)
+              }
               const surfaces = currentSurfaces()
               if (surfaces) out.push(`${t('routes.surface.layer')}: ${t(`routes.surface.${surfaces[Math.min(i, surfaces.length - 1)]}`)}`)
               const ways = currentWays()
-              if (ways) out.push(`${t('routes.surface.way_layer')}: ${t(`routes.surface.way_${ways[Math.min(i, ways.length - 1)]}`)}`)
-              const weather = currentWeatherStates()
-              const weatherTime = weather ? passageTime(i) : null
-              if (weather && weatherTime) {
-                const temp = weatherStore.exposure.value?.temps[i]
-                const tempText = temp != null ? ` · ${Math.round(temp)} °C` : ''
-                out.push(`${t('routes.sun.passage', { time: weatherTime })} · ${t(`routes.weather.state_${weather[i]}`)}${tempText}`)
+              if (ways) out.push(`${t('routes.tooltip.way')}: ${t(`routes.surface.way_${ways[Math.min(i, ways.length - 1)]}`)}`)
+              const distM = (selectionStore.cumDistKm[i] ?? item.parsed.x) * 1000
+              const closure = closureStore.hits.value?.find((h) => distM >= h.fromM && distM <= h.toM)
+              if (closure) {
+                const day = (md: [number, number]) => new Date(2000, md[0] - 1, md[1]).toLocaleDateString([], { day: 'numeric', month: 'short' })
+                out.push(`${t('routes.tooltip.closure')}: ${t(`routes.closures.level_${closure.level}`, { from: day(closure.from), to: day(closure.to) })}`)
               }
               return out
             },

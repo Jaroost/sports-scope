@@ -211,7 +211,7 @@ describe('routeLegs', () => {
     const r = await routeLegs([A], 'trekking', new AbortController().signal)
 
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(r).toEqual({ geometry: [], distanceM: 0, voiceHints: [], hasStraight: false })
+    expect(r).toEqual({ geometry: [], distanceM: 0, voiceHints: [], ways: [], hasStraight: false })
   })
 })
 

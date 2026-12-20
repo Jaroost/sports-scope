@@ -154,3 +154,56 @@ export function surfacePaintExpression(): any[] {
     SURFACE_COLORS.unknown,
   ]
 }
+
+/** Arêtes regroupées par type de voie, en features pour MapLibre. */
+export function buildWaySegments(coords: LngLat[], ways: WayType[]): any[] {
+  const features: any[] = []
+  let j = 0
+  while (j < coords.length - 1) {
+    const way = ways[j] ?? 'other'
+    let k = j + 1
+    while (k < coords.length - 1 && (ways[k] ?? 'other') === way) k++
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords.slice(j, k + 1) }, properties: { way } })
+    j = k
+  }
+  return features
+}
+
+export function wayPaintExpression(): any[] {
+  return [
+    'match', ['coalesce', ['get', 'way'], 'other'],
+    'road', WAY_COLORS.road, 'street', WAY_COLORS.street, 'cycleway', WAY_COLORS.cycleway,
+    'track', WAY_COLORS.track, 'path', WAY_COLORS.path,
+    WAY_COLORS.other,
+  ]
+}
+
+export interface Comfort {
+  /** Parts de la distance classée (hors tronçons sans voie connue, lignes droites comprises). */
+  calm: number
+  shared: number
+  busy: number
+  /** 0 (tout sur route) à 1 (tout à l'écart des routes). */
+  score: number
+}
+
+/**
+ * « Sérénité » du tracé : ce qui est à l'écart des routes (pistes cyclables, chemins,
+ * sentiers) pèse 1, les rues et petites routes 0,5, les routes (de la tertiaire à
+ * l'autoroute) 0. D'après la seule classe OSM : aucun comptage de trafic, ni vitesse.
+ * null si rien n'est classé.
+ */
+export function comfortOf(geom: Coord[], classes: EdgeClass[]): Comfort | null {
+  let calm = 0, shared = 0, busy = 0
+  for (let i = 0; i < classes.length; i++) {
+    const d = haversine(geom[i], geom[i + 1])
+    switch (classes[i].way) {
+      case 'cycleway': case 'track': case 'path': calm += d; break
+      case 'street': shared += d; break
+      case 'road': busy += d; break
+    }
+  }
+  const total = calm + shared + busy
+  if (total <= 0) return null
+  return { calm: calm / total, shared: shared / total, busy: busy / total, score: (calm + shared / 2) / total }
+}

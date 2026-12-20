@@ -1636,3 +1636,10 @@ export function activeClimb(
   }
   return null
 }
+
+/** Empreinte légère d'un tracé (nombre de sommets, premier, dernier, milieu) : sert à savoir si des données calculées pour un tracé valent encore pour celui d'aujourd'hui. */
+export function geometrySignature(geom: ReadonlyArray<ArrayLike<number>>): string {
+  if (!geom.length) return ''
+  const pt = (c: ArrayLike<number>) => `${c[0].toFixed(5)},${c[1].toFixed(5)}`
+  return `${geom.length}|${pt(geom[0])}|${pt(geom[geom.length >> 1])}|${pt(geom[geom.length - 1])}`
+}

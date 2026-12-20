@@ -7,6 +7,8 @@
 #   snowshoe   itinéraires en raquettes de swisstopo (ch.swisstopo-karto.schneeschuhrouten)
 #   nordic     pistes de ski de fond d'OpenStreetMap (piste:type=nordic), sur les extraits de sync.sh
 #
+# et, dans la table `road_closures`, les fermetures saisonnières des voies OSM (cf. closures_network).
+#
 # Chaque `kind` est rechargé séparément : l'échec de l'un laisse intact ce qui est déjà en base
 # pour lui, et pour les autres.
 #
@@ -109,6 +111,58 @@ nordic_network() {
   return $rc
 }
 
+# Fermetures saisonnières des voies OSM (access:conditional = no @ (Nov-May), seasonal…), dans la
+# table `road_closures` : le créateur les compare à la date de départ. Extrait par extrait.
+closures_network() {
+  local csv="$DIR/closures.csv" url name src part n=0
+  : > "$csv"
+  psql -q -v ON_ERROR_STOP=1 -d "$DB" <<-SQL || return 1
+	CREATE TABLE IF NOT EXISTS road_closures (
+	  min_lat double precision NOT NULL,
+	  max_lat double precision NOT NULL,
+	  min_lng double precision NOT NULL,
+	  max_lng double precision NOT NULL,
+	  mode    text NOT NULL,
+	  from_month integer NOT NULL,
+	  from_day   integer NOT NULL,
+	  to_month   integer NOT NULL,
+	  to_day     integer NOT NULL,
+	  approx     integer NOT NULL DEFAULT 0,
+	  highway    text NOT NULL,
+	  name       text,
+	  coords     text NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS road_closures_bbox_idx ON road_closures (min_lat);
+SQL
+  for url in ${REGIONS//,/ }; do
+    name=$(basename "$url" .osm.pbf)
+    src="$PBF_DIR/$name.osm.pbf"
+    [ -f "$src" ] || continue
+    part="$DIR/$name.closures"
+    if osmium tags-filter --overwrite -o "$part.pbf" "$src" \
+         w/access:conditional w/vehicle:conditional w/bicycle:conditional w/foot:conditional \
+         w/motor_vehicle:conditional w/seasonal=summer w/seasonal=winter \
+       && osmium export --overwrite -f geojsonseq --geometry-types=linestring -o "$part.geojsonseq" "$part.pbf" \
+       && python3 /closures_segments.py < "$part.geojsonseq" >> "$csv"; then
+      n=$(( n + 1 ))
+    else
+      log "ECHEC fermetures $name"; failed=1
+    fi
+    rm -f "$part.pbf" "$part.geojsonseq"
+  done
+  [ "$n" -gt 0 ] || { log "ECHEC closures : aucun extrait exploitable"; rm -f "$csv"; return 1; }
+  # Une voie à cheval sur deux extraits frontaliers est présente deux fois.
+  sort -u "$csv" -o "$csv"
+  psql -q -v ON_ERROR_STOP=1 -d "$DB" <<-SQL || { rm -f "$csv"; return 1; }
+	BEGIN;
+	DELETE FROM road_closures;
+	\\copy road_closures (min_lat, max_lat, min_lng, max_lng, mode, from_month, from_day, to_month, to_day, approx, highway, name, coords) FROM '$csv' WITH (FORMAT csv)
+	COMMIT;
+SQL
+  log "closures : $(wc -l < "$csv") fermetures chargées dans $DB"
+  rm -f "$csv"
+}
+
 # Exécute « $2… » en le reportant comme étape $1 de la page d'administration.
 tracked() {
   local step=$1; shift
@@ -123,5 +177,6 @@ tracked snowshoe swisstopo_network snowshoe https://data.geo.admin.ch/ch.swissto
 tracked ski swisstopo_network ski https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip \
   ski_network_2056.gpkg ski
 if [ -n "$REGIONS" ]; then tracked nordic nordic_network; else ss_step nordic skipped "aucun extrait"; fi
+if [ -n "$REGIONS" ]; then tracked closures closures_network; else ss_step closures skipped "aucun extrait"; fi
 
 exit "$failed"

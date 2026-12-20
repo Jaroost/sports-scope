@@ -17,10 +17,14 @@ import { selectionStore } from '../stores/selectionStore'
 import { sunStore } from '../stores/sunStore'
 import { windStore } from '../stores/windStore'
 import { buildWindSegments, windPaintExpression, WIND_COLORS, WIND_STATES } from '../windExposure'
+import { buildWeatherSegments, weatherPaintExpression, WEATHER_COLORS, WEATHER_STATES } from '../weatherExposure'
+import { weatherStore } from '../stores/weatherStore'
 import DepartureField from './DepartureField.vue'
 import { exploredStore } from '../stores/exploredStore'
 import { surfaceStore } from '../stores/surfaceStore'
-import { buildSurfaceSegments, surfacePaintExpression, SURFACES, SURFACE_COLORS } from '../surfaces'
+import { closureStore } from '../stores/closureStore'
+import { heatmapStore, HEATMAP_MIN_ZOOM } from '../stores/heatmapStore'
+import { buildSurfaceSegments, surfacePaintExpression, SURFACES, SURFACE_COLORS, buildWaySegments, wayPaintExpression, WAY_TYPES, WAY_COLORS } from '../surfaces'
 import { buildSunSegments, sunPaintExpression, SUN_COLORS, SUN_STATES } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
 import type { Place } from '../stores/placesStore'
@@ -636,6 +640,7 @@ async function initMap() {
         props.state.viewBounds = { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }
       }
       mapInstance.on('moveend', publishView)
+      mapInstance.on('moveend', refreshHeatmap)
       mapInstance.on('zoomend', () => updateCoverageLayer())
       publishView()
       // Facteur d'échelle des marqueurs, publié pour le CSS ET pour les groupes de
@@ -683,6 +688,24 @@ function installRouteLayer() {
     })
     mapInstance.addLayer({ id: 'builder-route-line', type: 'line', source: 'builder-route-graded', layout: ROUTE_LINE_LAYOUT, paint: { 'line-color': gradePaintExpression(), 'line-width': 5, 'line-opacity': props.state.routeOpacity } })
   }
+  // « Mes sorties » : carte de chaleur des cellules déjà roulées, sous le tracé (cf. heatmapStore).
+  if (!mapInstance.getSource('builder-heatmap')) {
+    mapInstance.addSource('builder-heatmap', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    mapInstance.addLayer({
+      id: 'builder-heatmap-layer', type: 'heatmap', source: 'builder-heatmap',
+      paint: {
+        'heatmap-weight': ['interpolate', ['linear'], ['get', 'n'], 1, 0.3, 10, 1],
+        'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 15, 1.6],
+        'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 9, 5, 12, 9, 15, 18, 18, 40],
+        'heatmap-opacity': 0.75,
+        'heatmap-color': [
+          'interpolate', ['linear'], ['heatmap-density'],
+          0, 'rgba(124, 58, 237, 0)', 0.15, 'rgba(124, 58, 237, 0.45)', 0.45, 'rgba(219, 39, 119, 0.7)',
+          0.75, 'rgba(249, 115, 22, 0.85)', 1, 'rgba(250, 204, 21, 0.95)',
+        ],
+      },
+    }, mapInstance.getLayer('builder-route-border') ? 'builder-route-border' : undefined)
+  }
   // Tronçons « libres » : tracés en ligne droite (beeline) entre points, rendus en
   // traitillé pour les distinguer du tracé routé. La géométrie droite est exclue de
   // la source graduée (applyColorMode) pour que le pointillé reste lisible.
@@ -693,6 +716,19 @@ function installRouteLayer() {
   if (!mapInstance.getSource('builder-divergent')) {
     mapInstance.addSource('builder-divergent', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     mapInstance.addLayer({ id: 'builder-divergent-line', type: 'line', source: 'builder-divergent', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#d62828', 'line-width': 4, 'line-dasharray': [1.4, 1.4] } })
+  }
+  // Fermetures saisonnières : la portion du tracé concernée, en pointillé rouge (orangé quand
+  // les dates sont estimées), au-dessus du tracé (cf. roadClosures.ts).
+  if (!mapInstance.getSource('builder-closures')) {
+    mapInstance.addSource('builder-closures', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    mapInstance.addLayer({
+      id: 'builder-closures-line', type: 'line', source: 'builder-closures',
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': ['match', ['get', 'level'], 'closed', '#d62828', '#f59e0b'],
+        'line-width': 6, 'line-dasharray': [1.2, 1.2],
+      },
+    })
   }
   if (!mapInstance.getSource('builder-route-selected')) {
     mapInstance.addSource('builder-route-selected', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } } })
@@ -960,10 +996,14 @@ function applyColorMode() {
     ? sunStore.states.value : null
   const windStates = props.state.colorMode === 'wind' && windStore.states.value?.length === geom.length
     ? windStore.states.value : null
+  const weatherStates = props.state.colorMode === 'weather' && weatherStore.states.value?.length === geom.length
+    ? weatherStore.states.value : null
   const exploredFlags = props.state.colorMode === 'explored' && exploredStore.flags.value?.length === geom.length - 1
     ? exploredStore.flags.value : null
   const surfaces = props.state.colorMode === 'surface' && surfaceStore.classes.value?.length === geom.length - 1
     ? surfaceStore.classes.value.map((c) => c.surface) : null
+  const ways = props.state.colorMode === 'way' && surfaceStore.classes.value?.length === geom.length - 1
+    ? surfaceStore.classes.value.map((c) => c.way) : null
   const routedFeatures: any[] = []
   const straightFeatures: any[] = []
   let paint: any = routePrefs().color
@@ -972,8 +1012,10 @@ function applyColorMode() {
     if (gradeMode) paint = gradePaintExpression()
     else if (sunStates) paint = sunPaintExpression()
     else if (windStates) paint = windPaintExpression()
+    else if (weatherStates) paint = weatherPaintExpression()
     else if (exploredFlags) paint = ['case', ['==', ['get', 'explored'], 1], EXPLORED_NEW_COLOR, EXPLORED_OLD_COLOR]
     else if (surfaces) paint = surfacePaintExpression()
+    else if (ways) paint = wayPaintExpression()
     const flags = straightEdgeFlags()
     const altitudes = geom.map((c) => c[2])
     const distances = [0]
@@ -997,10 +1039,14 @@ function applyColorMode() {
           target.push(...buildSunSegments(sub, sunStates.slice(j, k + 1)))
         } else if (windStates) {
           target.push(...buildWindSegments(sub, windStates.slice(j, k + 1)))
+        } else if (weatherStates) {
+          target.push(...buildWeatherSegments(sub, weatherStates.slice(j, k + 1)))
         } else if (exploredFlags) {
           target.push(...buildExploredEdges(sub, exploredFlags.slice(j, k)))
         } else if (surfaces) {
           target.push(...buildSurfaceSegments(sub, surfaces.slice(j, k)))
+        } else if (ways) {
+          target.push(...buildWaySegments(sub, ways.slice(j, k)))
         } else {
           target.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: sub }, properties: {} })
         }
@@ -1083,6 +1129,44 @@ function updateSelectionLayer() {
   // doit donc surligner la voie correspondante et pas le milieu des deux.
   src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: displayCoords(lo, hi) } })
 }
+
+function updateHeatmapLayer() {
+  const src = mapInstance?.getSource('builder-heatmap')
+  if (!src) return
+  src.setData({
+    type: 'FeatureCollection',
+    features: heatmapStore.points.value.map((p) => ({
+      type: 'Feature', properties: { n: p.n }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
+    })),
+  })
+}
+watch(heatmapStore.points, () => updateHeatmapLayer())
+
+function refreshHeatmap() {
+  if (!mapInstance || !heatmapStore.active.value) return
+  const b = mapInstance.getBounds()
+  heatmapStore.refresh([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], mapInstance.getZoom())
+}
+
+function toggleHeatmap() {
+  heatmapStore.setActive(!heatmapStore.active.value)
+  refreshHeatmap()
+}
+// Un autre sport n'a pas les mêmes sorties.
+watch(routeStore.sport, () => { heatmapStore.invalidate(); refreshHeatmap() })
+onBeforeUnmount(() => heatmapStore.setActive(false))
+
+function updateClosureLayer() {
+  const src = mapInstance?.getSource('builder-closures')
+  if (!src) return
+  src.setData({
+    type: 'FeatureCollection',
+    features: (closureStore.hits.value ?? []).map((h) => ({
+      type: 'Feature', properties: { level: h.level }, geometry: { type: 'LineString', coordinates: h.line },
+    })),
+  })
+}
+watch(closureStore.hits, () => updateClosureLayer())
 
 function updateDivergentLayer() {
   if (!mapInstance) return
@@ -2764,7 +2848,7 @@ function applyMapStyle(id: string) {
   mapInstance.setStyle(mapStyleFor(id), { diff: false })
   mapInstance.once('style.load', () => {
     installRouteLayer(); installOverlays(); updateCoverageLayer()
-    updateRouteLayer(); updateDivergentLayer(); updateSelectionLayer(); updateMeasureLayer(); installClimbMarkers(); installPlaceMarkers(); installSavedPoiMarkers()
+    updateRouteLayer(); updateDivergentLayer(); updateClosureLayer(); updateHeatmapLayer(); updateSelectionLayer(); updateMeasureLayer(); installClimbMarkers(); installPlaceMarkers(); installSavedPoiMarkers()
     reinstallLocation()
     reinstallRadar()
     if (props.state.is3D) {
@@ -2999,7 +3083,12 @@ function toggleSurface() {
   applyColorMode()
 }
 
-watch(surfaceStore.classes, () => { if (props.state.colorMode === 'surface') applyColorMode() })
+function toggleWay() {
+  props.state.colorMode = props.state.colorMode === 'way' ? 'none' : 'way'
+  applyColorMode()
+}
+
+watch(surfaceStore.classes, () => { if (props.state.colorMode === 'surface' || props.state.colorMode === 'way') applyColorMode() })
 
 // Coloration vent de face / de côté / de dos, exclusive avec les précédentes.
 function toggleWind() {
@@ -3026,6 +3115,22 @@ const sunSummaryParts = computed(() => {
     .filter((k) => s[k] >= 0.005)
     .map((k) => ({ key: k, color: SUN_COLORS[k], pct: Math.round(s[k] * 100) }))
 })
+
+function toggleWeather() {
+  props.state.colorMode = props.state.colorMode === 'weather' ? 'none' : 'weather'
+  applyColorMode()
+}
+
+const weatherSummaryParts = computed(() => {
+  const s = weatherStore.exposure.value?.shares
+  if (!s) return []
+  return WEATHER_STATES
+    .filter((k) => s[k] >= 0.005)
+    .map((k) => ({ key: k, color: WEATHER_COLORS[k], pct: Math.round(s[k] * 100) }))
+})
+watch(() => props.state.colorMode, (mode) => weatherStore.setActive(mode === 'weather'), { immediate: true })
+watch(weatherStore.exposure, () => { if (props.state.colorMode === 'weather') applyColorMode() })
+onBeforeUnmount(() => weatherStore.setActive(false))
 
 watch(() => props.state.colorMode, (mode) => sunStore.setActive(mode === 'sun'), { immediate: true })
 watch(sunStore.states, () => { if (props.state.colorMode === 'sun') applyColorMode() })
@@ -3310,12 +3415,26 @@ defineExpose({
           </li>
           <li>
             <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: state.colorMode === 'way' }" @click="toggleWay">
+              <i class="fa-solid" :class="state.colorMode === 'way' ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-signs-post fa-fw" aria-hidden="true"></i>{{ t('routes.surface.way_layer') }}
+            </button>
+          </li>
+          <li v-if="state.colorMode === 'way'">
+            <div class="dropdown-item-text px-3 py-1 small d-flex flex-wrap gap-2" style="max-width: 18rem; white-space: normal;">
+              <span v-for="k in WAY_TYPES" :key="k" class="d-inline-flex align-items-center gap-1">
+                <span class="sun-swatch" :style="{ background: WAY_COLORS[k] }"></span>{{ t(`routes.surface.way_${k}`) }}
+              </span>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
               :class="{ active: state.showTurns }" @click="toggleTurns">
               <i class="fa-solid" :class="state.showTurns ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
               <i class="fa-solid fa-diamond-turn-right fa-fw" aria-hidden="true"></i>{{ t('routes.layer_turns') }}
             </button>
           </li>
-          <li v-if="sunStore.needed.value || windStore.needed.value">
+          <li v-if="sunStore.needed.value || windStore.needed.value || weatherStore.needed.value">
             <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">
               <DepartureField id="route-departure-input" />
             </div>
@@ -3351,11 +3470,51 @@ defineExpose({
           </li>
           <li>
             <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: state.colorMode === 'weather' }" @click="toggleWeather">
+              <i class="fa-solid" :class="state.colorMode === 'weather' ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-cloud-sun-rain fa-fw" aria-hidden="true"></i>{{ t('routes.weather.layer') }}
+              <span v-if="state.colorMode === 'weather' && weatherStore.loading.value" class="spinner-border spinner-border-sm ms-auto" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li v-if="state.colorMode === 'weather'">
+            <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">
+              <template v-if="weatherStore.exposure.value">
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  <span v-for="p in weatherSummaryParts" :key="p.key" class="d-inline-flex align-items-center gap-1">
+                    <span class="sun-swatch" :style="{ background: p.color }"></span>{{ t(`routes.weather.state_${p.key}`) }} {{ p.pct }} %
+                  </span>
+                </div>
+                <div v-if="weatherStore.exposure.value.tempMin != null" class="mt-1">
+                  {{ t('routes.weather.temp', { min: Math.round(weatherStore.exposure.value.tempMin), max: Math.round(weatherStore.exposure.value.tempMax ?? 0) }) }}
+                </div>
+                <div v-if="weatherStore.exposure.value.shares.storm > 0" class="mt-1 fw-semibold text-danger">{{ t('routes.weather.storm_warning') }}</div>
+              </template>
+              <div v-if="weatherStore.unavailable.value" class="text-warning-emphasis mt-1">{{ t('routes.weather.unavailable') }}</div>
+              <div class="text-muted mt-1">{{ t('routes.weather.hint') }}</div>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
               :class="{ active: state.colorMode === 'explored' }" @click="toggleExplored">
               <i class="fa-solid" :class="state.colorMode === 'explored' ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
               <i class="fa-solid fa-compass fa-fw" aria-hidden="true"></i>{{ t('routes.explored.layer') }}
               <span v-if="state.colorMode === 'explored' && exploredStore.loading.value" class="spinner-border spinner-border-sm ms-auto" aria-hidden="true"></span>
             </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+              :class="{ active: heatmapStore.active.value }" @click="toggleHeatmap">
+              <i class="fa-solid" :class="heatmapStore.active.value ? 'fa-square-check' : 'fa-square'" aria-hidden="true"></i>
+              <i class="fa-solid fa-fire fa-fw" aria-hidden="true"></i>{{ t('routes.heatmap.layer') }}
+              <span v-if="heatmapStore.active.value && heatmapStore.loading.value" class="spinner-border spinner-border-sm ms-auto" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li v-if="heatmapStore.active.value">
+            <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">
+              <div v-if="heatmapStore.unavailable.value" class="text-warning-emphasis">{{ t('routes.heatmap.unavailable') }}</div>
+              <div v-else-if="heatmapStore.tooFar.value" class="text-warning-emphasis">{{ t('routes.heatmap.too_far', { zoom: HEATMAP_MIN_ZOOM }) }}</div>
+              <div class="text-muted mt-1">{{ t('routes.heatmap.hint') }}</div>
+            </div>
           </li>
           <li v-if="state.colorMode === 'explored'">
             <div class="dropdown-item-text px-3 py-1 small" style="max-width: 18rem; white-space: normal;">

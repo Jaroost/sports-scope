@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import RouteSurfaceBar from './RouteSurfaceBar.vue'
+import RouteSupply from './RouteSupply.vue'
+import RouteClosures from './RouteClosures.vue'
 import { speedModelFor } from '../stores/speedModelStore'
 import { ref, computed, nextTick } from 'vue'
 import { t } from '../i18n'
@@ -283,6 +285,8 @@ const routeLoad = computed(() => {
       </button>
 
       <RouteSurfaceBar />
+      <RouteClosures />
+      <RouteSupply />
 
       <!-- Lieux -->
       <template v-if="placesStore.relevantPlaces.value.length || placesStore.isFetchingPlaces.value || placesStore.placesFetchFailed.value">

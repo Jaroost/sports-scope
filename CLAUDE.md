@@ -8,10 +8,6 @@
 - **Gestionnaire de paquets JS** : pnpm 9
 - **Environnement de développement** : Docker (le projet tourne dans des containers)
 
-## Tests
-
-Ne pas écrire de tests (Ruby, TS, ou côté dépôt voisin `sports-scope-companion`), même temporaires ou jetables pour sonder un comportement, et ne pas lancer la suite de tests existante — sauf demande explicite de l'utilisateur dans les deux cas.
-
 ## Démarrage
 
 Le projet tourne dans Docker — on ne peut pas lancer `rails` ou `bundle` directement depuis le terminal hôte (ruby du système trop vieux). Utiliser les containers Docker pour exécuter des commandes Rails.
@@ -966,3 +962,30 @@ demande de le faire porter deux couples paquet/empreintes.
 - **Revêtements** (`surfaces.ts`, `stores/surfaceStore.ts`) : tags OSM des `messages` BRouter,
   rattachés au tracé par proximité ; lignes droites et chemins swisstopo = « inconnu ». Barre des
   parts dans les statistiques, et bande par kilomètre au pied du profil d'altitude.
+
+## Créateur : ravitaillement, voies, météo, fermetures, chaleur, FIT
+
+- **Trous de ravitaillement** (`resupply.ts`, `stores/supplyStore.ts`, `RouteSupply.vue`, liseré orangé
+  dans `RouteBuilderChart.vue`) : tronçons sans eau / commerce / restauration (`SUPPLY_TYPES`) à portée du
+  tracé, seuil par sport. S'appuie sur les lieux recherchés **à l'enregistrement** (`placesStore`) :
+  les catégories de ravitaillement sont toujours demandées, même coupées dans le profil, et
+  `placesStore.loadedFor` (empreinte `geometrySignature`) invalide l'analyse quand le tracé change.
+- **Type de voie et sérénité** : mode de coloration `way` + bande au pied du profil
+  (`surfaceStore.wayBand`) ; `comfortOf` (`surfaces.ts`) = part à l'écart des routes (rues pour moitié),
+  d'après la seule classe OSM.
+- **Météo** : mode `weather` (`weatherExposure.ts`, `stores/weatherStore.ts`). Même prévision que le vent
+  (`/api/route_wind` v2 : + température, pluie, code WMO ; requête partagée dans `windExposure.ts`).
+- **Comparateur de variantes** (`RouteAlternativesDialog.vue`, `variantMetrics.ts`) : durée, revêtement,
+  sérénité immédiats (tags BRouter gardés dans `RouteAlternative.classes`) ; routes nouvelles, vent de face
+  et soleil arrivent par le réseau, un tracé après l'autre.
+- **Fermetures saisonnières** : `deploy/osm-pois/closures_segments.py` (appelé par `ski.sh`, étape
+  `closures` du périmètre `winter`) → table `road_closures` → `RoadClosure` → `/api/road_closures?bbox=`
+  → `roadClosures.ts` (appariement géométrique, date = départ du menu Affichage) → `closureStore`.
+  Seules les restrictions datées au mois sont retenues (`seasonal=summer|winter` et « winter » : dates
+  estimées, `approx`). Aucune alerte pour les sports de neige. BRouter n'expose pas ces tags.
+  Forcer : `docker compose exec poi-sync /ski.sh`.
+- **Mes sorties** (`PersonalHeatmap`, `/api/heatmap`, `stores/heatmapStore.ts`) : comptage des cellules
+  de `track_cells` du sport, mis en cache par `UserActivities.data_version`, agrégé selon l'emprise ;
+  couche `heatmap` MapLibre sous le tracé, à partir du zoom 9.
+- **Export FIT** (`fitCourse.ts`, menu Exporter) : parcours avec cols, ravitaillement à ≤ 150 m et virages
+  (`voiceHints`, swisstopo compris), 200 points de course au plus, noms ≤ 15 octets (`routes.fit_cue.*`).

@@ -2,6 +2,9 @@ import { BROUTER_URL } from './brouter'
 import { brouterProfileQuery } from './routingProfile'
 import { computeGainLoss, haversine } from './routeHelpers'
 import type { Coord, LngLat } from './routeHelpers'
+import { parseRuns } from './routingDebug'
+import { classifyEdges } from './surfaces'
+import type { EdgeClass } from './surfaces'
 
 // Une variante de tracé pour un tronçon : la géométrie routée par BRouter entre les
 // deux extrémités de la sélection, avec ses statistiques. `idx` est l'alternativeidx
@@ -13,6 +16,9 @@ export interface RouteAlternative {
   distanceM: number
   gainM: number
   lossM: number
+  // Revêtement et type de voie de chaque arête de `coords`, d'après les tags OSM que
+  // BRouter renvoie (comparaison des variantes). Absent si la réponse n'en portait pas.
+  classes?: EdgeClass[]
 }
 
 // BRouter accepte alternativeidx 0..3 : 0 est l'itinéraire « optimal » (sert de
@@ -98,9 +104,11 @@ async function fetchOne(
   const coords = raw.map((c: number[]) => [c[0], c[1], c.length > 2 ? c[2] : null]) as Coord[]
   const trackLen = parseFloat(feature.properties?.['track-length'] || '0')
   const { gain, loss } = computeGainLoss(coords)
+  const runs = parseRuns(coords, feature.properties?.messages)
   return {
     idx,
     coords,
+    classes: runs.length ? classifyEdges(coords, runs.map(({ coords: c, tags }) => ({ coords: c, tags }))) : undefined,
     distanceM: Number.isFinite(trackLen) && trackLen > 0 ? trackLen : 0,
     gainM: gain,
     lossM: loss,

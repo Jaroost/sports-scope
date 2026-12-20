@@ -28,7 +28,15 @@ const MAX_POINTS = 24
 const HEADING_SPAN_M = 60
 const RAD = Math.PI / 180
 
-interface Series { times: number[]; speed: Array<number | null>; direction: Array<number | null> }
+export interface Series {
+  times: number[]
+  speed: Array<number | null>
+  direction: Array<number | null>
+  /** °C, mm/h et code météo WMO : absents d'une réponse ancienne. */
+  temp?: Array<number | null>
+  precip?: Array<number | null>
+  code?: Array<number | null>
+}
 
 export interface WindField {
   /** Distance le long du tracé de référence et position de chaque point de prévision. */
@@ -78,17 +86,32 @@ export async function fetchWindField(
   // Une heure de marge pour l'interpolation en fin de parcours.
   const end = new Date(departure.valueOf() + (durationS + 3600) * 1000)
   const points = at.map((p) => `${p[1].toFixed(2)},${p[0].toFixed(2)}`).join(';')
+  const url = `/api/route_wind?points=${points}&from=${isoDay(departure)}&to=${isoDay(end)}`
   try {
-    const res = await fetch(`/api/route_wind?points=${points}&from=${isoDay(departure)}&to=${isoDay(end)}`, {
-      signal, headers: { Accept: 'application/json' },
-    })
-    if (res.status !== 200) return null
-    const series: Series[] = (await res.json()).series
-    return { points: series.map((s, i) => ({ at: at[i], series: s })) }
+    // Le vent et la météo lisent la même prévision : une seule requête pour les deux.
+    const series = await sharedForecast(url)
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
+    return series ? { points: series.map((s, i) => ({ at: at[i], series: s })) } : null
   } catch (e: any) {
     if (e?.name === 'AbortError') throw e
     return null
   }
+}
+
+const FORECAST_TTL_MS = 60_000
+const forecasts = new Map<string, { at: number; promise: Promise<Series[] | null> }>()
+
+function sharedForecast(url: string): Promise<Series[] | null> {
+  const hit = forecasts.get(url)
+  if (hit && Date.now() - hit.at < FORECAST_TTL_MS) return hit.promise
+  const promise = fetch(url, { headers: { Accept: 'application/json' } })
+    .then(async (res) => (res.status === 200 ? ((await res.json()).series as Series[]) : null))
+    .catch(() => null)
+  forecasts.set(url, { at: Date.now(), promise })
+  // Un échec ne reste pas en mémoire : le prochain essai refait la requête.
+  promise.then((r) => { if (!r) forecasts.delete(url) })
+  if (forecasts.size > 8) forecasts.delete(forecasts.keys().next().value as string)
+  return promise
 }
 
 /** Vecteur « d'où vient le vent » (est, nord) interpolé à l'instant `t` (s epoch). */

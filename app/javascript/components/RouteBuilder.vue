@@ -10,7 +10,13 @@ import { pinSpeedModel } from '../stores/speedModelStore'
 import type { RouteSnapshot } from '../stores/routeHistory'
 import { selectionStore } from '../stores/selectionStore'
 import { placesStore } from '../stores/placesStore'
+import { surfaceStore } from '../stores/surfaceStore'
+import { sunStore } from '../stores/sunStore'
 import { POI_CATEGORIES, isPointType, categoryForType } from '../poiCategories'
+import { SUPPLY_CATEGORY_KEYS } from '../resupply'
+import { geometrySignature, displayClimbName } from '../routeHelpers'
+import { buildFitCourse, COURSE_POINT } from '../fitCourse'
+import type { CoursePointInput } from '../fitCourse'
 import { haversine, buildDistancesM, buildVertexGrid, densifyGeometry, formatDuration, formatDistancePrecise, geomIdxForKm, computeGainLoss, turnsFromVoiceHints, detectTurnAnomalies, detectUturnAnomalies, UTURN_ACCEPT_RADIUS_M, nearestGeomIndex, projectOnRoute, shareVersionParam, fillDefaultClimbNames } from '../routeHelpers'
 import { routeElevations } from '../terrainTiles'
 import type { Coord, LngLat, TurnAnomaly } from '../routeHelpers'
@@ -381,6 +387,9 @@ async function fetchImportantPlaces() {
   // placesStore.relevantPlaces/presentCategories/filteredPlaces), pas leur recherche.
   const types = POI_CATEGORIES.filter((c) => placesStore.search[c.key]).map((c) => c.key)
   if (!types.includes('localities')) types.push('localities')
+  // Idem pour le ravitaillement (eau, commerces) : l'analyse des trous (supplyStore) en a
+  // besoin même si l'affichage de ces catégories est coupé dans le profil.
+  for (const key of SUPPLY_CATEGORY_KEYS) if (!types.includes(key)) types.push(key)
   placesStore.isFetchingPlaces.value = true
   placesStore.placesFetchFailed.value = false
 
@@ -445,6 +454,7 @@ async function fetchImportantPlaces() {
     results.sort((a, b) => a.distanceM - b.distanceM)
     if (token !== placesStore.token) return
     placesStore.importantPlaces.value = results
+    placesStore.loadedFor.value = geometrySignature(geom)
   } catch {
     if (token !== placesStore.token) return
     placesStore.placesFetchFailed.value = true
@@ -1138,6 +1148,81 @@ function exportGpx() {
   window.location.href = `/api/routes/${routeStore.currentId.value}/gpx`
 }
 
+// Parcours FIT (Garmin, Wahoo, Hammerhead) : le tracé avec ses points de course — cols,
+// eau et ravitaillement à portée, virages annoncés par la navigation (indications BRouter et
+// embranchements swisstopo, déjà fondus dans voiceHints). Construit dans le navigateur, d'après
+// ce qu'on voit à l'écran : pas besoin d'enregistrer d'abord.
+const FIT_MAX_POINTS = 200
+const FIT_SUPPLY_MAX = 50
+const FIT_SUPPLY_RADIUS_M = 150
+const FIT_SUPPLY_TYPE: Record<string, number> = {
+  water: COURSE_POINT.water, food: COURSE_POINT.food, bakery: COURSE_POINT.food, supermarket: COURSE_POINT.food,
+}
+
+function fitTurnType(turn: ReturnType<typeof turnsFromVoiceHints>[number]): number {
+  const left = turn.direction === 'left'
+  switch (turn.kind) {
+    case 'slight': return left ? COURSE_POINT.slightLeft : COURSE_POINT.slightRight
+    case 'sharp': return left ? COURSE_POINT.sharpLeft : COURSE_POINT.sharpRight
+    case 'keep': return left ? COURSE_POINT.leftFork : COURSE_POINT.rightFork
+    case 'uturn': return COURSE_POINT.uTurn
+    case 'roundabout': return COURSE_POINT.generic
+    default: return left ? COURSE_POINT.left : COURSE_POINT.right
+  }
+}
+
+// Nom du point de course : les compteurs en gardent 15 octets, d'où des libellés dédiés.
+function fitTurnName(turn: ReturnType<typeof turnsFromVoiceHints>[number]): string {
+  if (turn.kind === 'roundabout') return t('routes.fit_cue.roundabout', { exit: turn.exitNumber ?? 0 })
+  if (turn.kind === 'uturn') return t('routes.fit_cue.uturn')
+  const prefix = turn.kind === 'slight' ? 'slight_' : turn.kind === 'sharp' ? 'sharp_' : turn.kind === 'keep' ? 'keep_' : ''
+  return t(`routes.fit_cue.${prefix}${turn.direction}`)
+}
+
+function fitCoursePoints(): CoursePointInput[] {
+  const geom = routeStore.geometry.value
+  const cum = buildDistancesM(geom)
+  const summits: CoursePointInput[] = []
+  const localities = placesStore.importantPlaces.value.filter((p) => categoryForType(p.type)?.key === 'localities')
+  for (const climb of routeStore.detectedClimbs.value) {
+    const p = geom[climb.endIdx]
+    if (p) summits.push({ distM: cum[climb.endIdx], lng: p[0], lat: p[1], type: COURSE_POINT.summit, name: displayClimbName(climb, localities) })
+  }
+  // On ne sort que des ravitaillements trouvés à l'enregistrement pour CE tracé.
+  const supply: CoursePointInput[] = placesStore.loadedFor.value === geometrySignature(geom)
+    ? placesStore.importantPlaces.value
+      .filter((p) => FIT_SUPPLY_TYPE[p.type] != null && p.distFromRouteM <= FIT_SUPPLY_RADIUS_M)
+      .slice(0, FIT_SUPPLY_MAX)
+      .map((p) => ({ distM: p.distanceM, lng: p.lng, lat: p.lat, type: FIT_SUPPLY_TYPE[p.type], name: p.name || t(`routes.supply.type_${p.type}`) }))
+    : []
+  const turns: CoursePointInput[] = turnsFromVoiceHints(routeStore.voiceHints.value, geom, cum).map((turn) => (
+    { distM: turn.distM, lng: geom[turn.idx][0], lat: geom[turn.idx][1], type: fitTurnType(turn), name: fitTurnName(turn) }
+  ))
+  // Les compteurs plafonnent le nombre de points : cols d'abord, puis ravitaillement, puis virages.
+  return [...summits, ...supply, ...turns].slice(0, FIT_MAX_POINTS)
+}
+
+function exportFit() {
+  const geom = routeStore.geometry.value
+  if (geom.length < 2) return
+  const bytes = buildFitCourse({
+    name: routeStore.name.value,
+    sport: routeStore.sport.value,
+    coords: geom,
+    times: routeStore.passageSeconds.value,
+    start: sunStore.departure.value,
+    points: fitCoursePoints(),
+  })
+  const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.ant.fit' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${(routeStore.name.value || 'route').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'route'}.fit`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
 // ─── Navigation ─────────────────────────────────────────────────────────────────
 
 // Le jeton de navigation : prop de partage en lecture seule, sinon celui de
@@ -1360,6 +1445,9 @@ const menuGroups = computed<MenuGroup[]>(() => {
   if (canExportGpx()) {
     exportItems.push({ key: 'gpx', icon: 'fa-solid fa-download', label: t('routes.export_gpx'), run: exportGpx })
   }
+  if (routeStore.hasGeometry.value) {
+    exportItems.push({ key: 'fit', icon: 'fa-solid fa-stopwatch', label: t('routes.export_fit'), hint: t('routes.export_fit_hint'), run: exportFit })
+  }
   if (routeStore.waypoints.value.length >= 2) {
     exportItems.push({ key: 'komoot', icon: 'fa-solid fa-person-biking', label: t('routes.open_in_komoot'), run: openInKomoot })
   }
@@ -1509,6 +1597,14 @@ const alternativesWidenNote = ref<string | null>(null)
 const alternativesError = ref<string | null>(null)
 // Géométrie du tronçon actuel, tracée en référence dans la dialogue des variantes.
 const altCurrentCoords = ref<Coord[]>([])
+// Revêtement et type de voie du même tronçon (surfaceStore), quand ils sont calculés.
+const altCurrentClasses = computed(() => {
+  const classes = surfaceStore.classes.value
+  const b = altBoundsRef.value
+  if (!classes || !b || classes.length !== routeStore.geometry.value.length - 1) return null
+  return classes.slice(b.lo, b.hi)
+})
+const altBoundsRef = ref<{ lo: number; hi: number } | null>(null)
 // Sport / profil de routage utilisés pour CE tronçon : initialisés sur ceux de
 // l'itinéraire, mais modifiables dans la dialogue (p. ex. chercher un raccourci en
 // sentier sur un parcours vélo) sans toucher aux réglages de l'itinéraire.
@@ -1571,6 +1667,7 @@ async function searchAlternatives() {
 
   const token = ++altToken
   altBounds = { lo: loI, hi: hiI }
+  altBoundsRef.value = altBounds
   alternatives.value = []
   alternativesError.value = null
   alternativesWidenNote.value = null
@@ -1684,6 +1781,7 @@ function cancelAlternatives() {
   alternativesWidening.value = false
   altCurrentCoords.value = []
   altBounds = null
+  altBoundsRef.value = null
   altFound = []
   altEndpoints = null
   altWidenStep.value = 0
@@ -2305,6 +2403,7 @@ watch(routeStore.geometry, (newGeom) => {
   if (newGeom.length < 2) {
     placesStore.token++
     placesStore.importantPlaces.value = []
+    placesStore.loadedFor.value = null
     placesStore.isFetchingPlaces.value = false
     placesStore.placesFetchFailed.value = false
   }
@@ -2987,6 +3086,7 @@ onBeforeUnmount(() => {
         v-if="showAlternativesDialog"
         :alternatives="alternatives"
         :current-coords="altCurrentCoords"
+        :current-classes="altCurrentClasses"
         :map-style-id="state.mapStyleId"
         :sport="altSport"
         :profile="altProfile"

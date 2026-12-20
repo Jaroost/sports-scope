@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { routeStore } from './routeStore'
 import { routeLegs } from '../brouterLegs'
-import { classifyEdges, shares } from '../surfaces'
+import { classifyEdges, comfortOf, shares } from '../surfaces'
 import type { EdgeClass } from '../surfaces'
 
 // Revêtements et types de voie du tracé du créateur, partagés entre les statistiques et la
@@ -17,9 +17,16 @@ class SurfaceStore {
 
   // Bande au pied du profil d'altitude.
   readonly chartBand = ref(true)
+  // Bande des types de voie (route, rue, piste cyclable, chemin, sentier), à côté de celle du revêtement.
+  readonly wayBand = ref(false)
 
   readonly surfaceShares = computed(() => this.sharesOf((c) => c.surface))
   readonly wayShares = computed(() => this.sharesOf((c) => c.way))
+  readonly comfort = computed(() => {
+    const classes = this.classes.value
+    const geom = routeStore.geometry.value
+    return classes && classes.length === geom.length - 1 ? comfortOf(geom, classes) : null
+  })
 
   private timer: ReturnType<typeof setTimeout> | null = null
   private abort: AbortController | null = null

@@ -13,7 +13,7 @@ class RouteWindController < ApplicationController
     to = parse_date(params[:to])
     return head :bad_request if points.empty? || from.nil? || to.nil? || to < from || (to - from) > MAX_DAYS
 
-    key = "route_wind:v1:#{from}:#{to}:#{points.map { |p| p.join(',') }.join(';')}"
+    key = "route_wind:v2:#{from}:#{to}:#{points.map { |p| p.join(',') }.join(';')}"
     series = Rails.cache.fetch(key, expires_in: CACHE_TTL, skip_nil: true) do
       RouteWindService.new(points: points, from: from, to: to).call
     end

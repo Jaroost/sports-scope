@@ -9,9 +9,16 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { t } from '../i18n'
 import { mapStyleFor } from '../mapStyles'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
-import { computeGainLoss, formatDistancePrecise, formatDistanceShort, haversine } from '../routeHelpers'
+import { computeGainLoss, formatDistancePrecise, formatDistanceShort, formatDuration, haversine } from '../routeHelpers'
 import type { Coord } from '../routeHelpers'
+import { speedForSport } from '../userPreferences'
 import type { Sport } from '../userPreferences'
+import type { EdgeClass } from '../surfaces'
+import { routeStore } from '../stores/routeStore'
+import { sunStore } from '../stores/sunStore'
+import { speedModelFor } from '../stores/speedModelStore'
+import { EMPTY_METRICS, localMetrics, networkMetrics } from '../variantMetrics'
+import type { MetricKey, MetricsContext, VariantMetrics } from '../variantMetrics'
 
 interface AltView {
   idx: number
@@ -19,6 +26,7 @@ interface AltView {
   distanceM: number
   gainM: number
   lossM: number
+  classes?: EdgeClass[]
   color: string
   deltaDistanceM: number
   deltaGainM: number
@@ -27,6 +35,8 @@ interface AltView {
 const props = defineProps<{
   alternatives: AltView[]
   currentCoords: Coord[]
+  // Revêtement et type de voie du tronçon actuel (surfaceStore), pour le comparer aux variantes.
+  currentClasses: EdgeClass[] | null
   mapStyleId: string
   // Sport + profil BRouter utilisés pour chercher les variantes de CE tronçon : le
   // parent les initialise sur ceux de l'itinéraire, la dialogue permet d'en changer
@@ -358,6 +368,107 @@ function onKeydown(e: KeyboardEvent) {
   else emit('close')
 }
 
+// ─── Tableau comparatif ───────────────────────────────────────────────────────
+// Une ligne par tracé (l'actuel d'abord). Durée, revêtement et sérénité sortent des données
+// déjà là ; routes nouvelles, vent et soleil demandent le réseau et se remplissent au fil de
+// l'eau (« … » en attendant, « — » si indisponible).
+const metrics = ref<Record<number, VariantMetrics>>({})
+const compareOpen = ref(true)
+let metricsAbort: AbortController | null = null
+
+function metricsContext(): MetricsContext {
+  return {
+    sport: props.sport,
+    speedKmh: props.sport === routeStore.sport.value ? routeStore.avgSpeedKmh.value : speedForSport(props.sport),
+    model: speedModelFor(props.sport),
+    departure: sunStore.departure.value,
+  }
+}
+
+async function computeMetrics() {
+  metricsAbort?.abort()
+  const abort = (metricsAbort = new AbortController())
+  const ctx = metricsContext()
+  const rows: Array<{ id: number; coords: Coord[]; classes: EdgeClass[] | undefined }> = []
+  if (props.currentCoords.length >= 2) {
+    rows.push({ id: CURRENT_ID, coords: props.currentCoords, classes: props.currentClasses ?? undefined })
+  }
+  props.alternatives.forEach((a, i) => rows.push({ id: i, coords: a.coords, classes: a.classes }))
+  const next: Record<number, VariantMetrics> = {}
+  for (const r of rows) next[r.id] = { ...EMPTY_METRICS, ...localMetrics(r.coords, r.classes, ctx) }
+  metrics.value = next
+  // Un tracé après l'autre : le soleil charge des tuiles de relief, inutile d'en lancer six à la fois.
+  for (const r of rows) {
+    if (abort.signal.aborted) return
+    await networkMetrics(r.coords, ctx, abort.signal, (key: MetricKey, value: number | null) => {
+      if (metrics.value[r.id]) metrics.value[r.id][key] = value
+    })
+  }
+}
+
+type Column = {
+  key: MetricKey | 'distance' | 'gain'
+  label: string
+  /** 'min' / 'max' : le meilleur est le plus petit / le plus grand ; absent : pas de meilleur. */
+  best?: 'min' | 'max'
+  pending: boolean
+}
+const COLUMNS = computed<Column[]>(() => [
+  { key: 'distance', label: t('routes.compare.distance'), best: 'min', pending: false },
+  { key: 'gain', label: t('routes.compare.gain'), best: 'min', pending: false },
+  { key: 'durationS', label: t('routes.compare.duration'), best: 'min', pending: false },
+  { key: 'paved', label: t('routes.compare.paved'), pending: false },
+  { key: 'comfort', label: t('routes.compare.comfort'), best: 'max', pending: false },
+  { key: 'fresh', label: t('routes.compare.fresh'), pending: true },
+  { key: 'head', label: t('routes.compare.head'), best: 'min', pending: true },
+  { key: 'sun', label: t('routes.compare.sun'), pending: true },
+])
+
+interface CompareRow { id: number; label: string; color: string | null; values: Record<string, number | null | undefined> }
+const compareRows = computed<CompareRow[]>(() => {
+  const rows: CompareRow[] = []
+  if (props.currentCoords.length >= 2) {
+    rows.push({
+      id: CURRENT_ID, label: t('routes.alternatives_current'), color: null,
+      values: { distance: currentStats.value.distanceM, gain: currentStats.value.gainM, ...metrics.value[CURRENT_ID] },
+    })
+  }
+  props.alternatives.forEach((a, i) => rows.push({
+    id: i, label: t('routes.alternatives_variant', { n: i + 1 }), color: a.color,
+    values: { distance: a.distanceM, gain: a.gainM, ...metrics.value[i] },
+  }))
+  return rows
+})
+
+function isBest(col: Column, row: CompareRow): boolean {
+  if (!col.best) return false
+  const vals = compareRows.value.map((r) => r.values[col.key]).filter((v): v is number => v != null)
+  const v = row.values[col.key]
+  if (v == null || vals.length < 2) return false
+  const target = col.best === 'min' ? Math.min(...vals) : Math.max(...vals)
+  // Égalité à la précision affichée : deux « 12 % » ne désignent pas un gagnant.
+  return Math.abs(v - target) <= (col.key === 'distance' ? 50 : col.key === 'gain' ? 5 : col.key === 'durationS' ? 60 : 0.005)
+    && vals.some((x) => Math.abs(x - target) > (col.key === 'distance' ? 50 : col.key === 'gain' ? 5 : col.key === 'durationS' ? 60 : 0.005))
+}
+
+function cell(col: Column, row: CompareRow): string {
+  const v = row.values[col.key]
+  if (v == null) return col.pending && !metricsDone.value ? '…' : '—'
+  switch (col.key) {
+    case 'distance': return formatDistancePrecise(v)
+    case 'gain': return `+${Math.round(v)} m`
+    case 'durationS': return formatDuration(v)
+    default: return `${Math.round(v * 100)} %`
+  }
+}
+const metricsDone = ref(false)
+
+watch(
+  () => [props.alternatives, props.currentCoords, props.sport, props.currentClasses],
+  async () => { metricsDone.value = false; await computeMetrics(); metricsDone.value = true },
+  { deep: false, immediate: true },
+)
+
 // Recadre / re-pose dès que les variantes arrivent (la modale s'ouvre pendant le
 // chargement, la carte est déjà montée).
 watch(() => props.alternatives, () => renderAlternatives(), { deep: false })
@@ -368,6 +479,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  metricsAbort?.abort()
   clearEndpoints()
   if (mapInstance) { mapInstance.remove(); mapInstance = null }
 })
@@ -521,6 +633,34 @@ onBeforeUnmount(() => {
                   {{ t('routes.apply_alternative') }}
                 </button>
               </div>
+            </div>
+            <div v-if="alternatives.length" class="raltd-compare">
+              <button type="button" class="raltd-compare-toggle" :aria-expanded="compareOpen" @click="compareOpen = !compareOpen">
+                <i class="fa-solid" :class="compareOpen ? 'fa-chevron-down' : 'fa-chevron-right'" aria-hidden="true"></i>
+                {{ t('routes.compare.title') }}
+              </button>
+              <div v-if="compareOpen" class="raltd-compare-scroll">
+                <table class="raltd-compare-table">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th v-for="c in COLUMNS" :key="c.key">{{ c.label }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="r in compareRows" :key="r.id"
+                      :class="{ 'is-selected': selectedId === r.id, 'is-dimmed': highlightedId !== null && highlightedId !== r.id }"
+                      @mouseenter="onChipEnter(r.id)" @mouseleave="onChipLeave" @click="onChipClick(r.id)">
+                      <th scope="row">
+                        <span class="raltd-swatch" :class="{ 'raltd-swatch--dashed': r.color == null }" :style="r.color ? { background: r.color } : undefined"></span>
+                        {{ r.label }}
+                      </th>
+                      <td v-for="c in COLUMNS" :key="c.key" :class="{ 'is-best': isBest(c, r) }">{{ cell(c, r) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div v-if="compareOpen" class="raltd-compare-hint">{{ t('routes.compare.hint') }}</div>
             </div>
           </div>
 
@@ -748,6 +888,19 @@ onBeforeUnmount(() => {
   .raltd-widen { width: 100%; }
   .raltd-widen { white-space: normal; }
 }
+
+.raltd-compare { margin-top: 0.5rem; font-size: 0.8rem; }
+.raltd-compare-toggle { border: 0; background: transparent; color: var(--bs-secondary-color); padding: 0; font-weight: 600; }
+.raltd-compare-scroll { overflow-x: auto; margin-top: 0.25rem; }
+.raltd-compare-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.raltd-compare-table th, .raltd-compare-table td { padding: 0.2rem 0.5rem; text-align: end; white-space: nowrap; border-bottom: 1px solid var(--bs-border-color-translucent); }
+.raltd-compare-table thead th { color: var(--bs-secondary-color); font-weight: 500; }
+.raltd-compare-table tbody th { text-align: start; font-weight: 600; }
+.raltd-compare-table tbody tr { cursor: pointer; }
+.raltd-compare-table tbody tr:hover, .raltd-compare-table tbody tr.is-selected { background: var(--bs-tertiary-bg); }
+.raltd-compare-table tbody tr.is-dimmed { opacity: 0.45; }
+.raltd-compare-table td.is-best { color: var(--bs-success-text-emphasis); font-weight: 700; }
+.raltd-compare-hint { color: var(--bs-secondary-color); font-size: 0.72rem; margin-top: 0.25rem; }
 </style>
 
 <!-- Styles des marqueurs d'extrémité : non-scoped car leur DOM est créé dynamiquement et

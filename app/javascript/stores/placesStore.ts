@@ -22,6 +22,10 @@ class PlacesStore {
   // Passe à true quand la recherche Overpass échoue (réseau / serveur). Permet
   // d'afficher un message d'erreur et un bouton « réessayer » dans le créateur.
   readonly placesFetchFailed = ref(false)
+  // Signature du tracé pour lequel `importantPlaces` a été calculé (null = rien de chargé).
+  // Les lieux ne sont recherchés qu'à l'enregistrement : après une retouche du tracé ils
+  // sont périmés, et ce qui en dépend (trous de ravitaillement) doit le savoir.
+  readonly loadedFor = ref<string | null>(null)
   // Recherche activée par catégorie (depuis le profil) : pilote les catégories
   // qu'on interroge sur Overpass. Statique pour la durée de la page.
   readonly search: Record<string, boolean> = {}
@@ -79,6 +83,7 @@ class PlacesStore {
     this.importantPlaces.value = []
     this.isFetchingPlaces.value = false
     this.placesFetchFailed.value = false
+    this.loadedFor.value = null
     this.placeHoverKm = null
     this.placeSelectedKm = null
   }

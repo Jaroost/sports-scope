@@ -19,6 +19,12 @@ const groups = computed(() => {
   return [surface, way]
 })
 
+const comfort = computed(() => surfaceStore.comfort.value)
+const comfortLevel = computed(() => {
+  const c = comfort.value
+  return c ? (c.score >= 0.7 ? 'high' : c.score >= 0.4 ? 'mid' : 'low') : null
+})
+
 const percent = (share: number) => (share < 0.01 ? '< 1' : Math.round(share * 100))
 const km = (m: number) => `${(m / 1000).toFixed(1)} km`
 </script>
@@ -35,6 +41,12 @@ const km = (m: number) => `${(m / 1000).toFixed(1)} km`
           <span class="surface-dot" :style="{ background: s.color }"></span>{{ s.label }} {{ percent(s.share) }} %
         </span>
       </span>
+    </span>
+    <span v-if="comfort" class="comfort" :class="`comfort-${comfortLevel}`"
+      :title="t('routes.surface.comfort_hint', { calm: percent(comfort.calm), shared: percent(comfort.shared), busy: percent(comfort.busy) })">
+      <i class="fa-solid fa-leaf" aria-hidden="true"></i>
+      {{ t('routes.surface.comfort', { score: Math.round(comfort.score * 100) }) }}
+      <span class="comfort-meter" aria-hidden="true"><span :style="{ width: `${comfort.score * 100}%` }"></span></span>
     </span>
   </button>
 </template>
@@ -58,4 +70,10 @@ const km = (m: number) => `${(m / 1000).toFixed(1)} km`
 .surface-bar > span { flex-basis: 2px; }
 .surface-legend { display: flex; flex-wrap: wrap; gap: 0.15rem 0.6rem; }
 .surface-dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; margin-inline-end: 0.25rem; }
+.comfort { display: flex; align-items: center; gap: 0.4rem; }
+.comfort-meter { flex: 1; height: 0.35rem; border-radius: 999px; background: var(--bs-secondary-bg); overflow: hidden; }
+.comfort-meter > span { display: block; height: 100%; border-radius: inherit; }
+.comfort-high .comfort-meter > span { background: #22c55e; }
+.comfort-mid .comfort-meter > span { background: #f59e0b; }
+.comfort-low .comfort-meter > span { background: #ef4444; }
 </style>

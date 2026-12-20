@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import RouteSurfaceBar from './RouteSurfaceBar.vue'
 import { surfaceStore } from '../stores/surfaceStore'
-import { SURFACE_COLORS } from '../surfaces'
+import { SURFACE_COLORS, WAY_COLORS } from '../surfaces'
 import { themeChart } from '../chartTheme'
 import { ref, computed, watch, nextTick, useTemplateRef } from 'vue'
 import { t } from '../i18n'
@@ -9,6 +9,10 @@ import { routeStore } from '../stores/routeStore'
 import { selectionStore } from '../stores/selectionStore'
 import { sunStore } from '../stores/sunStore'
 import { windStore } from '../stores/windStore'
+import { supplyStore } from '../stores/supplyStore'
+import { closureStore } from '../stores/closureStore'
+import { weatherStore } from '../stores/weatherStore'
+import { WEATHER_COLORS } from '../weatherExposure'
 import { WIND_COLORS } from '../windExposure'
 import { SUN_COLORS } from '../sunExposure'
 import { placesStore } from '../stores/placesStore'
@@ -154,6 +158,11 @@ function currentSunStates() {
   return st && st.length === routeStore.geometry.value.length ? st : null
 }
 
+function currentWeatherStates() {
+  const st = weatherStore.needed.value ? weatherStore.states.value : null
+  return st && st.length === routeStore.geometry.value.length ? st : null
+}
+
 function currentWindStates() {
   const st = windStore.needed.value ? windStore.states.value : null
   return st && st.length === routeStore.geometry.value.length ? st : null
@@ -165,17 +174,75 @@ function currentSurfaces() {
   return classes && classes.length === routeStore.geometry.value.length - 1 ? classes.map((c) => c.surface) : null
 }
 
-// Bandes au pied du graphique, de bas en haut : revêtement, soleil / ombre puis vent. Cumulables.
+// Type de voie par arête du tracé courant, ou null (bande masquée, calcul en cours).
+function currentWays() {
+  const classes = surfaceStore.wayBand.value && !props.noSurfaceBand ? surfaceStore.classes.value : null
+  return classes && classes.length === routeStore.geometry.value.length - 1 ? classes.map((c) => c.way) : null
+}
+
+// Bandes au pied du graphique, de bas en haut : revêtement, type de voie, soleil / ombre puis vent. Cumulables.
 function bandLayers(): string[][] {
   const layers: string[][] = []
   const surfaces = currentSurfaces()
   // Une couleur par sommet, comme les autres bandes : la dernière arête est reconduite.
   if (surfaces) layers.push([...surfaces, surfaces[surfaces.length - 1]].map((s) => SURFACE_COLORS[s]))
+  const ways = currentWays()
+  if (ways) layers.push([...ways, ways[ways.length - 1]].map((w) => WAY_COLORS[w]))
   const sun = currentSunStates()
   if (sun) layers.push(sun.map((s) => SUN_COLORS[s]))
   const wind = currentWindStates()
   if (wind) layers.push(wind.map((s) => WIND_COLORS[s]))
+  const weather = currentWeatherStates()
+  if (weather) layers.push(weather.map((s) => WEATHER_COLORS[s]))
   return layers
+}
+
+// Trous de ravitaillement : un liseré orangé en haut du graphique sur les tronçons sans eau
+// ni commerce (cf. resupply.ts). Absent tant que les lieux ne sont pas chargés.
+const supplyGapPlugin = {
+  id: 'routeSupplyGaps',
+  beforeDatasetsDraw(chart: any) {
+    const gaps = supplyStore.analysis.value?.gaps
+    if (!gaps?.length) return
+    const { ctx, chartArea } = chart
+    const xScale = chart.scales.x
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top)
+    ctx.clip()
+    for (const g of gaps) {
+      const x0 = xScale.getPixelForValue(g.fromM / 1000)
+      const x1 = xScale.getPixelForValue(g.toM / 1000)
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.10)'
+      ctx.fillRect(x0, chartArea.top, x1 - x0, chartArea.bottom - chartArea.top)
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.9)'
+      ctx.fillRect(x0, chartArea.top, Math.max(1, x1 - x0), 3)
+    }
+    ctx.restore()
+  },
+}
+
+// Fermetures saisonnières : un liseré rouge (orangé si les dates sont estimées) sous celui du
+// ravitaillement, sur les tronçons concernés (cf. roadClosures.ts).
+const closurePlugin = {
+  id: 'routeClosures',
+  beforeDatasetsDraw(chart: any) {
+    const hits = closureStore.hits.value
+    if (!hits?.length) return
+    const { ctx, chartArea } = chart
+    const xScale = chart.scales.x
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top)
+    ctx.clip()
+    for (const h of hits) {
+      const x0 = xScale.getPixelForValue(h.fromM / 1000)
+      const x1 = xScale.getPixelForValue(h.toM / 1000)
+      ctx.fillStyle = h.level === 'closed' ? 'rgba(214, 40, 40, 0.95)' : 'rgba(245, 158, 11, 0.95)'
+      ctx.fillRect(x0, chartArea.top + 4, Math.max(2, x1 - x0), 3)
+    }
+    ctx.restore()
+  },
 }
 
 const SUN_BAND_PX = 6
@@ -445,7 +512,7 @@ async function render() {
         },
       },
     },
-    plugins: [gradeFillPlugin, sunBandPlugin, selectionRectPlugin, hoverSyncPlugin, placeIndicatorPlugin],
+    plugins: [supplyGapPlugin, closurePlugin, gradeFillPlugin, sunBandPlugin, selectionRectPlugin, hoverSyncPlugin, placeIndicatorPlugin],
   })
   attachInteractionOnce(chartEl.value)
 }
@@ -861,7 +928,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
 
 watch(selectionStore.hoverIdx, () => update())
 watch(selectionStore.selectionRange, () => update())
-watch([sunStore.states, sunStore.needed, windStore.exposure, windStore.needed, surfaceStore.classes, surfaceStore.chartBand], () => update())
+watch([closureStore.hits, supplyStore.analysis, weatherStore.states, weatherStore.needed, sunStore.states, sunStore.needed, windStore.exposure, windStore.needed, surfaceStore.classes, surfaceStore.chartBand, surfaceStore.wayBand], () => update())
 
 // ─── Expose ───────────────────────────────────────────────────────────────────
 
@@ -1017,6 +1084,11 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
               @click="surfaceStore.chartBand.value = !surfaceStore.chartBand.value">
               <i class="fa-solid fa-road" aria-hidden="true"></i>
             </button>
+            <button type="button" class="btn btn-outline-secondary" :class="{ active: surfaceStore.wayBand.value }"
+              :aria-pressed="surfaceStore.wayBand.value" :title="t('routes.surface.way_layer')" :aria-label="t('routes.surface.way_layer')"
+              @click="surfaceStore.wayBand.value = !surfaceStore.wayBand.value">
+              <i class="fa-solid fa-signs-post" aria-hidden="true"></i>
+            </button>
             <button type="button" class="btn btn-outline-secondary" :class="{ active: sunStore.chartBand.value }"
               :aria-pressed="sunStore.chartBand.value" :title="t('routes.sun.layer')" @click="sunStore.chartBand.value = !sunStore.chartBand.value">
               <i class="fa-solid fa-sun" aria-hidden="true"></i>
@@ -1026,6 +1098,11 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
               :aria-pressed="windStore.chartBand.value" :title="t('routes.wind.layer')" @click="windStore.chartBand.value = !windStore.chartBand.value">
               <i class="fa-solid fa-wind" aria-hidden="true"></i>
               <span v-if="windStore.chartBand.value && windStore.loading.value" class="spinner-border spinner-border-sm ms-1" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" :class="{ active: weatherStore.chartBand.value }"
+              :aria-pressed="weatherStore.chartBand.value" :title="t('routes.weather.layer')" @click="weatherStore.chartBand.value = !weatherStore.chartBand.value">
+              <i class="fa-solid fa-cloud-sun-rain" aria-hidden="true"></i>
+              <span v-if="weatherStore.chartBand.value && weatherStore.loading.value" class="spinner-border spinner-border-sm ms-1" aria-hidden="true"></span>
             </button>
           </div>
           <template v-if="routeStore.hasGeometry.value">

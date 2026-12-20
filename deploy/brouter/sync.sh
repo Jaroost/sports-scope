@@ -194,8 +194,21 @@ flock -n 9 || { log "une synchro est déjà en cours"; exit 0; }
 SCOPE=${SYNC_SCOPE:-all}
 log "démarrage (source $BASE_URL, périmètre $SCOPE)"
 ss_run_start "$SCOPE"
-[ "$SCOPE" = all ] && ss_plan segments
+# Du plus rapide au plus lent : profils (quelques Ko), profils maison et correctifs, puis les
+# tuiles (~3,4 Go la première fois).
 ss_plan profiles overlay
+[ "$SCOPE" = all ] && ss_plan segments
+
+failed_before=$n_failed
+ss_step profiles running
+sync_profiles
+if [ "$n_failed" -eq "$failed_before" ]; then ss_step profiles ok; else ss_step profiles failed "voir les journaux"; fi
+
+# Après les profils amont, qu'il écrase : le patch couvre aussi les profils maison.
+ss_step overlay running
+apply_overlay
+apply_patches
+ss_step overlay ok
 
 if [ "$SCOPE" = all ]; then
   failed_before=$n_failed
@@ -203,17 +216,6 @@ if [ "$SCOPE" = all ]; then
   sync_segments
   if [ "$n_failed" -eq "$failed_before" ]; then ss_step segments ok "$n_updated mise(s) à jour ($(( bytes / 1024 / 1024 )) Mo)"; else ss_step segments failed "$(( n_failed - failed_before )) échec(s)"; fi
 fi
-
-failed_before=$n_failed
-ss_step profiles running
-sync_profiles
-if [ "$n_failed" -eq "$failed_before" ]; then ss_step profiles ok; else ss_step profiles failed "voir les journaux"; fi
-
-ss_step overlay running
-apply_overlay
-# Après l'overlay : le patch couvre aussi les profils maison.
-apply_patches
-ss_step overlay ok
 log "terminé — $n_ok fichier(s) à jour, $n_updated mis à jour ($(( bytes / 1024 / 1024 )) Mo), $n_failed échec(s)"
 
 # Marqueur « données exploitables » : lu par le healthcheck du service brouter-sync,

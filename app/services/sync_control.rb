@@ -7,7 +7,7 @@ class SyncControl
 
   # Périmètres acceptés par service (SYNC_SCOPE des scripts de synchro).
   SERVICES = {
-    "poi-sync" => %w[all pois winter forest],
+    "poi-sync" => %w[all winter forest pois],
     "brouter-sync" => %w[all profiles],
   }.freeze
 

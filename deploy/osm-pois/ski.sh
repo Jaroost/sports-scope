@@ -116,10 +116,12 @@ tracked() {
   if "$@"; then ss_step "$step" ok; else ss_step "$step" failed "voir les journaux"; failed=1; fi
 }
 
-tracked ski swisstopo_network ski https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip \
-  ski_network_2056.gpkg ski
+# Du plus rapide au plus lent : raquettes (~5 Mo), skis, puis les pistes de fond OSM, qui
+# parcourent chaque extrait entier.
 tracked snowshoe swisstopo_network snowshoe https://data.geo.admin.ch/ch.swisstopo-karto.schneeschuhrouten/schneeschuhrouten/schneeschuhrouten_2056.gpkg.zip \
   snowshoe_network_2056.gpkg ""
+tracked ski swisstopo_network ski https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip \
+  ski_network_2056.gpkg ski
 if [ -n "$REGIONS" ]; then tracked nordic nordic_network; else ss_step nordic skipped "aucun extrait"; fi
 
 exit "$failed"

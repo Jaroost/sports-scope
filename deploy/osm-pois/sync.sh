@@ -308,9 +308,10 @@ mkdir -p "$DATA_DIR"
 
 ss_run_start "$SCOPE"
 ss_plan download
-want winter && ss_plan ski snowshoe nordic
-want pois && ss_plan pois
+# Du plus rapide au plus lent (voir l'ordre d'exécution plus bas).
+want winter && ss_plan snowshoe ski nordic
 want forest && ss_plan forest
+want pois && ss_plan pois
 
 # Les extraits sont nécessaires à tout (ski de fond, POI, forêts) ; le téléchargement est
 # conditionnel, donc presque gratuit quand ils sont à jour.
@@ -327,6 +328,18 @@ if want winter; then
   fi
 fi
 
+# Masque des forêts (soleil / ombre des itinéraires), sur les mêmes extraits. Son
+# échec ne touche pas aux POI ni au marqueur : il est seulement compté.
+if want forest; then
+  ss_step forest running
+  if REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" WORK_DIR="$WORK_DIR" /forest.sh; then
+    ss_step forest ok
+  else
+    ss_step forest failed "voir les journaux"
+    n_failed=$(( n_failed + 1 ))
+  fi
+fi
+
 if want pois; then
   ss_step pois running
   if ensure_database && filter_regions && load; then
@@ -338,18 +351,6 @@ if want pois; then
   else
     ss_step pois failed "voir les journaux"
     log "ECHEC de la synchro — les POI déjà en base restent servis"
-    n_failed=$(( n_failed + 1 ))
-  fi
-fi
-
-# Masque des forêts (soleil / ombre des itinéraires), sur les mêmes extraits. Son
-# échec ne touche pas aux POI ni au marqueur : il est seulement compté.
-if want forest; then
-  ss_step forest running
-  if REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" WORK_DIR="$WORK_DIR" /forest.sh; then
-    ss_step forest ok
-  else
-    ss_step forest failed "voir les journaux"
     n_failed=$(( n_failed + 1 ))
   fi
 fi

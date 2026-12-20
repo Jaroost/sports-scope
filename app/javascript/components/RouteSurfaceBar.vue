@@ -6,13 +6,20 @@ import { SURFACE_COLORS, WAY_COLORS } from '../surfaces'
 
 // Répartition du tracé par revêtement, puis (au clic) par type de voie.
 const expanded = ref(false)
+// Réduit à la seule barre (réglage d'appareil).
+const COMPACT_KEY = 'routeSurfaceCompact'
+const compact = ref(localStorage.getItem(COMPACT_KEY) === '1')
+function toggleCompact() {
+  compact.value = !compact.value
+  localStorage.setItem(COMPACT_KEY, compact.value ? '1' : '0')
+}
 
 const groups = computed(() => {
   const surface = surfaceStore.surfaceShares.value.map((s) => ({
     ...s, color: SURFACE_COLORS[s.key], label: t(`routes.surface.${s.key}`),
   }))
   if (!surface.length) return []
-  if (!expanded.value) return [surface]
+  if (!expanded.value || compact.value) return [surface]
   const way = surfaceStore.wayShares.value.map((s) => ({
     ...s, color: WAY_COLORS[s.key], label: t(`routes.surface.way_${s.key}`),
   }))
@@ -30,28 +37,41 @@ const km = (m: number) => `${(m / 1000).toFixed(1)} km`
 </script>
 
 <template>
-  <button v-if="groups.length" type="button" class="surface-box" :title="t('routes.surface.hint')"
-    :aria-expanded="expanded" @click="expanded = !expanded">
-    <span v-for="(items, g) in groups" :key="g" class="surface-group">
-      <span class="surface-bar" aria-hidden="true">
-        <span v-for="s in items" :key="s.key" :style="{ flexGrow: s.share, background: s.color }"></span>
-      </span>
-      <span class="surface-legend">
-        <span v-for="s in items" :key="s.key" :title="km(s.meters)">
-          <span class="surface-dot" :style="{ background: s.color }"></span>{{ s.label }} {{ percent(s.share) }} %
+  <div v-if="groups.length" class="surface-wrap">
+    <button type="button" class="surface-box" :class="{ 'surface-compact': compact }" :title="t('routes.surface.hint')"
+      :aria-expanded="expanded" @click="compact ? toggleCompact() : (expanded = !expanded)">
+      <span v-for="(items, g) in groups" :key="g" class="surface-group">
+        <span class="surface-bar" aria-hidden="true">
+          <span v-for="s in items" :key="s.key" :style="{ flexGrow: s.share, background: s.color }" :title="`${s.label} ${percent(s.share)} %`"></span>
+        </span>
+        <span v-if="!compact" class="surface-legend">
+          <span v-for="s in items" :key="s.key" :title="km(s.meters)">
+            <span class="surface-dot" :style="{ background: s.color }"></span>{{ s.label }} {{ percent(s.share) }} %
+          </span>
         </span>
       </span>
-    </span>
-    <span v-if="comfort" class="comfort" :class="`comfort-${comfortLevel}`"
-      :title="t('routes.surface.comfort_hint', { calm: percent(comfort.calm), shared: percent(comfort.shared), busy: percent(comfort.busy) })">
-      <i class="fa-solid fa-leaf" aria-hidden="true"></i>
-      {{ t('routes.surface.comfort', { score: Math.round(comfort.score * 100) }) }}
-      <span class="comfort-meter" aria-hidden="true"><span :style="{ width: `${comfort.score * 100}%` }"></span></span>
-    </span>
-  </button>
+      <span v-if="comfort && !compact" class="comfort" :class="`comfort-${comfortLevel}`"
+        :title="t('routes.surface.comfort_hint', { calm: percent(comfort.calm), shared: percent(comfort.shared), busy: percent(comfort.busy) })">
+        <i class="fa-solid fa-leaf" aria-hidden="true"></i>
+        {{ t('routes.surface.comfort', { score: Math.round(comfort.score * 100) }) }}
+        <span class="comfort-meter" aria-hidden="true"><span :style="{ width: `${comfort.score * 100}%` }"></span></span>
+      </span>
+    </button>
+    <button type="button" class="surface-collapse" :title="t(compact ? 'routes.surface.expand' : 'routes.surface.collapse')"
+      :aria-label="t(compact ? 'routes.surface.expand' : 'routes.surface.collapse')" @click="toggleCompact">
+      <i :class="compact ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up'" aria-hidden="true"></i>
+    </button>
+  </div>
 </template>
 
 <style scoped>
+.surface-wrap { position: relative; }
+.surface-compact { padding: 0.45rem 1.6rem 0.45rem 0.6rem; }
+.surface-collapse {
+  position: absolute; top: 0.15rem; inset-inline-end: 0.2rem; padding: 0.1rem 0.3rem;
+  border: 0; background: none; color: var(--bs-secondary-color); font-size: 0.7rem; line-height: 1;
+}
+.surface-collapse:hover { color: var(--bs-body-color); }
 .surface-box {
   display: flex;
   flex-direction: column;

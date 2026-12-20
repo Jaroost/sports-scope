@@ -1275,6 +1275,8 @@ fr:
       way_path: "Sentier"
       way_other: "Autre"
       way_layer: "Type de voie"
+      collapse: "Réduire"
+      expand: "Développer"
       comfort: "Sérénité %{score} %"
       comfort_hint: "Part à l'écart des routes : pistes cyclables, chemins et sentiers %{calm} %, rues et petites routes %{shared} %, routes %{busy} %. Rues comptées pour moitié ; d'après la seule classe OSM, sans comptage de trafic."
     supply:

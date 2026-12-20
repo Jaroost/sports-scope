@@ -1121,52 +1121,52 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
         <button
           v-if="selectionStore.selectionRange.value"
           type="button"
-          class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+          class="btn btn-sm btn-outline-secondary"
           :title="t('routes.zoom_to_selection')"
+          :aria-label="t('routes.zoom_to_selection')"
           @click="zoomToSelection"
         >
           <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
-          <span>{{ t('routes.zoom_to_selection') }}</span>
         </button>
         <button
           v-if="selectionStore.selectionRange.value"
           type="button"
-          class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1"
+          class="btn btn-sm btn-outline-danger"
           :title="t('routes.clear_selection')"
+          :aria-label="t('routes.clear_selection')"
           @click="clearSelection"
         >
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-          <span>{{ t('routes.clear_selection') }}</span>
         </button>
         <button
           v-if="selectionStore.selectionRange.value && !routeStore.readOnly.value"
           type="button"
-          class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+          class="btn btn-sm btn-outline-primary"
           :title="t('routes.propose_alternatives')"
+          :aria-label="t('routes.propose_alternatives')"
           @click="$emit('propose-alternatives')"
         >
           <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
-          <span>{{ t('routes.alternatives_short') }}</span>
         </button>
         <button
           v-if="selectionStore.selectionRange.value"
           type="button"
-          class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+          class="btn btn-sm btn-outline-secondary"
           :title="t('routes.open_selection_in_komoot')"
+          :aria-label="t('routes.open_selection_in_komoot')"
           @click="$emit('open-selection-in-komoot')"
         >
           <i class="fa-solid fa-person-biking" aria-hidden="true"></i>
-          <span>Komoot</span>
         </button>
         <button
           v-if="selectionStore.isZoomed.value"
           type="button"
-          class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+          class="btn btn-sm btn-outline-secondary"
           :title="t('routes.reset_zoom')"
+          :aria-label="t('routes.reset_zoom')"
           @click="resetZoom"
         >
           <i class="fa-solid fa-magnifying-glass-minus" aria-hidden="true"></i>
-          <span>{{ t('routes.reset_zoom') }}</span>
         </button>
         <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
           <button

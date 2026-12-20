@@ -1275,6 +1275,8 @@ en:
       way_path: "Path"
       way_other: "Other"
       way_layer: "Way type"
+      collapse: "Collapse"
+      expand: "Expand"
       comfort: "Calm %{score} %"
       comfort_hint: "Share away from roads: cycleways, tracks and paths %{calm} %, streets and small roads %{shared} %, roads %{busy} %. Streets count half; based on the OSM class only, no traffic counts."
     supply:

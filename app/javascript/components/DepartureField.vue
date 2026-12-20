@@ -5,7 +5,8 @@ import { t } from '../i18n'
 
 // Heure de départ partagée (soleil, vent, générateur de boucles) : un seul champ, une
 // seule valeur (`sunStore.departure`), les mêmes raccourcis partout.
-const props = defineProps<{ id: string }>()
+// `compact` : le seul champ date + heure, sans libellé ni raccourcis (en-tête du créateur).
+const props = defineProps<{ id: string; compact?: boolean }>()
 
 const PRESETS = [{ key: 'tomorrow_morning', hour: 9 }, { key: 'tomorrow_afternoon', hour: 13 }]
 
@@ -32,9 +33,9 @@ const isDeparture = (hour: number) => sunStore.departure.value.valueOf() === tom
 
 <template>
   <div class="departure-field">
-    <label :for="props.id" class="d-block mb-1 text-muted">{{ t('routes.sun.departure') }}</label>
+    <label :for="props.id" :class="props.compact ? 'visually-hidden' : 'd-block mb-1 text-muted'">{{ t('routes.sun.departure') }}</label>
     <input :id="props.id" type="datetime-local" class="form-control form-control-sm" :value="input" @change="onInput" />
-    <div class="d-flex gap-2 mt-2">
+    <div v-if="!props.compact" class="d-flex gap-2 mt-2">
       <button v-for="p in PRESETS" :key="p.key" type="button" class="btn btn-sm btn-outline-secondary flex-fill"
         :class="{ active: isDeparture(p.hour) }" :aria-pressed="isDeparture(p.hour)"
         @click="sunStore.setDeparture(tomorrowAt(p.hour))">

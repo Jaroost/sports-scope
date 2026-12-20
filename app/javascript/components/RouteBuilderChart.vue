@@ -506,6 +506,15 @@ async function render() {
               if (wind && windTime) out.push(`${t('routes.sun.passage', { time: windTime })} · ${t(`routes.wind.state_${wind[i]}`)}`)
               const surfaces = currentSurfaces()
               if (surfaces) out.push(`${t('routes.surface.layer')}: ${t(`routes.surface.${surfaces[Math.min(i, surfaces.length - 1)]}`)}`)
+              const ways = currentWays()
+              if (ways) out.push(`${t('routes.surface.way_layer')}: ${t(`routes.surface.way_${ways[Math.min(i, ways.length - 1)]}`)}`)
+              const weather = currentWeatherStates()
+              const weatherTime = weather ? passageTime(i) : null
+              if (weather && weatherTime) {
+                const temp = weatherStore.exposure.value?.temps[i]
+                const tempText = temp != null ? ` · ${Math.round(temp)} °C` : ''
+                out.push(`${t('routes.sun.passage', { time: weatherTime })} · ${t(`routes.weather.state_${weather[i]}`)}${tempText}`)
+              }
               return out
             },
           },

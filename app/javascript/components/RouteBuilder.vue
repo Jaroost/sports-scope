@@ -12,6 +12,9 @@ import { selectionStore } from '../stores/selectionStore'
 import { placesStore } from '../stores/placesStore'
 import { surfaceStore } from '../stores/surfaceStore'
 import { sunStore } from '../stores/sunStore'
+import { windStore } from '../stores/windStore'
+import { weatherStore } from '../stores/weatherStore'
+import DepartureField from './DepartureField.vue'
 import { POI_CATEGORIES, isPointType, categoryForType } from '../poiCategories'
 import { SUPPLY_CATEGORY_KEYS } from '../resupply'
 import { geometrySignature, displayClimbName } from '../routeHelpers'
@@ -2648,6 +2651,38 @@ onBeforeUnmount(() => {
               />
               <hr class="dropdown-divider">
             </template>
+            <!-- Profil d'altitude (téléphone) : bandes affichées et heure de départ, dont
+                 dépendent les lignes soleil / vent / météo de l'infobulle du graphique. -->
+            <h6 class="actions-modal-group">{{ t('routes.elevation_profile') }}</h6>
+            <div class="btn-group btn-group-sm w-100 mb-2" role="group" :aria-label="t('routes.chart_bands')">
+              <button type="button" class="btn btn-outline-secondary" :class="{ active: surfaceStore.chartBand.value }"
+                :aria-pressed="surfaceStore.chartBand.value" :title="t('routes.surface.layer')" :aria-label="t('routes.surface.layer')"
+                @click="surfaceStore.chartBand.value = !surfaceStore.chartBand.value">
+                <i class="fa-solid fa-road" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="btn btn-outline-secondary" :class="{ active: surfaceStore.wayBand.value }"
+                :aria-pressed="surfaceStore.wayBand.value" :title="t('routes.surface.way_layer')" :aria-label="t('routes.surface.way_layer')"
+                @click="surfaceStore.wayBand.value = !surfaceStore.wayBand.value">
+                <i class="fa-solid fa-signs-post" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="btn btn-outline-secondary" :class="{ active: sunStore.chartBand.value }"
+                :aria-pressed="sunStore.chartBand.value" :title="t('routes.sun.layer')" :aria-label="t('routes.sun.layer')"
+                @click="sunStore.chartBand.value = !sunStore.chartBand.value">
+                <i class="fa-solid fa-sun" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="btn btn-outline-secondary" :class="{ active: windStore.chartBand.value }"
+                :aria-pressed="windStore.chartBand.value" :title="t('routes.wind.layer')" :aria-label="t('routes.wind.layer')"
+                @click="windStore.chartBand.value = !windStore.chartBand.value">
+                <i class="fa-solid fa-wind" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="btn btn-outline-secondary" :class="{ active: weatherStore.chartBand.value }"
+                :aria-pressed="weatherStore.chartBand.value" :title="t('routes.weather.layer')" :aria-label="t('routes.weather.layer')"
+                @click="weatherStore.chartBand.value = !weatherStore.chartBand.value">
+                <i class="fa-solid fa-cloud-sun-rain" aria-hidden="true"></i>
+              </button>
+            </div>
+            <DepartureField id="mobile-route-departure" class="mb-2" />
+            <hr class="dropdown-divider">
             <template v-for="g in menuGroups" :key="g.key">
               <h6 v-if="g.label" class="actions-modal-group">{{ g.label }}</h6>
               <template v-for="a in g.items" :key="a.key">
@@ -2702,6 +2737,9 @@ onBeforeUnmount(() => {
         <span v-if="readOnly" class="badge bg-secondary d-inline-flex align-items-center gap-1 flex-shrink-0">
           <i class="fa-solid fa-eye" aria-hidden="true"></i>{{ t('routes.readonly_badge') }}
         </span>
+        <!-- Heure de départ partagée (soleil, vent, météo, fermetures) : toujours à portée. -->
+        <DepartureField id="route-header-departure" compact class="flex-shrink-0 route-header-departure"
+          :title="t('routes.sun.departure')" />
         <div class="d-flex gap-2 flex-shrink-0">
           <button v-if="!readOnly" type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
             :disabled="!routeHistory.canUndo.value" @click="undo" :title="`${t('routes.undo')} (Ctrl+Z)`"
@@ -3331,6 +3369,9 @@ onBeforeUnmount(() => {
    Le plafond exact est posé en JS à l'ouverture (sizeActionsMenu), à partir de la
    position réelle du bouton ; la valeur ci-dessous n'est qu'un repli, volontairement
    prudent — la place perdue sous le bandeau du créateur y est déduite en dur. */
+.route-header-departure { width: 13.5rem; }
+.route-header-departure :deep(input) { height: 31px; }
+
 .route-actions-menu {
   min-width: 16rem;
   max-height: calc(100dvh - var(--rb-navbar-h, 4rem) - 4rem);

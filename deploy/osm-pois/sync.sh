@@ -289,6 +289,13 @@ mkdir -p "$DATA_DIR"
 
 download_regions
 
+# Réseaux de pistes d'hiver (skis, raquettes, ski de fond) : d'abord, avant les POI et les
+# forêts — ils ne dépendent que des extraits téléchargés ci-dessus (le ski de fond) et de la
+# base. Leur échec est seulement compté : il ne bloque ni les POI ni le marqueur.
+if ! ensure_database || ! OSM_POI_DATABASE="$DB" DATA_DIR="$DATA_DIR" REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" /ski.sh; then
+  n_failed=$(( n_failed + 1 ))
+fi
+
 if ensure_database && filter_regions && load; then
   # Marqueur « il y a des POI à servir », lu par le healthcheck. Il vit dans le
   # volume : seule la toute première synchro fait attendre.
@@ -302,11 +309,6 @@ fi
 # Masque des forêts (soleil / ombre des itinéraires), sur les mêmes extraits. Son
 # échec ne touche pas aux POI ni au marqueur : il est seulement compté.
 if ! REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" WORK_DIR="$WORK_DIR" /forest.sh; then
-  n_failed=$(( n_failed + 1 ))
-fi
-
-# Réseaux de pistes à skis, raquettes et ski de fond (créateur). Même règle : son échec est seulement compté.
-if ! OSM_POI_DATABASE="$DB" DATA_DIR="$DATA_DIR" REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" /ski.sh; then
   n_failed=$(( n_failed + 1 ))
 fi
 

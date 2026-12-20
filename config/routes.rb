@@ -169,7 +169,12 @@ Rails.application.routes.draw do
 
   # Maintenance réservée aux administrateurs (déclenchée depuis l'UI)
   namespace :admin do
+    get "/maintenance", to: "maintenance#index", as: :maintenance
     post "/maintenance/backfill_derivations", to: "maintenance#backfill_derivations"
+    # Suivi et relance des synchros de données (poi-sync, brouter-sync)
+    get "/syncs", to: "syncs#index", as: :syncs
+    get "/syncs/status", to: "syncs#status", as: :syncs_status
+    post "/syncs", to: "syncs#create"
     # Mail de test pour vérifier le SMTP
     get "/test_mail", to: "test_mails#new", as: :test_mail
     post "/test_mail", to: "test_mails#create"

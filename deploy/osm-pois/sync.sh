@@ -92,6 +92,17 @@ country_for_url() {
 
 log() { printf '[osm-pois] %s\n' "$*"; }
 
+# Suivi depuis la page d'administration (sync_status.sh) et périmètre demandé :
+#   all (défaut) | pois | winter (réseaux skis, raquettes, fond) | forest
+. /sync_status.sh
+ss_init poi-sync
+SCOPE=${SYNC_SCOPE:-all}
+want() { [ "$SCOPE" = all ] || [ "$SCOPE" = "$1" ]; }
+
+# Une seule passe à la fois (le démon, ou `docker compose exec poi-sync /sync.sh`).
+exec 9> "$DATA_DIR/.sync.lock"
+flock -n 9 || { log "une synchro est déjà en cours"; exit 0; }
+
 n_downloaded=0
 n_cached=0
 n_failed=0
@@ -125,11 +136,16 @@ download_regions() {
   mkdir -p "$PBF_DIR"
   log "extraits OSM -> $PBF_DIR"
 
+  local total=0 i=0
+  for url in $REGIONS; do total=$(( total + 1 )); done
   for url in $REGIONS; do
     name=$(basename "$url")
+    i=$(( i + 1 ))
+    ss_step download running "$i/$total $name"
     if ! fetch_if_changed "$url" "$PBF_DIR/$name"; then
       n_failed=$(( n_failed + 1 ))
       log "  ECHEC $name"
+      download_failed=$(( ${download_failed:-0} + 1 ))
     fi
   done
 }
@@ -161,6 +177,7 @@ filter_regions() {
     if [ ! -f "$filtered" ] || [ "$src" -nt "$filtered" ] || \
        [ "$(cat "$sig_file" 2>/dev/null)" != "$sig" ]; then
       log "  filtrage $name"
+      ss_step pois running "filtrage $name"
       rm -f "$sig_file"
       if ! osmium tags-filter --overwrite -o "$filtered" "$src" "${FILTERS[@]}"; then
         log "  ECHEC filtrage $name"
@@ -195,6 +212,7 @@ export_and_extract() {
     seq="$WORK_DIR/$name.geojsonseq"
 
     log "  export + classification $name${country:+ ($country)}"
+    ss_step pois running "export $name"
     if ! osmium export --overwrite -f geojsonseq \
            --geometry-types=point,linestring,polygon \
            -o "$seq" "$filtered"; then
@@ -243,6 +261,7 @@ load() {
   # sur (catégorie, nom, lat, lng), en gardant la première occurrence — donc le
   # pays du premier extrait de OSM_POI_REGIONS qui le contient.
   log "chargement dans $DB"
+  ss_step pois running "chargement en base"
   psql -v ON_ERROR_STOP=1 -d "$DB" <<-SQL || return 1
 	DROP TABLE IF EXISTS osm_pois_stage;
 	DROP TABLE IF EXISTS osm_pois_new;
@@ -284,32 +303,56 @@ load() {
   rm -f "$csv"
 }
 
-log "démarrage (base $DB)"
+log "démarrage (base $DB, périmètre $SCOPE)"
 mkdir -p "$DATA_DIR"
 
+ss_run_start "$SCOPE"
+ss_plan download
+want winter && ss_plan ski snowshoe nordic
+want pois && ss_plan pois
+want forest && ss_plan forest
+
+# Les extraits sont nécessaires à tout (ski de fond, POI, forêts) ; le téléchargement est
+# conditionnel, donc presque gratuit quand ils sont à jour.
+download_failed=0
 download_regions
+if [ "$download_failed" -eq 0 ]; then ss_step download ok "$n_downloaded mis à jour, $n_cached à jour"; else ss_step download failed "$download_failed échec(s)"; fi
 
 # Réseaux de pistes d'hiver (skis, raquettes, ski de fond) : d'abord, avant les POI et les
 # forêts — ils ne dépendent que des extraits téléchargés ci-dessus (le ski de fond) et de la
 # base. Leur échec est seulement compté : il ne bloque ni les POI ni le marqueur.
-if ! ensure_database || ! OSM_POI_DATABASE="$DB" DATA_DIR="$DATA_DIR" REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" /ski.sh; then
-  n_failed=$(( n_failed + 1 ))
+if want winter; then
+  if ! ensure_database || ! OSM_POI_DATABASE="$DB" DATA_DIR="$DATA_DIR" REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" /ski.sh; then
+    n_failed=$(( n_failed + 1 ))
+  fi
 fi
 
-if ensure_database && filter_regions && load; then
-  # Marqueur « il y a des POI à servir », lu par le healthcheck. Il vit dans le
-  # volume : seule la toute première synchro fait attendre.
-  touch "$DATA_DIR/.sync-complete"
-  log "terminé — $n_downloaded extrait(s) mis à jour, $n_cached à jour, $n_failed échec(s)"
-else
-  log "ECHEC de la synchro — les POI déjà en base restent servis"
-  n_failed=$(( n_failed + 1 ))
+if want pois; then
+  ss_step pois running
+  if ensure_database && filter_regions && load; then
+    # Marqueur « il y a des POI à servir », lu par le healthcheck. Il vit dans le volume :
+    # seule la toute première synchro fait attendre.
+    touch "$DATA_DIR/.sync-complete"
+    ss_step pois ok
+    log "terminé — $n_downloaded extrait(s) mis à jour, $n_cached à jour, $n_failed échec(s)"
+  else
+    ss_step pois failed "voir les journaux"
+    log "ECHEC de la synchro — les POI déjà en base restent servis"
+    n_failed=$(( n_failed + 1 ))
+  fi
 fi
 
 # Masque des forêts (soleil / ombre des itinéraires), sur les mêmes extraits. Son
 # échec ne touche pas aux POI ni au marqueur : il est seulement compté.
-if ! REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" WORK_DIR="$WORK_DIR" /forest.sh; then
-  n_failed=$(( n_failed + 1 ))
+if want forest; then
+  ss_step forest running
+  if REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" WORK_DIR="$WORK_DIR" /forest.sh; then
+    ss_step forest ok
+  else
+    ss_step forest failed "voir les journaux"
+    n_failed=$(( n_failed + 1 ))
+  fi
 fi
 
+if [ "$n_failed" -eq 0 ]; then ss_run_end ok; else ss_run_end failed; fi
 [ "$n_failed" -eq 0 ]

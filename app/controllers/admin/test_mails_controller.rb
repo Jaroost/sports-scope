@@ -1,8 +1,6 @@
 # Page admin pour vérifier l'envoi de mails (SMTP Google en production).
 module Admin
-  class TestMailsController < ApplicationController
-    before_action :require_login!
-    before_action :require_full_access!
+  class TestMailsController < BaseController
 
     # GET /admin/test_mail
     def new
@@ -35,12 +33,6 @@ module Admin
       else
         render html: mail.html_part.body.decoded.html_safe, layout: false
       end
-    end
-
-    private
-
-    def require_full_access!
-      authorize! :manage, :all
     end
   end
 end

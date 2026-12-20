@@ -25,11 +25,15 @@ import SharedRoutePreviewMap from './components/SharedRoutePreviewMap.vue'
 import CompanionDashboard from './components/CompanionDashboard.vue'
 import CompanionNavigateAction from './components/CompanionNavigateAction.vue'
 import TrainingProgramsList from './components/TrainingProgramsList.vue'
+import AdminSyncs from './components/AdminSyncs.vue'
+import AdminMaintenance from './components/AdminMaintenance.vue'
 import FriendsPage from './components/FriendsPage.vue'
 import FriendsFeedWidget from './components/FriendsFeedWidget.vue'
 import TrainingProgramBuilder from './components/TrainingProgramBuilder.vue'
 
 const registry: Record<string, Component> = {
+  AdminSyncs,
+  AdminMaintenance,
   HelloStrava,
   StravaBackfill,
   ActivityDetail,

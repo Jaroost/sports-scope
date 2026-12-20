@@ -112,6 +112,8 @@ services:
       - /home/user/traefik-docker/certs/cert.pem:/etc/ssl/extra/traefik.crt:ro
       # Masque des forêts produit par poi-sync (cf. ForestTilesController).
       - forest_tiles:/app/storage/forest:ro
+      # État et demandes de relance des synchros (page Administration, cf. SyncControl).
+      - sync_control:/app/storage/sync
     extra_hosts:
       - "${KEYCLOAK_HOST:-keycloak.localtest.me}:host-gateway"
       - "${VITE_HOST:-vite.localtest.me}:host-gateway"
@@ -186,13 +188,15 @@ services:
       - brouter_segments:/segments4
       - brouter_profiles:/profiles2
       - ./deploy/brouter/sync.sh:/sync.sh:ro
+      - ./deploy/brouter/sync_status.sh:/sync_status.sh:ro
+      - sync_control:/sync-control
       - ./deploy/brouter/profiles:/profiles-overlay:ro
     entrypoint:
       - /bin/sh
       - -c
       - >
         apk add --no-cache bash curl coreutils >/dev/null &&
-        while true; do bash /sync.sh; sleep "$$BROUTER_SYNC_INTERVAL"; done
+        exec bash -c '. /sync_status.sh; sync_daemon brouter-sync "$$BROUTER_SYNC_INTERVAL" bash /sync.sh'
     healthcheck:
       # « Sain » = il y a des données à servir. start_period couvre le premier
       # téléchargement (~3,4 Go) sans que les échecs comptent comme des retries.
@@ -226,6 +230,8 @@ services:
       - osm_pois_data:/data
       # Tuiles du masque des forêts (forest.sh), lues par rails.
       - forest_tiles:/forest
+      # État de la synchro et demandes de relance (sync_status.sh).
+      - sync_control:/sync-control
     networks:
       - default
     depends_on:
@@ -275,6 +281,7 @@ volumes:
   brouter_profiles:
   osm_pois_data:
   forest_tiles:
+  sync_control:
 
 networks:
   default:

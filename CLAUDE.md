@@ -258,6 +258,27 @@ Options : `USER_ID=<id>`, `LIMIT=<n>` (par type), `SCOPE=routes|activities`.
 L'extraction est faite en ligne, pas via les jobs : chaque enregistrement n'est qu'une
 requête SQL locale (~5 ms). Ordre de grandeur mesuré : 730 activités en 4 s.
 
+## Administration : suivi et relance des synchros
+
+Menu utilisateur → section « Administration » (administrateurs, `Admin::BaseController`) :
+`/admin/syncs` (synchros), `/admin/test_mail` (mails), `/admin/maintenance` (recalcul des
+dérivées). Les contrôleurs `Admin::*` héritent tous de `Admin::BaseController`.
+
+`/admin/syncs` (îlot `AdminSyncs.vue`) montre l'avancement de `poi-sync` et `brouter-sync` et
+en relance une. Rails n'a aucun accès aux conteneurs : le lien est le volume `sync_control`
+(`/sync-control` côté services, `/app/storage/sync` côté rails, `SyncControl`).
+
+- `<service>.json` : état écrit par `sync_status.sh` (run + étapes `pending|running|ok|failed|skipped`).
+- `<service>.heartbeat` : le démon (`sync_daemon`, qui remplace le `while true; sleep`) le
+  touche toutes les 5 s. Un « en cours » sans battement depuis 60 s est affiché *interrompu*.
+- `<service>.request` : la demande de relance déposée par rails (contenu = périmètre) ; le
+  démon la prend dès que la passe en cours est finie. Périmètres (`SYNC_SCOPE`) : `poi-sync`
+  → `all|pois|winter|forest` ; `brouter-sync` → `all|profiles`.
+- `sync_status.sh` existe en **deux copies identiques** (`deploy/osm-pois/`, `deploy/brouter/`) :
+  les deux contextes sont distincts, à garder alignées. Sans volume, ses fonctions ne font rien
+  (`docker compose exec poi-sync /sync.sh` marche toujours). `flock` empêche deux passes en parallèle.
+- Ajouter une étape : `ss_plan` + `ss_step` dans le script, puis `admin.syncs.step.<clé>`.
+
 ## Chemins absents d'OSM : suivi swisstopo
 
 « Suivre le chemin swisstopo » (infobulle d'un point d'étape) relie ce point au précédent le

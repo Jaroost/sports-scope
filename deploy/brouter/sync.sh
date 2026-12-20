@@ -14,6 +14,9 @@
 # une requête en cours garde son descripteur sur l'ancien inode. Aucun
 # redémarrage de BRouter n'est nécessaire après une synchro.
 #
+#   SYNC_SCOPE     all (défaut) | profiles (profils + lookups.dat, sans les tuiles) — demandé
+#                  depuis la page d'administration (cf. sync_status.sh)
+#
 #   sync.sh overlay   n'applique que les profils maison (+ patchs), sans rien télécharger :
 #                     c'est ce que lance bin/deploy pour que un .brf modifié soit pris en
 #                     compte tout de suite, sans attendre la prochaine synchro.
@@ -27,6 +30,9 @@ OVERLAY_DIR=${OVERLAY_DIR:-/profiles-overlay}
 BBOX=${BROUTER_BBOX:--30,30,45,70}
 
 log() { printf '[brouter-sync] %s\n' "$*"; }
+
+. "$(dirname "$0")/sync_status.sh"
+ss_init brouter-sync
 
 n_ok=0        # déjà à jour
 n_updated=0   # (re)téléchargés
@@ -93,9 +99,16 @@ sync_segments() {
   log "tuiles .rd5 pour bbox $BBOX -> $SEGMENTS_DIR"
   mkdir -p "$SEGMENTS_DIR"
 
+  local total=0 i=0
+  for (( lon = lon_min; lon <= lon_max; lon += 5 )); do
+    for (( lat = lat_min; lat <= lat_max; lat += 5 )); do total=$(( total + 1 )); done
+  done
+
   for (( lon = lon_min; lon <= lon_max; lon += 5 )); do
     for (( lat = lat_min; lat <= lat_max; lat += 5 )); do
       name=$(tile_name "$lon" "$lat")
+      i=$(( i + 1 ))
+      ss_step segments running "$i/$total $name ($(( bytes / 1024 / 1024 )) Mo téléchargés)"
       fetch_if_changed "$BASE_URL/segments4/$name.rd5" "$SEGMENTS_DIR/$name.rd5"
       rc=$?
       # rc=2 : tuile inexistante en amont (océan) — normal, on l'ignore.
@@ -174,12 +187,33 @@ if [ "${1:-}" = overlay ]; then
   exit 0
 fi
 
-log "démarrage (source $BASE_URL)"
-sync_segments
+# Une seule passe à la fois (le démon, ou `docker compose run --rm brouter-sync bash /sync.sh`).
+exec 9> "$SEGMENTS_DIR/.sync.lock"
+flock -n 9 || { log "une synchro est déjà en cours"; exit 0; }
+
+SCOPE=${SYNC_SCOPE:-all}
+log "démarrage (source $BASE_URL, périmètre $SCOPE)"
+ss_run_start "$SCOPE"
+[ "$SCOPE" = all ] && ss_plan segments
+ss_plan profiles overlay
+
+if [ "$SCOPE" = all ]; then
+  failed_before=$n_failed
+  ss_step segments running
+  sync_segments
+  if [ "$n_failed" -eq "$failed_before" ]; then ss_step segments ok "$n_updated mise(s) à jour ($(( bytes / 1024 / 1024 )) Mo)"; else ss_step segments failed "$(( n_failed - failed_before )) échec(s)"; fi
+fi
+
+failed_before=$n_failed
+ss_step profiles running
 sync_profiles
+if [ "$n_failed" -eq "$failed_before" ]; then ss_step profiles ok; else ss_step profiles failed "voir les journaux"; fi
+
+ss_step overlay running
 apply_overlay
 # Après l'overlay : le patch couvre aussi les profils maison.
 apply_patches
+ss_step overlay ok
 log "terminé — $n_ok fichier(s) à jour, $n_updated mis à jour ($(( bytes / 1024 / 1024 )) Mo), $n_failed échec(s)"
 
 # Marqueur « données exploitables » : lu par le healthcheck du service brouter-sync,
@@ -193,4 +227,5 @@ else
   log "ATTENTION données incomplètes (pas de tuile ou pas de lookups.dat)"
 fi
 
+if [ "$n_failed" -eq 0 ]; then ss_run_end ok; else ss_run_end failed; fi
 [ "$n_failed" -eq 0 ]

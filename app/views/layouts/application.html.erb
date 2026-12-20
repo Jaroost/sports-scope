@@ -119,11 +119,24 @@
                     <% end %>
                   </li>
                   <% if can?(:manage, :all) %>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><h6 class="dropdown-header"><%= t("admin.menu") %></h6></li>
+                    <li>
+                      <%= link_to admin_syncs_path, class: "dropdown-item" do %>
+                        <i class="fa-solid fa-arrows-rotate me-2" aria-hidden="true"></i><%= t("admin.syncs.title") %>
+                      <% end %>
+                    </li>
                     <li>
                       <%= link_to admin_test_mail_path, class: "dropdown-item" do %>
                         <i class="fa-solid fa-envelope-circle-check me-2" aria-hidden="true"></i><%= t("test_mailer.page_title") %>
                       <% end %>
                     </li>
+                    <li>
+                      <%= link_to admin_maintenance_path, class: "dropdown-item" do %>
+                        <i class="fa-solid fa-screwdriver-wrench me-2" aria-hidden="true"></i><%= t("admin.maintenance.title") %>
+                      <% end %>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
                   <% end %>
                   <li>
                     <%= button_to logout_path, method: :delete, class: "dropdown-item", data: { turbo: false } do %>

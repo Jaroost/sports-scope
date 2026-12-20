@@ -20,10 +20,13 @@ COPY sync.sh /sync.sh
 COPY extract.py /extract.py
 COPY forest.sh /forest.sh
 COPY forest_classes.py /forest_classes.py
+COPY sync_status.sh /sync_status.sh
 COPY ski.sh /ski.sh
 COPY ski_segments.py /ski_segments.py
-RUN chmod +x /sync.sh /extract.py /forest.sh /forest_classes.py /ski.sh /ski_segments.py && mkdir -p /data /forest
+RUN chmod +x /sync.sh /extract.py /forest.sh /forest_classes.py /ski.sh /ski_segments.py /sync_status.sh && mkdir -p /data /forest
 
 ENV OSM_POI_SYNC_INTERVAL=604800
 
-CMD ["/bin/bash", "-c", "while true; do /sync.sh; sleep \"$OSM_POI_SYNC_INTERVAL\"; done"]
+# Démon : synchro au démarrage, puis toutes les OSM_POI_SYNC_INTERVAL s ou à la demande du
+# site (page Administration, cf. sync_status.sh).
+CMD ["/bin/bash", "-c", ". /sync_status.sh; sync_daemon poi-sync \"$OSM_POI_SYNC_INTERVAL\" /sync.sh"]

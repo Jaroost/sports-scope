@@ -23,6 +23,10 @@ PBF_DIR=${PBF_DIR:-$DATA_DIR/pbf}
 REGIONS=${REGIONS:-}
 failed=0
 
+# Suivi depuis la page d'administration. Lancé seul, il met seulement les étapes à jour.
+. /sync_status.sh
+ss_init poi-sync
+
 log() { printf '[ski] %s\n' "$*"; }
 
 mkdir -p "$DIR"
@@ -105,10 +109,17 @@ nordic_network() {
   return $rc
 }
 
-swisstopo_network ski https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip \
-  ski_network_2056.gpkg ski || failed=1
-swisstopo_network snowshoe https://data.geo.admin.ch/ch.swisstopo-karto.schneeschuhrouten/schneeschuhrouten/schneeschuhrouten_2056.gpkg.zip \
-  snowshoe_network_2056.gpkg "" || failed=1
-if [ -n "$REGIONS" ]; then nordic_network || failed=1; fi
+# Exécute « $2… » en le reportant comme étape $1 de la page d'administration.
+tracked() {
+  local step=$1; shift
+  ss_step "$step" running
+  if "$@"; then ss_step "$step" ok; else ss_step "$step" failed "voir les journaux"; failed=1; fi
+}
+
+tracked ski swisstopo_network ski https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip \
+  ski_network_2056.gpkg ski
+tracked snowshoe swisstopo_network snowshoe https://data.geo.admin.ch/ch.swisstopo-karto.schneeschuhrouten/schneeschuhrouten/schneeschuhrouten_2056.gpkg.zip \
+  snowshoe_network_2056.gpkg ""
+if [ -n "$REGIONS" ]; then tracked nordic nordic_network; else ss_step nordic skipped "aucun extrait"; fi
 
 exit "$failed"

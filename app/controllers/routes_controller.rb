@@ -14,7 +14,7 @@ class RoutesController < ApplicationController
   # Profils de routage BRouter acceptés (profils de BASE : un profil personnalisé est
   # `base~variable=valeur`, validé par RoutingProfileSpec) — union du catalogue front (brouter.ts /
   # PROFILES_BY_SPORT). Le profil enregistré pilote le tracé BRouter au rechargement.
-  ALLOWED_PROFILES = %w[trekking trekking-paved fastbike fastbike-lowtraffic fastbike-quiet-paved shortest gravel hiking-mountain custom-cycling custom-mtb custom-hiking preset-cycling-trekking preset-cycling-fast preset-cycling-fast-quiet preset-cycling-shortest preset-mtb-gravel preset-mtb-trekking preset-mtb-shortest preset-hiking-mountain preset-hiking-easy preset-hiking-shortest skitour].freeze
+  ALLOWED_PROFILES = %w[trekking trekking-paved fastbike fastbike-lowtraffic fastbike-quiet-paved shortest gravel hiking-mountain custom-cycling custom-mtb custom-hiking preset-cycling-trekking preset-cycling-fast preset-cycling-fast-quiet preset-cycling-shortest preset-mtb-gravel preset-mtb-trekking preset-mtb-shortest preset-hiking-mountain preset-hiking-easy preset-hiking-shortest skitour snowshoe nordic].freeze
   ALLOWED_ACTIVITIES = Route::ACTIVITIES
   # Repères posés à la main (cf. routeMarkers.ts côté front) — types acceptés et
   # libellé GPX associé (repli quand l'utilisateur n'a pas saisi de libellé).

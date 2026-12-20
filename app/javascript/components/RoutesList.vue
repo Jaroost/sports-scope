@@ -245,11 +245,11 @@ const importingGpx = ref(false)
 // d'activité enregistrée avec chaque itinéraire (cycling | mtb | hiking). La vitesse
 // moyenne correspondante vient du profil utilisateur.
 function activityOf(r): Sport {
-  return r?.activity === 'mtb' || r?.activity === 'hiking' || r?.activity === 'skitour' ? r.activity : 'cycling'
+  return ['mtb', 'hiking', 'snowshoe', 'nordic', 'skitour'].includes(r?.activity ?? '') ? r!.activity : 'cycling'
 }
 
 function sportIcon(s: Sport) {
-  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' || s === 'nordic' ? 'fa-person-skiing-nordic' : s === 'snowshoe' ? 'fa-shoe-prints' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 // Couleur d'un segment de l'aperçu selon la catégorie de pente calculée côté

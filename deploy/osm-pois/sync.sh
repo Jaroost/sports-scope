@@ -305,8 +305,8 @@ if ! REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" WORK_DIR="$WORK_DIR" /forest.sh; then
   n_failed=$(( n_failed + 1 ))
 fi
 
-# Réseau des itinéraires à skis (créateur). Même règle : son échec est seulement compté.
-if ! OSM_POI_DATABASE="$DB" DATA_DIR="$DATA_DIR" /ski.sh; then
+# Réseaux de pistes à skis, raquettes et ski de fond (créateur). Même règle : son échec est seulement compté.
+if ! OSM_POI_DATABASE="$DB" DATA_DIR="$DATA_DIR" REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" /ski.sh; then
   n_failed=$(( n_failed + 1 ))
 fi
 

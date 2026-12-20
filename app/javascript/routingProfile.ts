@@ -142,6 +142,9 @@ export function brouterProfileQuery(spec: string): string {
   // Le ski de randonnée suit son propre réseau (skiPaths.ts) ; ce qui passe encore par
   // BRouter (lignes droites, « aller à », alternatives) prend la rando en montagne.
   if (specBase(spec) === 'skitour') return brouterProfileQuery('preset-hiking-mountain')
+  // Raquettes et ski de fond : réseau d'abord (brouterLegs.ts), BRouter hors réseau.
+  if (specBase(spec) === 'snowshoe') return brouterProfileQuery('preset-hiking-mountain')
+  if (specBase(spec) === 'nordic') return brouterProfileQuery('preset-hiking-easy')
   const { base, params } = parseSpec(spec)
   const engine = PROFILES[base]?.extends
   // Un preset est envoyé comme son profil d'atelier + toutes les valeurs qui s'en écartent.

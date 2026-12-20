@@ -1,52 +1,114 @@
 #!/usr/bin/env bash
 #
-# Réseau des itinéraires à skis de swisstopo (ch.swisstopo-karto.skitouren) dans la table
-# `ski_segments` de la base des POI, lue par SkiSegment pour le suivi dans le créateur.
+# Réseaux de pistes pour le suivi dans le créateur, dans la table `ski_segments` de la base
+# des POI (lue par SkiSegment), une valeur de `kind` par sport :
+#
+#   ski        itinéraires à skis de swisstopo (ch.swisstopo-karto.skitouren)
+#   snowshoe   itinéraires en raquettes de swisstopo (ch.swisstopo-karto.schneeschuhrouten)
+#   nordic     pistes de ski de fond d'OpenStreetMap (piste:type=nordic), sur les extraits de sync.sh
+#
+# Chaque `kind` est rechargé séparément : l'échec de l'un laisse intact ce qui est déjà en base
+# pour lui, et pour les autres.
 #
 #   OSM_POI_DATABASE  base de destination  (défaut osm_pois_development)
 #   DATA_DIR          fichiers             (défaut /data)
+#   REGIONS, PBF_DIR  extraits OSM (fournis par sync.sh ; sans eux, pas de ski de fond)
 #
-set -euo pipefail
+set -uo pipefail
 
 DATA_DIR=${DATA_DIR:-/data}
 DB=${OSM_POI_DATABASE:-osm_pois_development}
 DIR="$DATA_DIR/ski"
-URL=https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip
-ZIP="$DIR/skitouren.gpkg.zip"
+PBF_DIR=${PBF_DIR:-$DATA_DIR/pbf}
+REGIONS=${REGIONS:-}
+failed=0
 
 log() { printf '[ski] %s\n' "$*"; }
 
 mkdir -p "$DIR"
-curl -fsSL --max-time 900 --retry 3 --remote-time -z "$ZIP" -o "$ZIP.part" "$URL"
-if [ -s "$ZIP.part" ]; then mv -f "$ZIP.part" "$ZIP"; else rm -f "$ZIP.part"; fi
 
-python3 -c 'import sys, zipfile; open(sys.argv[2], "wb").write(zipfile.ZipFile(sys.argv[1]).read("ski_network_2056.gpkg"))' \
-  "$ZIP" "$DIR/network.gpkg"
-rm -f "$DIR/network.geojsonseq"
-# -skipfailures : le fichier porte au moins un tronçon aux coordonnées invalides.
-ogr2ogr -skipfailures -f GeoJSONSeq -t_srs EPSG:4326 "$DIR/network.geojsonseq" "$DIR/network.gpkg"
-python3 /ski_segments.py < "$DIR/network.geojsonseq" > "$DIR/segments.csv"
-[ -s "$DIR/segments.csv" ] || { log "ECHEC réseau vide — table existante conservée"; exit 1; }
-
-psql -v ON_ERROR_STOP=1 -d "$DB" <<-SQL
-	DROP TABLE IF EXISTS ski_segments_new;
-	CREATE TABLE ski_segments_new (
+# Prépare la table (et migre celle d'avant la colonne `kind`).
+psql -q -v ON_ERROR_STOP=1 -d "$DB" <<-SQL || exit 1
+	CREATE TABLE IF NOT EXISTS ski_segments (
 	  min_lat   double precision NOT NULL,
 	  max_lat   double precision NOT NULL,
 	  min_lng   double precision NOT NULL,
 	  max_lng   double precision NOT NULL,
 	  direction integer NOT NULL,
-	  coords    text NOT NULL
+	  coords    text NOT NULL,
+	  kind      text NOT NULL DEFAULT 'ski'
 	);
-	\\copy ski_segments_new FROM '$DIR/segments.csv' WITH (FORMAT csv)
-	CREATE INDEX ski_segments_new_bbox_idx ON ski_segments_new (min_lat, max_lat);
-
-	BEGIN;
-	DROP TABLE IF EXISTS ski_segments;
-	ALTER TABLE ski_segments_new RENAME TO ski_segments;
-	ALTER INDEX ski_segments_new_bbox_idx RENAME TO ski_segments_bbox_idx;
-	COMMIT;
+	ALTER TABLE ski_segments ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'ski';
+	DROP INDEX IF EXISTS ski_segments_bbox_idx;
+	CREATE INDEX IF NOT EXISTS ski_segments_kind_bbox_idx ON ski_segments (kind, min_lat);
 SQL
 
-log "$(wc -l < "$DIR/segments.csv") tronçons chargés dans $DB"
-rm -f "$DIR/network.gpkg" "$DIR/network.geojsonseq" "$DIR/segments.csv"
+# Remplace les lignes de $1 par le CSV $2, atomiquement.
+load_kind() {
+  local kind=$1 csv=$2
+  [ -s "$csv" ] || { log "ECHEC $kind : réseau vide — lignes existantes conservées"; return 1; }
+  psql -q -v ON_ERROR_STOP=1 -d "$DB" <<-SQL || return 1
+	BEGIN;
+	DELETE FROM ski_segments WHERE kind = '$kind';
+	\\copy ski_segments (min_lat, max_lat, min_lng, max_lng, direction, coords, kind) FROM '$csv' WITH (FORMAT csv)
+	COMMIT;
+SQL
+  log "$kind : $(wc -l < "$csv") tronçons chargés dans $DB"
+}
+
+# Réseau swisstopo : $1 kind, $2 URL, $3 fichier .gpkg dans l'archive, $4 filtre de discipline.
+swisstopo_network() {
+  local kind=$1 url=$2 member=$3 discipline=$4
+  local zip="$DIR/$kind.gpkg.zip" gpkg="$DIR/$kind.gpkg" seq="$DIR/$kind.geojsonseq" csv="$DIR/$kind.csv"
+
+  if curl -fsSL --max-time 900 --retry 3 --remote-time -z "$zip" -o "$zip.part" "$url"; then
+    if [ -s "$zip.part" ]; then mv -f "$zip.part" "$zip"; else rm -f "$zip.part"; fi
+  else
+    rm -f "$zip.part"; log "ECHEC téléchargement $kind"; return 1
+  fi
+  python3 -c 'import sys, zipfile; open(sys.argv[3], "wb").write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' \
+    "$zip" "$member" "$gpkg" || { log "ECHEC archive $kind"; return 1; }
+  rm -f "$seq"
+  # -skipfailures : le fichier porte au moins un tronçon aux coordonnées invalides.
+  ogr2ogr -skipfailures -f GeoJSONSeq -t_srs EPSG:4326 "$seq" "$gpkg" || { log "ECHEC conversion $kind"; return 1; }
+  python3 /ski_segments.py --kind "$kind" ${discipline:+--discipline-contains "$discipline"} < "$seq" > "$csv" || return 1
+  load_kind "$kind" "$csv"
+  local rc=$?
+  rm -f "$gpkg" "$seq" "$csv"
+  return $rc
+}
+
+# Pistes de fond OSM, extrait par extrait.
+nordic_network() {
+  local csv="$DIR/nordic.csv" url name src part n=0
+  : > "$csv"
+  for url in ${REGIONS//,/ }; do
+    name=$(basename "$url" .osm.pbf)
+    src="$PBF_DIR/$name.osm.pbf"
+    [ -f "$src" ] || continue
+    part="$DIR/$name.nordic"
+    if osmium tags-filter --overwrite -o "$part.pbf" "$src" w/piste:type=nordic \
+       && osmium export --overwrite -f geojsonseq --geometry-types=linestring -o "$part.geojsonseq" "$part.pbf" \
+       && python3 /ski_segments.py --kind nordic < "$part.geojsonseq" >> "$csv"; then
+      n=$(( n + 1 ))
+    else
+      log "ECHEC pistes de fond $name"; failed=1
+    fi
+    rm -f "$part.pbf" "$part.geojsonseq"
+  done
+  [ "$n" -gt 0 ] || { log "ECHEC nordic : aucun extrait exploitable"; rm -f "$csv"; return 1; }
+  # Un tronçon à cheval sur deux extraits frontaliers est présent deux fois.
+  sort -u "$csv" -o "$csv"
+  load_kind nordic "$csv"
+  local rc=$?
+  rm -f "$csv"
+  return $rc
+}
+
+swisstopo_network ski https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip \
+  ski_network_2056.gpkg ski || failed=1
+swisstopo_network snowshoe https://data.geo.admin.ch/ch.swisstopo-karto.schneeschuhrouten/schneeschuhrouten/schneeschuhrouten_2056.gpkg.zip \
+  snowshoe_network_2056.gpkg "" || failed=1
+if [ -n "$REGIONS" ]; then nordic_network || failed=1; fi
+
+exit "$failed"

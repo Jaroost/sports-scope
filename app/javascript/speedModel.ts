@@ -19,6 +19,10 @@ export const DEFAULT_SPEED_MODELS: Record<Sport, SpeedModel> = {
   cycling: { factors: [1.55, 1.55, 1.45, 1.25, 1, 0.68, 0.48, 0.37, 0.29, 0.24], typical: 1.12, calibrated: false },
   mtb: { factors: [1.25, 1.3, 1.3, 1.2, 1, 0.7, 0.5, 0.39, 0.31, 0.25], typical: 1.15, calibrated: false },
   hiking: { factors: [0.93, 1.04, 1.15, 1.11, 1, 0.9, 0.81, 0.73, 0.66, 0.59], typical: 1.12, calibrated: false },
+  // Raquettes : Tobler ralenti d'environ 30 % (neige, chaussage).
+  snowshoe: { factors: [0.93, 1.04, 1.15, 1.11, 1, 0.8, 0.65, 0.52, 0.42, 0.34], typical: 1, calibrated: false },
+  // Ski de fond : lent en montée, la descente est limitée par la trace.
+  nordic: { factors: [1.6, 1.5, 1.35, 1.15, 1, 0.65, 0.45, 0.33, 0.25, 0.2], typical: 1, calibrated: false },
   skitour: { factors: [], typical: 1, calibrated: false, munter: true },
 }
 

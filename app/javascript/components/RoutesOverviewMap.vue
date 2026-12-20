@@ -16,11 +16,11 @@ const emit = defineEmits<{ (e: 'select-route', id: number): void }>()
 
 // Catégorie d'activité + icône associée — même logique que RoutesList.
 function activityOf(a: unknown) {
-  return a === 'mtb' || a === 'hiking' || a === 'skitour' ? a : 'cycling'
+  return ['mtb', 'hiking', 'snowshoe', 'nordic', 'skitour'].includes(a) ? a : 'cycling'
 }
 function sportIcon(a: unknown) {
   const s = activityOf(a)
-  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' || s === 'nordic' ? 'fa-person-skiing-nordic' : s === 'snowshoe' ? 'fa-shoe-prints' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 // Palette qualitative : une teinte par itinéraire (cyclée) pour distinguer les

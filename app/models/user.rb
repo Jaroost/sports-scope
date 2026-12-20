@@ -64,7 +64,7 @@ class User < ApplicationRecord
 
   # Sports gérés, dans leur ordre d'affichage. Miroir du type `Sport` côté front
   # (userPreferences.ts) et de ProfilesController::ALLOWED_SPORTS.
-  SPORTS = %w[cycling mtb hiking skitour].freeze
+  SPORTS = %w[cycling mtb hiking snowshoe nordic skitour].freeze
 
   # Préférences par défaut du créateur d'itinéraire. Sert à la fois de valeurs
   # initiales et de schéma de référence (clés autorisées + types) pour assainir
@@ -144,7 +144,7 @@ class User < ApplicationRecord
       "worldwide_fallback" => false, # étendre au monde entier si aucun résultat dans les pays ci-dessus
     },
     "display" => {
-      "default_sport" => "cycling",   # cycling | mtb | hiking | skitour — sport des pages sans itinéraire
+      "default_sport" => "cycling",   # cycling | mtb | hiking | snowshoe | nordic | skitour — sport des pages sans itinéraire
       "show_grade_colors" => true,
       "show_elevation_chart" => true,
       # Widget de cirage de chaîne sur la page d'accueil (n'apparaît de toute façon
@@ -200,6 +200,22 @@ class User < ApplicationRecord
         climb_detection: {
           "min_grade" => 6, "min_gain_m" => 100, "min_length_m" => 250,
           "grade_smoothing_m" => 30, "merge_gap_m" => 200,
+        }
+      ),
+      # Raquettes : l'allure d'une rando, ralentie par la neige.
+      "snowshoe" => sport_defaults(
+        speed: 3, route_profile: "snowshoe", turn_anomaly_m: 60, overlays: [ "schneeschuhrouten" ],
+        climb_detection: {
+          "min_grade" => 6, "min_gain_m" => 100, "min_length_m" => 250,
+          "grade_smoothing_m" => 30, "merge_gap_m" => 200,
+        }
+      ),
+      # Ski de fond : sur le plat on glisse, d'où des seuils de montée plus bas qu'à pied.
+      "nordic" => sport_defaults(
+        speed: 10, route_profile: "nordic", turn_anomaly_m: 80, overlays: [ "nordic_pistes" ],
+        climb_detection: {
+          "min_grade" => 4, "min_gain_m" => 50, "min_length_m" => 300,
+          "grade_smoothing_m" => 40, "merge_gap_m" => 300,
         }
       ),
       # À ski : mêmes seuils qu'à pied, et le réseau à skis affiché d'office.

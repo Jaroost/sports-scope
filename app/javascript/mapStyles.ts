@@ -345,11 +345,16 @@ export const MAP_OVERLAYS: MapOverlay[] = [
   { id: 'waymarked_cycling', icon: 'fa-route', group: 'world', kind: 'raster',
     url: 'https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',
     attribution: '© <a href="https://waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> | © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' },
+  // OpenSnowMap : pistes de ski (dont le fond) d'OpenStreetMap, monde entier. Service bénévole.
+  { id: 'nordic_pistes', icon: 'fa-person-skiing-nordic', group: 'world', kind: 'raster',
+    url: 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',
+    attribution: '© <a href="https://www.opensnowmap.org" target="_blank" rel="noopener">OpenSnowMap</a> | © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' },
   { id: 'veloland',         icon: 'fa-bicycle',       group: 'swiss', kind: 'wmts', layer: 'ch.astra.veloland' },
   { id: 'mountainbikeland', icon: 'fa-person-biking', group: 'swiss', kind: 'wmts', layer: 'ch.astra.mountainbikeland' },
   { id: 'wanderland',       icon: 'fa-person-hiking', group: 'swiss', kind: 'wmts', layer: 'ch.astra.wanderland' },
   { id: 'wanderwege',       icon: 'fa-shoe-prints',   group: 'swiss', kind: 'wmts', layer: 'ch.swisstopo.swisstlm3d-wanderwege' },
   // Pas de tuiles au-delà de z17 (400) : MapLibre agrandit celles-ci.
+  { id: 'schneeschuhrouten', icon: 'fa-shoe-prints', group: 'swiss', kind: 'wmts', layer: 'ch.swisstopo-karto.schneeschuhrouten', maxzoom: 17 },
   { id: 'skitouren',        icon: 'fa-person-skiing-nordic', group: 'swiss', kind: 'wmts', layer: 'ch.swisstopo-karto.skitouren', maxzoom: 17 },
 ]
 

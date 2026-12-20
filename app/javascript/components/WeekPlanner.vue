@@ -216,7 +216,8 @@ async function pick(routeId: number) {
 }
 
 function sportIcon(sport: string): string {
-  if (sport === 'skitour') return 'fa-person-skiing-nordic'
+  if (sport === 'skitour' || sport === 'nordic') return 'fa-person-skiing-nordic'
+  if (sport === 'snowshoe') return 'fa-shoe-prints'
   if (sport === 'hiking') return 'fa-person-hiking'
   if (sport === 'mtb') return 'fa-mountain-sun'
   return 'fa-person-biking'

@@ -11,9 +11,9 @@ import { isProfileValidForSport, catalogDefaultForSport } from './brouter'
 import { csrfToken } from './csrf'
 
 export type MapStyleId = 'cyclosm' | 'topo' | 'swisstopo' | 'swissgrau' | 'swissimage' | 'liberty' | 'ignplan' | 'ignortho' | 'atbasemap' | 'atgrau' | 'atortho' | 'debasemap' | 'degrau' | 'detopplus'
-export type Sport = 'cycling' | 'mtb' | 'hiking' | 'skitour'
+export type Sport = 'cycling' | 'mtb' | 'hiking' | 'snowshoe' | 'nordic' | 'skitour'
 
-export const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking', 'skitour']
+export const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking', 'snowshoe', 'nordic', 'skitour']
 
 // Réglages d'un sport. Tout ce qui dépend de la pratique vit ici plutôt qu'au premier
 // niveau : le sport courant (cf. currentSport) sélectionne le bloc à lire.
@@ -220,6 +220,10 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
       { min_grade: 4, min_gain_m: 50, min_length_m: 300, grade_smoothing_m: 40, merge_gap_m: 300 }),
     hiking: sportDefaults(4.5, 'preset-hiking-mountain', 60,
       { min_grade: 6, min_gain_m: 100, min_length_m: 250, grade_smoothing_m: 30, merge_gap_m: 200 }),
+    snowshoe: sportDefaults(3, 'snowshoe', 60,
+      { min_grade: 6, min_gain_m: 100, min_length_m: 250, grade_smoothing_m: 30, merge_gap_m: 200 }, ['schneeschuhrouten']),
+    nordic: sportDefaults(10, 'nordic', 80,
+      { min_grade: 4, min_gain_m: 50, min_length_m: 300, grade_smoothing_m: 40, merge_gap_m: 300 }, ['nordic_pistes']),
     skitour: sportDefaults(4, 'skitour', 60,
       { min_grade: 6, min_gain_m: 100, min_length_m: 250, grade_smoothing_m: 30, merge_gap_m: 200 }, ['skitouren']),
   },

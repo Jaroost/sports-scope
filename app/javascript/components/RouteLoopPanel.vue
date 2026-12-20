@@ -21,7 +21,7 @@ const emit = defineEmits<{
 
 const DIRECTIONS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const
 
-const distanceKm = ref(routeStore.sport.value === 'hiking' ? 12 : routeStore.sport.value === 'mtb' ? 25 : 50)
+const distanceKm = ref(routeStore.sport.value === 'hiking' ? 12 : routeStore.sport.value === 'snowshoe' ? 8 : routeStore.sport.value === 'nordic' ? 15 : routeStore.sport.value === 'mtb' ? 25 : 50)
 const gainM = ref<number | ''>('')
 const direction = ref<'' | (typeof DIRECTIONS)[number]>('')
 const favorNew = ref(true)

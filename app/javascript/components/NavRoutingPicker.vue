@@ -23,7 +23,7 @@ const emit = defineEmits<{ change: [payload: { sport: Sport; profile: string }] 
 const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking']
 
 function sportIcon(s: Sport) {
-  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' || s === 'nordic' ? 'fa-person-skiing-nordic' : s === 'snowshoe' ? 'fa-shoe-prints' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 function selectSport(s: Sport) {

@@ -25,6 +25,7 @@ export async function followSkiPath(
   from: LngLat,
   to: LngLat,
   signal?: AbortSignal,
+  kind: 'ski' | 'snowshoe' | 'nordic' = 'ski',
 ): Promise<{ path: LngLat[]; forks: Fork[] } | null> {
   const mPerLat = 111_320
   const mPerLng = mPerLat * Math.cos((from[1] * Math.PI) / 180)
@@ -38,7 +39,7 @@ export async function followSkiPath(
   const east = Math.max(from[0], to[0]) + margin / mPerLng
   if (north - south > MAX_SPAN_DEG || east - west > MAX_SPAN_DEG) return null
 
-  const res = await fetch(`/api/ski_network?bbox=${[south, west, north, east].map((v) => v.toFixed(5)).join(',')}`, {
+  const res = await fetch(`/api/ski_network?kind=${kind}&bbox=${[south, west, north, east].map((v) => v.toFixed(5)).join(',')}`, {
     headers: { Accept: 'application/json' },
     signal,
   })

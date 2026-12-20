@@ -155,6 +155,8 @@ interface Leg {
   ways?: TaggedWay[]
   // Ski de randonnée : aucun itinéraire ne relie les deux points, tronçon tracé droit.
   offNetwork?: boolean
+  // Tracé sur un réseau de pistes : pas d'altitude, à lire sur le relief.
+  network?: boolean
 }
 
 const legCache = new Map<string, Leg>()
@@ -200,11 +202,15 @@ async function fetchLeg(
   const cached = legCache.get(key)
   if (cached) return cached
 
-  // Ski de randonnée : le réseau swisstopo remplace BRouter (sauf point libre).
-  if (!straight && specBase(profile) === 'skitour') {
-    const leg = await skiLeg(from, to, legIndex, signal)
-    remember(key, leg)
-    return leg
+  // Ski de randonnée : le réseau swisstopo remplace BRouter (sauf point libre). Raquettes et
+  // ski de fond suivent leur réseau quand il relie les deux points, sinon BRouter.
+  const networkKind = NETWORK_KIND[specBase(profile)]
+  if (!straight && networkKind) {
+    const leg = await skiLeg(from, to, legIndex, signal, networkKind, specBase(profile) !== 'skitour')
+    if (leg) {
+      remember(key, leg)
+      return leg
+    }
   }
 
   const lonlats = `${coordKey(from)}|${coordKey(to)}`
@@ -251,19 +257,38 @@ async function fetchLeg(
   return leg
 }
 
-async function skiLeg(from: LegWaypoint, to: LegWaypoint, legIndex: number, signal: AbortSignal): Promise<Leg> {
+// Profils qui suivent un réseau de pistes, et le réseau (`kind` de /api/ski_network).
+const NETWORK_KIND: Record<string, 'ski' | 'snowshoe' | 'nordic' | undefined> = {
+  skitour: 'ski',
+  snowshoe: 'snowshoe',
+  nordic: 'nordic',
+}
+
+// `fallback` : sans itinéraire sur le réseau, rend null (l'appelant passe à BRouter) au lieu
+// d'un tronçon droit.
+async function skiLeg(
+  from: LegWaypoint,
+  to: LegWaypoint,
+  legIndex: number,
+  signal: AbortSignal,
+  kind: 'ski' | 'snowshoe' | 'nordic',
+  fallback: boolean,
+): Promise<Leg | null> {
   const ends: [number, number][] = [[from.lng, from.lat], [to.lng, to.lat]]
   let found
   try {
-    found = await followSkiPath(ends[0], ends[1], signal)
+    found = await followSkiPath(ends[0], ends[1], signal, kind)
   } catch (e: any) {
     if (e?.name === 'AbortError') throw e
+    // Réseau pas encore synchronisé : raquettes et ski de fond routent par BRouter.
+    if (fallback) return null
     throw new LegRoutingError(legIndex, e?.message || 'network error')
   }
+  if (!found && fallback) return null
   const coords = found?.path ?? ends
   let lengthM = 0
   for (let i = 1; i < coords.length; i++) lengthM += haversine(coords[i - 1], coords[i])
-  return { coords, lengthM, hints: forkHints(coords, found?.forks ?? []), followed: true, offNetwork: !found }
+  return { coords, lengthM, hints: forkHints(coords, found?.forks ?? []), followed: true, network: true, offNetwork: !found }
 }
 
 // Inversion de cap (deg) à partir de laquelle une jonction entre deux tronçons est tenue
@@ -364,7 +389,7 @@ export async function routeLegs(
   legs.forEach((leg, i) => {
     distanceM += leg.lengthM
     // Un tronçon à ski n'a ni altitude ni, hors réseau, de points intermédiaires.
-    if (isStraight(i) || specBase(profile) === 'skitour') hasStraight = true
+    if (isStraight(i) || leg.network) hasStraight = true
     // Le hint de jonction vient AVANT ceux du tronçon suivant : turnsFromVoiceHints
     // apparie les hints au tracé avec un curseur monotone, l'ordre de parcours fait foi.
     if (i > 0) {

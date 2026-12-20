@@ -144,10 +144,12 @@ export function isRun(activity: Record<string, unknown> | null | undefined): boo
 // créer un itinéraire depuis une sortie avec le bon profil de routage dès le départ,
 // plutôt que de retomber sur le dernier sport utilisé. Le VTT et le gravel partagent la
 // catégorie `mtb` : ce sont les deux qui empruntent des chemins non revêtus.
-export function routeSportFor(activity: Record<string, unknown> | null | undefined): 'cycling' | 'mtb' | 'hiking' | 'skitour' {
+export function routeSportFor(activity: Record<string, unknown> | null | undefined): 'cycling' | 'mtb' | 'hiking' | 'snowshoe' | 'nordic' | 'skitour' {
   const t = sportType(activity).toLowerCase()
   if (t.includes('mountainbike') || t.includes('gravel') || t.includes('emountainbike')) return 'mtb'
   if (t.includes('backcountryski')) return 'skitour'
+  if (t.includes('snowshoe')) return 'snowshoe'
+  if (t.includes('nordicski')) return 'nordic'
   if (t.includes('hike') || t.includes('walk') || t.includes('run')) return 'hiking'
   return 'cycling'
 }

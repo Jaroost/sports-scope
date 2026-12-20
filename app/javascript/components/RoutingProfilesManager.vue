@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { t } from '../i18n'
 import { profilesForSport } from '../brouter'
 import type { Sport } from '../userPreferences'
-import { specBase } from '../routingProfile'
+import { isCustomizable, specBase } from '../routingProfile'
 import { customProfilesForSport, deleteRoutingProfile, loadRoutingProfiles, saveRoutingProfile } from '../routingProfiles'
 import type { CustomRoutingProfile } from '../routingProfiles'
 import RoutingProfileEditor from './RoutingProfileEditor.vue'
@@ -105,8 +105,8 @@ async function onFile(e: Event) {
   }
 }
 
-// Un nouveau profil part du premier profil proposé pour le sport.
-const newSpec = computed(() => profilesForSport(props.sport)[0])
+// Un nouveau profil part du premier profil personnalisable du sport (pas un réseau de pistes).
+const newSpec = computed(() => profilesForSport(props.sport).find(isCustomizable) ?? profilesForSport(props.sport)[0])
 </script>
 
 <template>

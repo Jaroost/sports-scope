@@ -1471,9 +1471,9 @@ function togglePoiCategory(key: string) {
 // Sélecteur de type d'itinéraire (sport + profil de routage) : dans le panneau latéral
 // sur ordinateur, mais celui-ci est masqué sur téléphone — on le rejoue donc dans la
 // modale d'actions. Même helpers que RouteBuilderStats.
-const ACTIVITIES = ['cycling', 'mtb', 'hiking', 'skitour'] as const
+const ACTIVITIES = ['cycling', 'mtb', 'hiking', 'snowshoe', 'nordic', 'skitour'] as const
 function sportIcon(s: Sport) {
-  return s === 'skitour' ? 'fa-person-skiing-nordic' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
+  return s === 'skitour' || s === 'nordic' ? 'fa-person-skiing-nordic' : s === 'snowshoe' ? 'fa-shoe-prints' : s === 'hiking' ? 'fa-person-hiking' : s === 'mtb' ? 'fa-mountain' : 'fa-bicycle'
 }
 
 // Attributs du déclencheur de préférences, posés seulement sur l'entrée concernée.
@@ -2185,7 +2185,7 @@ function applyImportedWaypoints(
 ) {
   if (!Array.isArray(wps) || wps.length < 2) return
   if (name && !routeStore.name.value.trim()) routeStore.name.value = String(name).slice(0, 80)
-  if (activity === 'cycling' || activity === 'mtb' || activity === 'hiking' || activity === 'skitour') {
+  if ((ACTIVITIES as readonly string[]).includes(activity)) {
     routeStore.setSport(activity)
   }
   // setSport a réaligné le profil sur le défaut du sport ; on applique ensuite le
@@ -2407,7 +2407,7 @@ onMounted(async () => {
         u.searchParams.delete('name')
       }
       const presetActivity = u.searchParams.get('activity')
-      if (presetActivity === 'cycling' || presetActivity === 'mtb' || presetActivity === 'hiking' || presetActivity === 'skitour') {
+      if ((ACTIVITIES as readonly string[]).includes(presetActivity)) {
         routeStore.setSport(presetActivity)
         u.searchParams.delete('activity')
       }

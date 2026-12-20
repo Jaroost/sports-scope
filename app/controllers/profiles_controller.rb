@@ -46,7 +46,7 @@ class ProfilesController < ApplicationController
   EVENT_DISTANCE_RANGE = (1..1000) # km — d'un critérium à une longue distance
 
   ALLOWED_MAP_STYLES = %w[cyclosm topo swisstopo swissgrau swissimage liberty ignplan ignortho atbasemap atgrau atortho debasemap degrau detopplus].freeze
-  ALLOWED_OVERLAYS = %w[paths labels waymarked_cycling veloland mountainbikeland wanderland wanderwege skitouren].freeze
+  ALLOWED_OVERLAYS = %w[paths labels waymarked_cycling veloland mountainbikeland wanderland wanderwege skitouren schneeschuhrouten nordic_pistes].freeze
   ALLOWED_SPORTS = User::SPORTS
 
   # Profils BRouter proposés par sport (miroir du catalogue front brouter.ts /
@@ -55,6 +55,8 @@ class ProfilesController < ApplicationController
     "cycling" => %w[preset-cycling-trekking preset-cycling-fast preset-cycling-fast-quiet preset-cycling-shortest custom-cycling],
     "mtb" => %w[preset-mtb-gravel preset-mtb-trekking preset-mtb-shortest custom-mtb],
     "hiking" => %w[preset-hiking-mountain preset-hiking-easy preset-hiking-shortest custom-hiking],
+    "snowshoe" => %w[snowshoe preset-hiking-mountain preset-hiking-easy preset-hiking-shortest custom-hiking],
+    "nordic" => %w[nordic preset-hiking-easy preset-hiking-mountain preset-hiking-shortest custom-hiking],
     "skitour" => %w[skitour],
   }.freeze
 

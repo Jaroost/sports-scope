@@ -246,21 +246,27 @@ const closurePlugin = {
 }
 
 const SUN_BAND_PX = 6
+const bandsReserve = () => {
+  const n = bandLayers().length
+  return n ? n * (SUN_BAND_PX + 1) + 3 : 0
+}
 const sunBandPlugin = {
   id: 'routeSunBand',
-  afterDatasetsDraw(chart: any) {
+  // Place réservée sous le graphique (axe compris) : les bandes ne recouvrent pas le profil.
+  beforeLayout(chart: any) {
+    const pad = chart.options.layout?.padding
+    if (pad && typeof pad === 'object') pad.bottom = bandsReserve()
+  },
+  afterDraw(chart: any) {
     const layers = bandLayers()
     const ds = chart.data.datasets[0]?.data
     if (!layers.length || !ds) return
     const { ctx, chartArea } = chart
     const xScale = chart.scales.x
     ctx.save()
-    ctx.beginPath()
-    ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top)
-    ctx.clip()
     layers.forEach((st, layer) => {
       if (ds.length !== st.length) return
-      const y = chartArea.bottom - SUN_BAND_PX * (layer + 1) - layer
+      const y = chart.height - SUN_BAND_PX * (layer + 1) - layer - 2
       let j = 0
       while (j < ds.length - 1) {
         let k = j + 1
@@ -269,7 +275,9 @@ const sunBandPlugin = {
         const x1 = xScale.getPixelForValue(ds[k].x)
         if (x1 >= chartArea.left && x0 <= chartArea.right) {
           ctx.fillStyle = st[j]
-          ctx.fillRect(x0, y, Math.max(1, x1 - x0), SUN_BAND_PX)
+          const a = Math.max(x0, chartArea.left)
+          const b = Math.min(x1, chartArea.right)
+          ctx.fillRect(a, y, Math.max(1, b - a), SUN_BAND_PX)
         }
         j = k
       }
@@ -461,6 +469,7 @@ async function render() {
       maintainAspectRatio: false,
       animation: false,
       parsing: false,
+      layout: { padding: { bottom: 0 } },
       interaction: { intersect: false, mode: 'index', axis: 'x' },
       scales: {
         x: {
@@ -487,6 +496,9 @@ async function render() {
       plugins: {
         legend: { display: false },
         tooltip: {
+          // Infobulle HTML posée sur <body> : le canvas la rognerait aux bords du graphique.
+          enabled: false,
+          external: externalTooltip,
           callbacks: {
             title: (items: any[]) => items.length ? `${items[0].parsed.x.toFixed(2)} km` : '',
             label: (item: any) => {
@@ -530,7 +542,53 @@ async function render() {
   attachInteractionOnce(chartEl.value)
 }
 
+let tooltipEl: HTMLDivElement | null = null
+
+function externalTooltip(context: any) {
+  const { chart, tooltip } = context
+  if (tooltip.opacity === 0 || !tooltip.body) {
+    if (tooltipEl) tooltipEl.style.opacity = '0'
+    return
+  }
+  if (!tooltipEl) {
+    tooltipEl = document.createElement('div')
+    tooltipEl.className = 'elevation-tooltip'
+    Object.assign(tooltipEl.style, {
+      position: 'fixed', zIndex: '2000', pointerEvents: 'none', padding: '6px 9px',
+      borderRadius: '6px', fontSize: '12px', lineHeight: '1.35', whiteSpace: 'nowrap',
+      background: 'rgba(0, 0, 0, 0.82)', color: '#fff', transition: 'opacity 0.1s',
+    })
+    document.body.appendChild(tooltipEl)
+  }
+  tooltipEl.replaceChildren()
+  const head = document.createElement('div')
+  head.style.fontWeight = '600'
+  head.textContent = (tooltip.title ?? []).join(' ')
+  tooltipEl.appendChild(head)
+  for (const b of tooltip.body) {
+    for (const line of b.lines) {
+      const row = document.createElement('div')
+      row.textContent = line
+      tooltipEl.appendChild(row)
+    }
+  }
+  tooltipEl.style.opacity = '1'
+  const rect = chart.canvas.getBoundingClientRect()
+  const w = tooltipEl.offsetWidth
+  const h = tooltipEl.offsetHeight
+  const x = rect.left + tooltip.caretX
+  const y = rect.top + tooltip.caretY
+  // À droite du curseur, à gauche s'il n'y a plus la place ; reste dans la fenêtre.
+  let left = x + 14
+  if (left + w > window.innerWidth - 4) left = x - w - 14
+  let top = y - h - 10
+  if (top < 4) top = Math.min(y + 14, window.innerHeight - h - 4)
+  tooltipEl.style.left = `${Math.max(4, left)}px`
+  tooltipEl.style.top = `${Math.max(4, top)}px`
+}
+
 function destroy() {
+  if (tooltipEl) { tooltipEl.remove(); tooltipEl = null }
   if (chartInstance) { chartInstance.destroy(); chartInstance = null }
 }
 

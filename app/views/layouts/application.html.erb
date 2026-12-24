@@ -16,6 +16,7 @@
     <meta name="i18n-locale" content="<%= I18n.locale %>">
     <% if user_signed_in? %>
       <meta name="user-preferences" content="<%= current_user.preferences_with_defaults.to_json %>">
+      <meta name="user-id" content="<%= current_user.id %>">
     <% end %>
     <% if impersonating? %>
       <meta name="impersonating" content="true">

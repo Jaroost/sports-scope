@@ -1476,6 +1476,10 @@ fr:
       roundabout: "Rd-pt sortie %{exit}"
     clear: "Effacer"
     clear_confirm: "Supprimer tous les points ?"
+    draft:
+      found: "Un brouillon non enregistré du %{date} est disponible."
+      restore: "Reprendre"
+      discard: "Ignorer"
     save: "Enregistrer"
     saved: "Itinéraire enregistré"
     delete: "Supprimer l'itinéraire"

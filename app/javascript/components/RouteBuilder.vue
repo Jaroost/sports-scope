@@ -2,10 +2,11 @@
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, useTemplateRef, nextTick, toRaw } from 'vue'
 import { Dropdown } from 'bootstrap'
 import { t } from '../i18n'
-import { mapStyleFor, exportTileInfoFor, MAP_STYLES, groupForStyle, styleCoversPoint, suggestedStyleForView, coverageWarnMinZoom, hasCoverageTable, styleUsableForView } from '../mapStyles'
+import { groupForStyle, styleCoversPoint, suggestedStyleForView, coverageWarnMinZoom, hasCoverageTable, styleUsableForView } from '../mapStyles'
 import { RouteBuilderState } from '../pageState'
 import { routeStore } from '../stores/routeStore'
 import { routeHistory } from '../stores/routeHistory'
+import { useRouteDraft } from '../composables/useRouteDraft'
 import { pinSpeedModel } from '../stores/speedModelStore'
 import type { RouteSnapshot } from '../stores/routeHistory'
 import { selectionStore } from '../stores/selectionStore'
@@ -15,21 +16,18 @@ import { sunStore } from '../stores/sunStore'
 import { windStore } from '../stores/windStore'
 import { weatherStore } from '../stores/weatherStore'
 import DepartureField from './DepartureField.vue'
-import { POI_CATEGORIES, isPointType, categoryForType } from '../poiCategories'
-import { SUPPLY_CATEGORY_KEYS } from '../resupply'
+import { POI_CATEGORIES, categoryForType } from '../poiCategories'
 import { geometrySignature, displayClimbName } from '../routeHelpers'
 import { buildFitCourse, COURSE_POINT } from '../fitCourse'
 import type { CoursePointInput } from '../fitCourse'
-import { haversine, buildDistancesM, buildVertexGrid, densifyGeometry, formatDuration, formatDistancePrecise, geomIdxForKm, computeGainLoss, turnsFromVoiceHints, detectTurnAnomalies, detectUturnAnomalies, UTURN_ACCEPT_RADIUS_M, nearestGeomIndex, projectOnRoute, shareVersionParam, fillDefaultClimbNames } from '../routeHelpers'
+import { haversine, buildDistancesM, densifyGeometry, formatDistancePrecise, turnsFromVoiceHints, detectTurnAnomalies, detectUturnAnomalies, UTURN_ACCEPT_RADIUS_M, nearestGeomIndex, projectOnRoute, fillDefaultClimbNames } from '../routeHelpers'
 import { routeElevations } from '../terrainTiles'
 import type { Coord, LngLat, TurnAnomaly } from '../routeHelpers'
 import type { Sport } from '../userPreferences'
-import { SPORT_SEASONS, turnAnomalyDiameterForSport, snapWarnDistanceForSport, routeProfileForSport, mapStyleChain } from '../userPreferences'
+import { SPORT_SEASONS, turnAnomalyDiameterForSport, snapWarnDistanceForSport, mapStyleChain } from '../userPreferences'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
 import { profileDescription } from '../routingProfiles'
 import { routeLegs, LegRoutingError } from '../brouterLegs'
-import { fetchSegmentAlternatives, fetchBlockedAlternatives, equivalentGeometry, usableWidenLevels, widenRadiusForStep, BLOCK_RADIUS_M } from '../routeAlternatives'
-import type { RouteAlternative } from '../routeAlternatives'
 import { parseGpxWaypoints } from '../gpxImport'
 import { useAthleteState, speedSuggestionFor } from '../composables/useAthleteState'
 import RouteBuilderStats from './RouteBuilderStats.vue'
@@ -46,6 +44,11 @@ import { climbPlanStore } from '../stores/climbPlanStore'
 import RoutingDebugDialog from './RoutingDebugDialog.vue'
 import ShareMapStyleDialog from './ShareMapStyleDialog.vue'
 import { csrfToken } from '../csrf'
+import { useBuilderPanels } from '../composables/useBuilderPanels'
+import { useRouteImageExport } from '../composables/useRouteImageExport'
+import { useRouteAlternatives } from '../composables/useRouteAlternatives'
+import { useRouteShare } from '../composables/useRouteShare'
+import { fetchImportantPlaces } from '../builderPlaces'
 
 // Sports qui suivent un réseau de pistes : ni boucles ni profil personnalisé.
 const NETWORK_SPORTS: string[] = ['skitour', 'snowshoe', 'nordic']
@@ -83,6 +86,16 @@ const dirty = ref(false)
 // Activé seulement une fois le chargement initial terminé, pour ne pas marquer
 // « sale » les mutations programmatiques de reset/fetchRoute.
 let trackDirty = false
+const draft = useRouteDraft(dirty, (data) => {
+  routeStore.name.value = data.name
+  applySnapshot(data)
+  if (data.avgSpeed != null) routeStore.setAvgSpeedKmh(data.avgSpeed)
+  const points = data.waypoints
+  if (points.length >= 2) {
+    const lngs = points.map((w) => w.lng), lats = points.map((w) => w.lat)
+    mapRef.value?.fitBounds([Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)], { padding: 60, duration: 600, maxZoom: 14 })
+  }
+})
 const exporting = ref(false)
 // Jeton de partage de l'itinéraire courant : sert à construire le lien de
 // navigation (/routes/:token/navigate). En lecture seule on le tient du prop ;
@@ -325,32 +338,6 @@ function reopenNotices() {
   pendingUturnAnomaly.value = null
   turnNoticeCollapsed.value = false
 }
-const exportStyleId = ref('')
-const exportShowGrade = ref(false)
-const exportShowClimbs = ref(false)
-const exportShowStats = ref(true)
-const exportShowChart = ref(true)
-// Pourcentage de la résolution max (= maxzoom de la source). 100 % par défaut.
-const exportResolutionPct = ref(100)
-
-// Largeur/hauteur max du canvas de carte (en px réels). Au-delà, certains navigateurs
-// échouent à produire l'image ; on plafonne donc la précision à cette limite.
-const EXPORT_MAX_DIM = 6000
-const EXPORT_PAD = 30
-const EXPORT_MIN_CONTENT = 600
-// Largeur de référence (px) pour dimensionner les surcouches (titre, stats, tracé) :
-// fixe et indépendante de l'appareil, sinon le tracé/texte est démesuré sur mobile
-// (où la carte affichée est étroite) par rapport au PC.
-const EXPORT_REF_WIDTH = 900
-
-const mapFlex = ref(0.80)
-const sidebarWidth = ref(195)
-let resizing = false
-let resizeStartY = 0
-let resizeStartFlex = 0
-let resizingH = false
-let resizeStartX = 0
-let resizeStartWidth = 0
 // Observe la navbar fixe pour garder --rb-navbar-h à jour : sa hauteur n'est pas
 // toujours connue au montage (layout/polices pas encore stabilisés), ce qui faussait
 // la hauteur de la page mobile et reléguait le bouton de profil hors écran.
@@ -367,17 +354,10 @@ const isMobile = ref(computeIsMobile())
 // Le profil s'ouvre au quart de la hauteur de l'écran : sur téléphone, la carte prime et
 // le graphe reste consultable d'un coup d'œil. La poignée permet de l'agrandir ensuite.
 const SHEET_HEIGHT_DEFAULT = Math.round(window.innerHeight * 0.25)
-const SHEET_HEIGHT_MIN = 140
-const SHEET_HEIGHT_MAX = Math.round(window.innerHeight * 0.85)
-const mobileSheetHeight = ref(SHEET_HEIGHT_DEFAULT)
 
 const mapRef = useTemplateRef('mapRef')
 const chartRef = useTemplateRef('chartRef')
 const rightColEl = useTemplateRef('rightColEl')
-// Chart dédié à l'export, monté hors écran à la volée : garantit un profil d'altitude
-// dans l'image quel que soit l'appareil (sur mobile aucun chart n'est monté hors sheet).
-const exportChartRef = useTemplateRef('exportChartRef')
-const exportChartMounted = ref(false)
 
 let recomputeToken = 0
 // Le routage part maintenant en plusieurs requêtes parallèles (une par tronçon, cf.
@@ -391,99 +371,6 @@ function isEditMode() {
   return routeStore.currentId.value != null
 }
 
-// ─── Places fetch ─────────────────────────────────────────────────────────────
-
-async function fetchImportantPlaces() {
-  const token = ++placesStore.token
-  // Tableau brut, pas le proxy réactif : la boucle de proximité plus bas lit des milliers
-  // de sommets par lieu, et chaque `geom[i][0]` à travers le proxy passe par un piège
-  // `get` de Vue — plusieurs secondes de page figée sur un long tracé.
-  const geom = toRaw(routeStore.geometry.value)
-  if (geom.length < 2) { placesStore.isFetchingPlaces.value = false; return }
-
-  // On ne recherche que les catégories cochées dans le profil — sauf les localités,
-  // toujours interrogées : le nom par défaut d'un col (RouteBuilderStats, « lieu
-  // d'arrivée ») en dépend même si l'utilisateur n'a pas activé cet affichage. Ce
-  // réglage ne pilote alors plus que leur AFFICHAGE dans le panneau Lieux (cf.
-  // placesStore.relevantPlaces/presentCategories/filteredPlaces), pas leur recherche.
-  const types = POI_CATEGORIES.filter((c) => placesStore.search[c.key]).map((c) => c.key)
-  if (!types.includes('localities')) types.push('localities')
-  // Idem pour le ravitaillement (eau, commerces) : l'analyse des trous (supplyStore) en a
-  // besoin même si l'affichage de ces catégories est coupé dans le profil.
-  for (const key of SUPPLY_CATEGORY_KEYS) if (!types.includes(key)) types.push(key)
-  placesStore.isFetchingPlaces.value = true
-  placesStore.placesFetchFailed.value = false
-
-  let south = Infinity, north = -Infinity, west = Infinity, east = -Infinity
-  for (const [lng, lat] of geom) {
-    if (lat < south) south = lat
-    if (lat > north) north = lat
-    if (lng < west) west = lng
-    if (lng > east) east = lng
-  }
-  // La bbox doit englober le rayon de détection configurable, sinon les POI
-  // au-delà de ~2 km ne seraient pas remontés par Overpass.
-  const BUFFER = Math.max(0.02, (placesStore.placeRadiusM.value + 200) / 111000)
-  south -= BUFFER; north += BUFFER; west -= BUFFER; east += BUFFER
-
-  try {
-    const res = await fetch(`/api/geocode/places?south=${south}&west=${west}&north=${north}&east=${east}&types=${types.join(',')}`)
-    if (token !== placesStore.token) return
-    if (!res.ok) { placesStore.placesFetchFailed.value = true; placesStore.isFetchingPlaces.value = false; return }
-
-    const nodes = await res.json()
-    if (token !== placesStore.token) return
-
-    const distancesM = buildDistancesM(geom)
-    const THRESHOLD_M = 2000
-    const seen = new Set<string>()
-    const results: any[] = []
-
-    // POI ponctuels (eau, boulangeries, cimetières…) : filtrés par le rayon
-    // configurable, marqueur posé sur le lieu. Localités : accrochées au point le
-    // plus proche du tracé.
-    const radiusM = placesStore.placeRadiusM.value
-    // Sommet le plus proche par grille plutôt que par balayage du tracé entier : la bbox
-    // d'un long tracé ramène des milliers de lieux, dont la plupart loin du tracé, et le
-    // balayage coûtait lieux × sommets (~35 M d'itérations sur 250 km). La marge couvre
-    // l'écart entre l'approximation plane de la grille et le haversine du seuil.
-    const grid = buildVertexGrid(geom, Math.max(radiusM, THRESHOLD_M) * 1.05)
-    for (const node of nodes) {
-      const isPoi = isPointType(node.type)
-      const seenKey = isPoi
-        ? `${node.type}:${node.lat.toFixed(3)}:${node.lng.toFixed(3)}`
-        : `${node.type ?? ''}:${node.name}`
-      if (seen.has(seenKey)) continue
-      const nearestIdx = grid.nearest(node.lng, node.lat)
-      if (nearestIdx == null) continue
-      const threshold = isPoi ? radiusM : THRESHOLD_M
-      const dist = haversine(geom[nearestIdx], [node.lng, node.lat])
-      if (dist > threshold) continue
-      seen.add(seenKey)
-      results.push({
-        name: node.name,
-        type: node.type,
-        distanceM: distancesM[nearestIdx],
-        distFromRouteM: isPoi ? dist : 0,
-        lng: node.lng,
-        lat: node.lat,
-        markerLng: isPoi ? node.lng : geom[nearestIdx][0],
-        markerLat: isPoi ? node.lat : geom[nearestIdx][1],
-        openingHours: node.opening_hours ?? null,
-      })
-    }
-    results.sort((a, b) => a.distanceM - b.distanceM)
-    if (token !== placesStore.token) return
-    placesStore.importantPlaces.value = results
-    placesStore.loadedFor.value = geometrySignature(geom)
-  } catch {
-    if (token !== placesStore.token) return
-    placesStore.placesFetchFailed.value = true
-  }
-
-  if (token !== placesStore.token) return
-  placesStore.isFetchingPlaces.value = false
-}
 
 // ─── Route computation ────────────────────────────────────────────────────────
 
@@ -1139,11 +1026,16 @@ async function persist() {
     // grisé de climb-pill-name-default jusqu'au prochain fetchRoute.
     routeStore.climbNames.value = Array.isArray(r?.climb_names) ? r.climb_names : climbNamesToSave
     routeHistory.amend('climbNames')
+    const previousId = routeStore.currentId.value
     if (!isEditMode() && r?.id) {
       routeStore.currentId.value = r.id
       window.history.replaceState({}, '', `${localePrefix}/routes/${r.id}/edit`)
     }
+    // Les noms de cols retenus par le serveur marquent le tracé modifié : on laisse passer
+    // cette notification avant de le déclarer enregistré.
+    await nextTick()
     dirty.value = false
+    draft.clear(previousId)
     saved.value = true
     if (savedTimer) clearTimeout(savedTimer)
     savedTimer = setTimeout(() => { saved.value = false }, 2500)
@@ -1263,102 +1155,12 @@ const editUrl = computed(() =>
   editableRouteId.value ? `${localePrefix}/routes/${editableRouteId.value}/edit` : null,
 )
 
-// ─── Partage ──────────────────────────────────────────────────────────────────
-
-// Même lien que la liste des itinéraires : la page de résumé publique, porteuse des
-// balises Open Graph et menant aux trois formes de l'itinéraire (lecture seule,
-// navigation, GPX). Feuille de partage native si disponible, sinon presse-papier.
-const shareUrl = computed(() =>
-  navigateToken.value
-    ? `${window.location.origin}${localePrefix}/routes/${encodeURIComponent(navigateToken.value)}${shareVersionParam(routeUpdatedAt.value)}`
-    : null,
-)
-const shareCopied = ref(false)
-let shareCopiedTimer: ReturnType<typeof setTimeout> | null = null
-
-async function shareRoute() {
-  const url = shareUrl.value
-  if (!url) return
-  const text = [
-    formatDistancePrecise(routeStore.distanceM.value),
-    routeStore.elevGainM.value ? `${Math.round(routeStore.elevGainM.value)} m D+` : null,
-  ].filter(Boolean).join(' · ')
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: routeStore.name.value || t('routes.share'), text, url })
-      return
-    }
-  } catch (e: any) {
-    if (e?.name === 'AbortError') return // feuille de partage refermée par l'utilisateur
-  }
-  try {
-    await navigator.clipboard.writeText(url)
-    shareCopied.value = true
-    if (shareCopiedTimer) clearTimeout(shareCopiedTimer)
-    shareCopiedTimer = setTimeout(() => { shareCopied.value = false }, 2000)
-  } catch {
-    window.prompt(t('routes.share'), url)
-  }
-}
-
-// ─── Fond de carte du lien partagé ────────────────────────────────────────────
-// Réglé dans ShareMapStyleDialog (partagé avec la liste des itinéraires), qui
-// enregistre lui-même. Ici on ne garde que l'ouverture et l'état affiché.
-const showShareMapDialog = ref(false)
-
-// Fond actuellement imposé (null tant qu'il n'y a pas de consigne) : alimente
-// l'indication portée par l'entrée de menu.
-const shareMapStyleMeta = computed(() => MAP_STYLES.find((s) => s.id === shareMapStyle.value) ?? null)
-
-function onShareMapStyleSaved({ styleId, updatedAt }: { styleId: string | null; updatedAt: string | null }) {
-  shareMapStyle.value = styleId
-  if (updatedAt) routeUpdatedAt.value = updatedAt
-}
-
-// ─── Komoot ───────────────────────────────────────────────────────────────────
-
-function openInKomoot() {
-  const wps = routeStore.waypoints.value
-  if (wps.length < 2) return
-  const MAX = 20
-  let pts = wps
-  if (pts.length > MAX) {
-    if (!window.confirm(t('routes.komoot_waypoint_limit', { count: pts.length }))) return
-    const middle = pts.slice(1, -1)
-    const step = middle.length / (MAX - 2)
-    const sampled = Array.from({ length: MAX - 2 }, (_, i) => middle[Math.floor(i * step)])
-    pts = [pts[0], ...sampled, pts[pts.length - 1]]
-  }
-  const lats = pts.map((w) => w.lat), lngs = pts.map((w) => w.lng)
-  const centerLat = ((Math.min(...lats) + Math.max(...lats)) / 2).toFixed(5)
-  const centerLng = ((Math.min(...lngs) + Math.max(...lngs)) / 2).toFixed(5)
-  const points = pts.map((w, i) => `p[${i}][loc]=${w.lat},${w.lng}`).join('&')
-  window.open(`https://www.komoot.com/plan/@${centerLat},${centerLng},12z?sport=touringbicycle&${points}`, '_blank', 'noopener,noreferrer')
-}
-
-function openSelectionInKomoot() {
-  if (!selectionStore.selectionRange.value || !routeStore.geometry.value.length) return
-  const i0 = selectionStore.cumDistKm.indexOf(selectionStore.selectionRange.value.startKm) || 0
-  const i1 = selectionStore.cumDistKm.indexOf(selectionStore.selectionRange.value.endKm) || 0
-  const lo = Math.min(i0, i1), hi = Math.max(i0, i1)
-  const geom = routeStore.geometry.value
-  if (!geom[lo] || !geom[hi]) return
-  const MAX = 20
-  const indices = [lo]
-  if (hi - lo > 1) {
-    const middle = Array.from({ length: hi - lo - 1 }, (_, i) => lo + 1 + i)
-    const step = middle.length / (MAX - 2)
-    const sampled = middle.length <= MAX - 2 ? middle : Array.from({ length: MAX - 2 }, (_, i) => middle[Math.floor(i * step)])
-    indices.push(...sampled)
-  }
-  indices.push(hi)
-  const pts = indices.map((i) => ({ lat: geom[i][1], lng: geom[i][0] }))
-  const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng)
-  const centerLat = ((Math.min(...lats) + Math.max(...lats)) / 2).toFixed(5)
-  const centerLng = ((Math.min(...lngs) + Math.max(...lngs)) / 2).toFixed(5)
-  const points = pts.map((p, i) => `p[${i}][loc]=${p.lat},${p.lng}`).join('&')
-  window.open(`https://www.komoot.com/plan/@${centerLat},${centerLng},12z?sport=touringbicycle&${points}`, '_blank', 'noopener,noreferrer')
-}
+const { shareUrl, shareCopied, shareRoute, showShareMapDialog, shareMapStyleMeta, onShareMapStyleSaved, openInKomoot, openSelectionInKomoot } = useRouteShare({
+  navigateToken,
+  localePrefix,
+  routeUpdatedAt,
+  shareMapStyle,
+})
 
 // ─── Menu d'actions secondaires ───────────────────────────────────────────────
 // Une seule description des entrées, rendue de deux façons : menu déroulant dans le
@@ -1609,319 +1411,10 @@ const PROFILE_TRIGGER_ATTRS = {
   'data-profile-sections': 'display,sport,routing,map,search,climb,poi',
 }
 
-// ─── Alternatives de tronçon ──────────────────────────────────────────────────
-// Sur une sélection, on rejoue le routage BRouter entre ses deux extrémités
-// (alternativeidx 0..3) pour proposer d'autres tracés du tronçon. Le choix d'une
-// variante remplace la portion via mapRef.applyAlternative.
-
-interface AlternativeView extends RouteAlternative {
-  color: string
-  deltaDistanceM: number
-  deltaGainM: number
-}
-// 6 teintes : la passe automatique en remplit rarement plus de 3 ou 4, mais « chercher
-// plus large » en ajoute, et une variante trouvée ne doit pas être évincée de l'écran.
-const ALT_COLORS = ['#f77f00', '#7209b7', '#0096c7', '#d62828', '#2a9d8f', '#ff006e']
-
-const alternatives = ref<AlternativeView[]>([])
-const alternativesLoading = ref(false)
-// Passe d'élargissement : distincte du chargement initial, pour garder à l'écran les
-// variantes déjà trouvées pendant qu'on en cherche d'autres.
-const alternativesWidening = ref(false)
-// Retour du bouton « chercher plus large » quand le palier n'a rien apporté de neuf.
-const alternativesWidenNote = ref<string | null>(null)
-const alternativesError = ref<string | null>(null)
-// Géométrie du tronçon actuel, tracée en référence dans la dialogue des variantes.
-const altCurrentCoords = ref<Coord[]>([])
-// Revêtement et type de voie du même tronçon (surfaceStore), quand ils sont calculés.
-const altCurrentClasses = computed(() => {
-  const classes = surfaceStore.classes.value
-  const b = altBoundsRef.value
-  if (!classes || !b || classes.length !== routeStore.geometry.value.length - 1) return null
-  return classes.slice(b.lo, b.hi)
+const { alternatives, alternativesLoading, alternativesWidening, alternativesWidenNote, alternativesError, altCurrentCoords, altCurrentClasses, altSport, altProfile, altWidenStep, altWidenLevels, canWidenAlternatives, nextWidenRadiusM, showAlternativesDialog, altPicking, altStart, altEnd, altRouteCoords, altInitialView, proposeAlternatives, onAlternativesPick, clearAlternativesPoints, editAlternativesPoints, onAlternativesSport, onAlternativesProfile, searchAlternatives, widenAlternatives, onSelectAlternative, cancelAlternatives } = useRouteAlternatives({
+  NETWORK_SPORTS,
+  mapRef,
 })
-const altBoundsRef = ref<{ lo: number; hi: number } | null>(null)
-// Sport / profil de routage utilisés pour CE tronçon : initialisés sur ceux de
-// l'itinéraire, mais modifiables dans la dialogue (p. ex. chercher un raccourci en
-// sentier sur un parcours vélo) sans toucher aux réglages de l'itinéraire.
-const altSport = ref<Sport>(routeStore.sport.value)
-const altProfile = ref<string>(routeStore.profile.value)
-// Bornes géométrie de la sélection au moment de la proposition (figées : la sélection
-// est effacée à l'application, mais on en a besoin pour le splice).
-let altBounds: { lo: number; hi: number } | null = null
-let altToken = 0
-// Vivier des variantes retenues, toutes passes confondues : « chercher plus large »
-// s'ajoute à l'existant au lieu de le remplacer. `alternatives` n'en est que le dessus
-// du panier, classé et plafonné au nombre de couleurs.
-let altFound: RouteAlternative[] = []
-let altEndpoints: { p0: LngLat; p1: LngLat } | null = null
-let altCurrentDist = 0
-let altCurrentGain = 0
-// Paliers d'élargissement déjà consommés, et ce qu'il reste de praticable sur ce
-// tronçon (un rayon trop grand pour lui ne peut plus rien rapporter — cf.
-// usableWidenLevels).
-const altWidenStep = ref(0)
-// Axe sur lequel poser les disques interdits : le tronçon actuel, ou sans tracé la
-// première proposition.
-const altBlockCoords = ref<Coord[]>([])
-const altWidenLevels = computed(() => usableWidenLevels(altBlockCoords.value))
-const canWidenAlternatives = computed(() => altWidenStep.value < altWidenLevels.value)
-const nextWidenRadiusM = computed(() => widenRadiusForStep(altWidenStep.value))
-
-// La dialogue s'ouvre à tout moment, avec ou sans tracé. Elle commence par le choix des
-// deux points (`altPicking`), sauf si une sélection du profil les donne déjà.
-const showAlternativesDialog = ref(false)
-const altPicking = ref(true)
-// Avec un tracé, les points sont des sommets de la géométrie (`index`) ; sans tracé,
-// ils sont libres.
-interface AltPoint { at: LngLat; index: number | null }
-const altStart = ref<AltPoint | null>(null)
-const altEnd = ref<AltPoint | null>(null)
-const altRouteCoords = computed(() => routeStore.geometry.value.length >= 2 ? routeStore.geometry.value : [])
-let altInitialView: { center: LngLat; zoom: number } | null = null
-
-// Entrée depuis le menu ou le profil : (re)part des réglages de l'itinéraire.
-function proposeAlternatives() {
-  if (routeStore.readOnly.value) return
-  cancelAlternatives()
-  // Les réseaux à ski / raquettes ne sont pas des profils BRouter.
-  const network = NETWORK_SPORTS.includes(routeStore.sport.value)
-  altSport.value = network ? 'hiking' : routeStore.sport.value
-  altProfile.value = network ? routeProfileForSport('hiking') : routeStore.profile.value
-  const map = mapRef.value?.getMapInstance()
-  altInitialView = map ? { center: map.getCenter().toArray() as LngLat, zoom: map.getZoom() } : null
-  showAlternativesDialog.value = true
-
-  const range = selectionStore.selectionRange.value
-  const geom = altRouteCoords.value
-  if (!range || !geom.length || !selectionStore.cumDistKm.length) return
-  const lo = geomIdxForKm(range.startKm, selectionStore.cumDistKm)
-  const hi = geomIdxForKm(range.endKm, selectionStore.cumDistKm)
-  altStart.value = routePoint(Math.min(lo, hi))
-  altEnd.value = routePoint(Math.max(lo, hi))
-  updateAltPreview()
-  searchAlternatives()
-}
-
-function routePoint(index: number): AltPoint {
-  const c = routeStore.geometry.value[index]
-  return { at: [c[0], c[1]], index }
-}
-
-// Sommet du tracé le plus proche du clic. Une boucle ou un aller-retour passent deux
-// fois au même endroit : on prend le premier passage, et pour l'arrivée le premier
-// APRÈS le départ.
-function snapToRoute(at: LngLat, after: number | null): number {
-  const dists = routeStore.geometry.value.map((c) => haversine(c, [at[0], at[1], null]))
-  const best = dists.reduce((m, d) => Math.min(m, d), Infinity)
-  const near = dists.flatMap((d, i) => d <= best + 20 ? [i] : [])
-  const pool = after == null ? near : near.filter((i) => i > after)
-  // Parmi les sommets voisins d'un même passage, le plus proche du clic.
-  const candidates = pool.length ? pool : near
-  let choice = candidates[0]
-  for (let k = 1; k < candidates.length && candidates[k] === candidates[k - 1] + 1; k++) {
-    if (dists[candidates[k]] < dists[choice]) choice = candidates[k]
-  }
-  return choice
-}
-
-function onAlternativesPick(which: 'start' | 'end', at: LngLat) {
-  const point = altRouteCoords.value.length
-    ? routePoint(snapToRoute(at, which === 'end' ? altStart.value?.index ?? null : null))
-    : { at, index: null }
-  if (which === 'start') altStart.value = point
-  else altEnd.value = point
-  updateAltPreview()
-}
-
-function clearAlternativesPoints() {
-  altStart.value = null
-  altEnd.value = null
-  updateAltPreview()
-}
-
-// Portion du tracé comprise entre les deux points (remise dans le sens de parcours).
-function updateAltPreview() {
-  const i = altStart.value?.index, j = altEnd.value?.index
-  if (i != null && j != null && i > j) [altStart.value, altEnd.value] = [altEnd.value, altStart.value]
-  altBounds = i != null && j != null && i !== j ? { lo: Math.min(i, j), hi: Math.max(i, j) } : null
-  altBoundsRef.value = altBounds
-  altCurrentCoords.value = altBounds ? routeStore.geometry.value.slice(altBounds.lo, altBounds.hi + 1) : []
-}
-
-// Retour au choix des points, en gardant ceux déjà posés.
-function editAlternativesPoints() {
-  resetAlternativesSearch()
-  altPicking.value = true
-}
-
-// Changement de sport dans la dialogue : le profil retombe sur le défaut du sport
-// (préférence compte ou défaut catalogue), comme routeStore.setSport.
-function onAlternativesSport(sport: Sport) {
-  if (sport === altSport.value) return
-  altSport.value = sport
-  altProfile.value = routeProfileForSport(sport)
-  if (!altPicking.value) searchAlternatives()
-}
-
-function onAlternativesProfile(profile: string) {
-  if (profile === altProfile.value) return
-  altProfile.value = profile
-  if (!altPicking.value) searchAlternatives()
-}
-
-async function searchAlternatives() {
-  if (routeStore.readOnly.value) return
-  const start = altStart.value, end = altEnd.value
-  if (!start || !end) return
-  const p0 = start.at, p1 = end.at
-
-  resetAlternativesSearch()
-  const token = altToken
-  altPicking.value = false
-  // Même point deux fois : rien à comparer.
-  if (haversine([p0[0], p0[1], null], [p1[0], p1[1], null]) < 50 && !altBounds) {
-    alternativesError.value = t('routes.alternatives_too_short')
-    return
-  }
-  alternativesLoading.value = true
-  altEndpoints = { p0, p1 }
-
-  // Tronçon actuel (entre les extrémités), s'il y a un tracé : référence pour les écarts,
-  // pour écarter les variantes identiques à ce qui est en place, et tracé de la dialogue.
-  const currentCoords = altCurrentCoords.value
-  const currentDists = buildDistancesM(currentCoords)
-  altCurrentDist = currentDists[currentDists.length - 1] ?? 0
-  altCurrentGain = computeGainLoss(currentCoords).gain
-
-  try {
-    // Les deux passes en parallèle : les alternativeidx de BRouter (variantes proches de
-    // l'optimum) et le blocage de morceaux du tronçon (vraies bifurcations, souvent bien
-    // plus coûteuses — cf. fetchBlockedAlternatives).
-    // Sans tracé, c'est le premier itinéraire trouvé qui sert d'axe aux blocages et de
-    // référence aux écarts : on ne peut alors pas lancer les deux passes ensemble.
-    const indexed = fetchSegmentAlternatives(p0, p1, altProfile.value)
-    altBlockCoords.value = currentCoords.length ? currentCoords : (await indexed)[0]?.coords ?? []
-    if (token !== altToken) return
-    if (!currentCoords.length) {
-      const first = (await indexed)[0]
-      altCurrentDist = first?.distanceM ?? 0
-      altCurrentGain = first?.gainM ?? 0
-    }
-    const [byIdx, byBlock] = await Promise.all([
-      indexed,
-      fetchBlockedAlternatives(p0, p1, altProfile.value, altBlockCoords.value, BLOCK_RADIUS_M),
-    ])
-    if (token !== altToken) return
-    mergeAlternatives([...byIdx, ...byBlock])
-    if (!altFound.length) alternativesError.value = t('routes.alternatives_none')
-  } catch (e: any) {
-    if (token === altToken) alternativesError.value = `${t('routes.alternatives_error')}: ${e.message}`
-  } finally {
-    if (token === altToken) alternativesLoading.value = false
-  }
-}
-
-// Relance une passe de blocage avec un rayon plus grand : le disque interdit couvrant
-// plus de terrain, BRouter doit contourner plus loin — c'est ce qui fait apparaître les
-// variantes qui repartent en arrière ou vont chercher un autre versant.
-async function widenAlternatives() {
-  if (!canWidenAlternatives.value || !altEndpoints || alternativesLoading.value || alternativesWidening.value) return
-  const radius = nextWidenRadiusM.value
-
-  const token = altToken
-  altWidenStep.value++
-  alternativesWidenNote.value = null
-  alternativesWidening.value = true
-  try {
-    const more = await fetchBlockedAlternatives(
-      altEndpoints.p0, altEndpoints.p1, altProfile.value, altBlockCoords.value, radius,
-    )
-    if (token !== altToken) return
-    const before = altFound.length
-    mergeAlternatives(more)
-    // Une passe qui n'apporte rien ne doit pas laisser croire à un bug : on le dit. Si
-    // rien n'a jamais été trouvé, le message plein écran suffit ; sinon on l'affiche à
-    // côté du bouton, sans toucher aux variantes déjà à l'écran.
-    if (altFound.length === before) {
-      if (altFound.length) alternativesWidenNote.value = t('routes.alternatives_widen_none')
-      else alternativesError.value = t('routes.alternatives_none')
-    }
-  } catch (e: any) {
-    if (token === altToken) alternativesError.value = `${t('routes.alternatives_error')}: ${e.message}`
-  } finally {
-    if (token === altToken) alternativesWidening.value = false
-  }
-}
-
-// Ajoute des candidates au vivier : on écarte celles équivalentes au tronçon actuel ou à
-// une variante déjà retenue, puis on republie la liste classée par écart de distance
-// croissant (les détours les plus modestes en premier).
-function mergeAlternatives(candidates: RouteAlternative[]) {
-  const current = { coords: altCurrentCoords.value, distanceM: altCurrentDist }
-  for (const c of candidates) {
-    if (equivalentGeometry(c, current)) continue
-    if (altFound.some((f) => equivalentGeometry(f, c))) continue
-    altFound.push(c)
-  }
-  const ranked = [...altFound].sort(
-    (a, b) => Math.abs(a.distanceM - altCurrentDist) - Math.abs(b.distanceM - altCurrentDist),
-  )
-  alternatives.value = ranked.slice(0, ALT_COLORS.length).map((a, i) => ({
-    ...a,
-    color: ALT_COLORS[i % ALT_COLORS.length],
-    deltaDistanceM: a.distanceM - altCurrentDist,
-    deltaGainM: a.gainM - altCurrentGain,
-  }))
-  if (alternatives.value.length) alternativesError.value = null
-}
-
-// La dialogue émet `select` avec l'index de la variante choisie.
-function onSelectAlternative(altId: number) {
-  const alt = alternatives.value[altId]
-  if (alt) applyChosenAlternative(alt)
-}
-
-function applyChosenAlternative(alt: AlternativeView) {
-  if (altBounds) {
-    mapRef.value?.applyAlternative(altBounds.lo, altBounds.hi, alt.coords)
-  } else if (!altRouteCoords.value.length) {
-    // Pas de tracé : la variante en devient un, avec le sport et le profil de la dialogue.
-    routeStore.setSport(altSport.value)
-    routeStore.profile.value = altProfile.value
-    mapRef.value?.applyAlternative(0, 0, alt.coords)
-    const lngs = alt.coords.map((c) => c[0]), lats = alt.coords.map((c) => c[1])
-    mapRef.value?.fitBounds([Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)], { padding: 60, duration: 600 })
-  }
-  cancelAlternatives()
-}
-
-function cancelAlternatives() {
-  showAlternativesDialog.value = false
-  altPicking.value = true
-  resetAlternativesSearch()
-  altStart.value = null
-  altEnd.value = null
-  altCurrentCoords.value = []
-  altBounds = null
-  altBoundsRef.value = null
-}
-
-function resetAlternativesSearch() {
-  altToken++
-  alternatives.value = []
-  alternativesError.value = null
-  alternativesWidenNote.value = null
-  alternativesLoading.value = false
-  alternativesWidening.value = false
-  altBlockCoords.value = []
-  altFound = []
-  altEndpoints = null
-  altWidenStep.value = 0
-}
-
-// Les points visés changent (annulation au clavier…) → les bornes ne valent plus rien.
-watch(() => routeStore.waypoints.value, () => { if (showAlternativesDialog.value) cancelAlternatives() })
 
 // ─── Undo / clear ─────────────────────────────────────────────────────────────
 
@@ -2044,366 +1537,20 @@ function onChartCollapse() {
   nextTick(() => mapRef.value?.resize())
 }
 
-// ─── Export image ─────────────────────────────────────────────────────────────
-
-const CLIMB_CAT_COLORS: Record<string, string> = {
-  HC: '#111827', '1': '#b91c1c', '2': '#ea580c', '3': '#ca8a04', '4': '#16a34a',
-}
-
-// Web Mercator normalisé [0,1] — sert à dimensionner l'image pour qu'elle contienne
-// tout l'itinéraire au zoom voulu.
-function mercX(lng: number) { return (lng + 180) / 360 }
-function mercY(lat: number) {
-  const s = Math.sin((lat * Math.PI) / 180)
-  return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)
-}
-
-interface ExportDims { cssW: number; cssH: number; tileZoom: number; pad: number }
-
-// Calcule les dimensions du canvas pour rendre l'itinéraire aux plus petites tuiles
-// (maxzoom) de la source, plafonné à EXPORT_MAX_DIM. Si l'itinéraire est trop étendu
-// pour tenir au maxzoom, le zoom réellement atteint est réduit en conséquence.
-function computeExportDims(styleId: string, maxDim: number = EXPORT_MAX_DIM): ExportDims | null {
-  const geom = routeStore.geometry.value
-  if (!geom.length) return null
-  const info = exportTileInfoFor(styleId)
-  // transform.zoom qui charge les tuiles de niveau `maxzoom` : maxzoom - log2(512/tileSize).
-  const offset = Math.log2(512 / info.tileSize)
-  let z = info.maxzoom - offset
-
-  const xs = geom.map((c) => mercX(c[0]))
-  const ys = geom.map((c) => mercY(c[1]))
-  const dx = Math.max(...xs) - Math.min(...xs)
-  const dy = Math.max(...ys) - Math.min(...ys)
-
-  const spanAt = (zoom: number) => {
-    const world = 512 * 2 ** zoom
-    return { w: dx * world, h: dy * world }
-  }
-
-  let { w: pxW, h: pxH } = spanAt(z)
-  let maxSpan = Math.max(pxW, pxH)
-  if (maxSpan + 2 * EXPORT_PAD > maxDim) {
-    const k = (maxDim - 2 * EXPORT_PAD) / maxSpan
-    z += Math.log2(k)
-    ;({ w: pxW, h: pxH } = spanAt(z))
-    maxSpan = Math.max(pxW, pxH)
-  }
-  // Marge dynamique : agrandit le cadre des petits itinéraires sans gonfler le détail.
-  let pad = EXPORT_PAD
-  if (maxSpan + 2 * pad < EXPORT_MIN_CONTENT) pad = (EXPORT_MIN_CONTENT - maxSpan) / 2
-
-  const tileZoom = Math.min(info.maxzoom, Math.floor(z + offset))
-  return { cssW: Math.round(pxW + 2 * pad), cssH: Math.round(pxH + 2 * pad), tileZoom, pad: Math.round(pad) }
-}
-
-// Estimation affichée dans la modale (carte seule, hors titre/stats/profil), tenant
-// compte du curseur de résolution.
-const exportEstimate = computed<ExportDims | null>(() => {
-  void routeStore.geometry.value // dépendance réactive
-  if (!exportStyleId.value) return null
-  return computeExportDims(exportStyleId.value, EXPORT_MAX_DIM * (exportResolutionPct.value / 100))
+const { exportStyleId, exportShowGrade, exportShowClimbs, exportShowStats, exportShowChart, exportResolutionPct, exportChartRef, exportChartMounted, exportEstimate, openExportDialog, exportImage } = useRouteImageExport({
+  state,
+  showExportDialog,
+  mapRef,
+  exporting,
 })
 
-function openExportDialog() {
-  exportStyleId.value = state.mapStyleId
-  exportShowGrade.value = state.colorMode === 'grade'
-  exportShowClimbs.value = state.showClimbs
-  exportResolutionPct.value = 100
-  showExportDialog.value = true
-}
-
-async function applyStyleForExport(styleId: string) {
-  const mapInst = mapRef.value?.getMapInstance()
-  if (!mapInst || styleId === state.mapStyleId) return
-  state.mapStyleId = styleId
-  mapInst.setStyle(mapStyleFor(styleId) as any, { diff: false })
-  await new Promise<void>((resolve) => {
-    mapInst.once('style.load', () => {
-      mapRef.value?.updateRouteLayer()
-      mapRef.value?.updateSelectionLayer()
-      resolve()
-    })
-  })
-}
-
-function drawClimbMarkersOnCanvas(ctx: CanvasRenderingContext2D, mapOffsetY: number, pscale: number, s: number) {
-  const mapInst = mapRef.value?.getMapInstance()
-  if (!mapInst) return
-  routeStore.detectedClimbs.value.forEach((climb) => {
-    const pt = routeStore.geometry.value[climb.startIdx]
-    if (!pt) return
-    const sp = mapInst.project([pt[0], pt[1]])
-    const cx = sp.x * pscale, cy = sp.y * pscale + mapOffsetY
-    const color = CLIMB_CAT_COLORS[climb.category] ?? '#6c757d'
-    const r = 13 * s
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2)
-    ctx.fillStyle = color; ctx.fill()
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2 * s; ctx.stroke()
-    ctx.fillStyle = '#ffffff'
-    ctx.font = `bold ${Math.round(11 * s)}px system-ui,sans-serif`
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText(climb.category ?? 'NC', cx, cy)
-    const lengthStr = climb.lengthM >= 1000 ? `${(climb.lengthM / 1000).toFixed(1)} km` : `${Math.round(climb.lengthM)} m`
-    const line1 = `${climb.avgGrade.toFixed(1)}%  ·  ${lengthStr}`
-    const line2 = `+${Math.round(climb.gain)} m D+`
-    const fs = Math.round(9.5 * s)
-    ctx.font = `${fs}px system-ui,sans-serif`
-    const tw = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width)
-    const tPad = 7 * s, tW = tw + tPad * 2, lineH = fs + 4 * s, tH = lineH * 2 + tPad * 1.5
-    const tX = cx - tW / 2, tY = cy - r - tH - 5 * s
-    ctx.fillStyle = 'rgba(17,24,39,0.88)'
-    ctx.beginPath(); ctx.roundRect(tX, tY, tW, tH, 4 * s); ctx.fill()
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-    ctx.font = `${fs}px system-ui,sans-serif`; ctx.fillText(line1, cx, tY + tPad)
-    ctx.font = `${Math.round(fs * 0.88)}px system-ui,sans-serif`
-    ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.fillText(line2, cx, tY + tPad + lineH)
-  })
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
-}
-
-function drawTitleOnCanvas(ctx: CanvasRenderingContext2D, h: number, s: number) {
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, ctx.canvas.width, h)
-  ctx.fillStyle = '#111827'
-  ctx.font = `bold ${Math.round(22 * s)}px system-ui,sans-serif`
-  ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-  ctx.fillText((routeStore.name.value ?? '').trim() || 'Itinéraire', Math.round(20 * s), h / 2)
-  ctx.textBaseline = 'alphabetic'
-}
-
-function drawStatsOnCanvas(ctx: CanvasRenderingContext2D, offsetY: number, h: number, s: number) {
-  const distM = routeStore.distanceM.value
-  const speed = routeStore.avgSpeedKmh.value
-  const items = [
-    {
-      value: distM >= 1000 ? `${(distM / 1000).toFixed(1)} km` : `${Math.round(distM)} m`,
-      sub: t('routes.export_stat_distance'),
-    },
-    {
-      value: `+${Math.round(routeStore.elevGainM.value)} m`,
-      sub: t('routes.export_stat_gain'),
-    },
-    {
-      value: formatDuration(routeStore.estimatedSeconds.value),
-      sub: `${t('routes.export_stat_duration')} · ${speed} km/h`,
-    },
-  ]
-  const W = ctx.canvas.width
-  ctx.fillStyle = '#f9fafb'; ctx.fillRect(0, offsetY, W, h)
-
-  const valueFs = Math.round(26 * s)
-  const subFs = Math.round(13 * s)
-  const gap = Math.round(8 * s)
-  const blockH = valueFs + gap + subFs
-  const top = offsetY + (h - blockH) / 2
-  const cellW = W / items.length
-
-  ctx.textAlign = 'center'
-  items.forEach((item, i) => {
-    const cx = cellW * i + cellW / 2
-    // séparateur vertical entre les colonnes
-    if (i > 0) {
-      ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = Math.max(1, s)
-      ctx.beginPath(); ctx.moveTo(cellW * i, offsetY + h * 0.2); ctx.lineTo(cellW * i, offsetY + h * 0.8); ctx.stroke()
-    }
-    ctx.textBaseline = 'top'
-    ctx.fillStyle = '#111827'
-    ctx.font = `bold ${valueFs}px system-ui,sans-serif`
-    ctx.fillText(item.value, cx, top)
-    ctx.fillStyle = '#6b7280'
-    ctx.font = `${subFs}px system-ui,sans-serif`
-    ctx.fillText(item.sub, cx, top + valueFs + gap)
-  })
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
-}
-
-async function exportImage() {
-  const mapInst = mapRef.value?.getMapInstance()
-  if (!mapInst || !routeStore.geometry.value.length) return
-  const dims = computeExportDims(exportStyleId.value, EXPORT_MAX_DIM * (exportResolutionPct.value / 100))
-  if (!dims) return
-  exporting.value = true
-  showExportDialog.value = false
-  const savedStyleId = state.mapStyleId
-  const savedColorMode = state.colorMode
-  const savedShowClimbs = state.showClimbs
-  const savedPixelRatio = mapInst.getPixelRatio()
-  const dpr = window.devicePixelRatio || 1
-
-  // On agrandit temporairement le conteneur de carte (hors écran) à la taille requise pour
-  // afficher tout l'itinéraire au maxzoom, puis on capture au ratio 1:1. C'est le zoom de la
-  // carte — et non le pixelRatio — qui détermine le niveau de tuiles chargé par MapLibre.
-  const container = mapInst.getContainer()
-  const savedContainerCss = container.style.cssText
-  const savedHtmlOverflow = document.documentElement.style.overflow
-
-  try {
-    await applyStyleForExport(exportStyleId.value)
-    // Le soleil / ombre n'a pas d'interrupteur dans la modale : on garde ce qui est affiché.
-    const targetColorMode = exportShowGrade.value ? 'grade' : (savedColorMode === 'sun' || savedColorMode === 'wind' ? savedColorMode : 'none')
-    if (state.colorMode !== targetColorMode) { state.colorMode = targetColorMode; mapRef.value?.applyColorMode() }
-
-    document.documentElement.style.overflow = 'hidden'
-    container.style.position = 'fixed'
-    container.style.top = '0'
-    container.style.left = '0'
-    container.style.width = `${dims.cssW}px`
-    container.style.height = `${dims.cssH}px`
-    container.style.zIndex = '-1'
-    container.style.visibility = 'hidden'
-    mapInst.setPixelRatio(1)
-    mapInst.resize()
-
-    const lngs = routeStore.geometry.value.map((c) => c[0])
-    const lats = routeStore.geometry.value.map((c) => c[1])
-    mapInst.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: dims.pad, duration: 0 })
-    await new Promise<void>((resolve) => mapInst.once('idle', resolve))
-
-    const mapCanvas = mapInst.getCanvas()
-    const outW = mapCanvas.width
-    const mapOutH = mapCanvas.height
-    // Échelle visuelle des surcouches (titre, stats, marqueurs, tracé) relative à une largeur
-    // de référence fixe — donc identique sur mobile et PC pour une même résolution de sortie.
-    const s = outW / EXPORT_REF_WIDTH
-
-    // Élargit le tracé proportionnellement à la résolution (sinon quasi invisible sur une
-    // grande image), puis attend le re-rendu avant la capture.
-    mapRef.value?.setRouteLineScale(s)
-    // Sur une image figée, le flux animé du sens de parcours ne dit plus rien : on repasse
-    // aux flèches (et la carte cesse de se repeindre, donc la capture est déterministe).
-    mapRef.value?.setDirectionStatic(true)
-    await new Promise<void>((resolve) => mapInst.once('idle', resolve))
-    // Ratio réel des pixels du canvas (CSS → buffer) : sert à projeter les cols exactement
-    // là où ils sont rendus, quel que soit le pixelRatio effectif de MapLibre.
-    const pscale = mapCanvas.width / (mapCanvas.clientWidth || dims.cssW)
-    const chartOutH = exportShowChart.value ? Math.round(mapOutH * 0.40) : 0
-    const titleH = Math.round(58 * s)
-    const statsH = exportShowStats.value ? Math.round(104 * s) : 0
-    const out = document.createElement('canvas')
-    out.width = outW; out.height = titleH + mapOutH + chartOutH + statsH
-    const ctx = out.getContext('2d')!
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, out.width, out.height)
-
-    // Monte et rend un chart dédié hors écran (profil complet, identique sur mobile et PC).
-    if (exportShowChart.value) {
-      exportChartMounted.value = true
-      await nextTick()
-      await exportChartRef.value?.render()
-    }
-    const chartInst = exportShowChart.value ? exportChartRef.value?.getChartInstance() : null
-    if (chartInst) {
-      const o = chartInst.options as any
-      const fs = (base: number) => ({ size: Math.round((base * s) / dpr) })
-      o.scales.x.ticks.font = fs(11); o.scales.y.ticks.font = fs(11)
-      o.scales.x.title.font = fs(10); o.scales.y.title.font = fs(10)
-      chartInst.update('none')
-      chartInst.resize(outW / dpr, chartOutH / dpr)
-      await nextTick()
-    }
-
-    const mapOffsetY = titleH + statsH
-    drawTitleOnCanvas(ctx, titleH, s)
-    if (exportShowStats.value) drawStatsOnCanvas(ctx, titleH, statsH, s)
-    ctx.drawImage(mapCanvas, 0, mapOffsetY, outW, mapOutH)
-    if (exportShowClimbs.value) drawClimbMarkersOnCanvas(ctx, mapOffsetY, pscale, s)
-    if (chartInst) {
-      const chartEl = exportChartRef.value?.getChartEl()
-      if (chartEl) ctx.drawImage(chartEl, 0, mapOffsetY + mapOutH, outW, chartOutH)
-    }
-
-    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
-    if (blob) {
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.download = `${(routeStore.name.value ?? 'itineraire').trim() || 'itineraire'}.png`
-      link.href = url
-      link.click()
-      URL.revokeObjectURL(url)
-    }
-  } finally {
-    container.style.cssText = savedContainerCss
-    document.documentElement.style.overflow = savedHtmlOverflow
-    mapRef.value?.setRouteLineScale(1)
-    mapRef.value?.setDirectionStatic(false)
-    mapInst.setPixelRatio(savedPixelRatio)
-    mapInst.resize()
-    // Démonte le chart d'export (Vue détruit l'instance Chart.js via onBeforeUnmount).
-    exportChartRef.value?.destroy()
-    exportChartMounted.value = false
-    await applyStyleForExport(savedStyleId)
-    if (state.colorMode !== savedColorMode) { state.colorMode = savedColorMode; mapRef.value?.applyColorMode() }
-    if (state.showClimbs !== savedShowClimbs) { state.showClimbs = savedShowClimbs; mapRef.value?.installClimbMarkers() }
-    exporting.value = false
-  }
-}
-
-// ─── Resize handles ───────────────────────────────────────────────────────────
-
-function startResize(e: MouseEvent) {
-  resizing = true; resizeStartY = e.clientY; resizeStartFlex = mapFlex.value
-  document.addEventListener('mousemove', onResize); document.addEventListener('mouseup', stopResize)
-  e.preventDefault()
-}
-function onResize(e: MouseEvent) {
-  if (!resizing || !rightColEl.value) return
-  const colH = (rightColEl.value as HTMLElement).getBoundingClientRect().height
-  if (colH === 0) return
-  const delta = (e.clientY - resizeStartY) / colH
-  mapFlex.value = Math.max(0.2, Math.min(0.8, resizeStartFlex + delta))
-}
-function stopResize() {
-  resizing = false
-  document.removeEventListener('mousemove', onResize); document.removeEventListener('mouseup', stopResize)
-  mapRef.value?.resize(); chartRef.value?.resize()
-}
-function startResizeH(e: MouseEvent) {
-  resizingH = true; resizeStartX = e.clientX; resizeStartWidth = sidebarWidth.value
-  document.addEventListener('mousemove', onResizeH); document.addEventListener('mouseup', stopResizeH)
-  e.preventDefault()
-}
-function onResizeH(e: MouseEvent) {
-  if (!resizingH) return
-  sidebarWidth.value = Math.max(130, Math.min(500, resizeStartWidth + (e.clientX - resizeStartX)))
-}
-function stopResizeH() {
-  resizingH = false
-  document.removeEventListener('mousemove', onResizeH); document.removeEventListener('mouseup', stopResizeH)
-  mapRef.value?.resize(); chartRef.value?.resize()
-}
-
-// ─── Mobile sheet ─────────────────────────────────────────────────────────────
-
-// La bande de pastilles sous la poignée sert aussi à redimensionner : c'est la première
-// chose que le pouce rencontre, et la poignée seule est étroite. Les éléments interactifs
-// qu'elle contient (saisie de la vitesse) gardent la main, sinon ils deviendraient
-// inutilisables. Le reste du panneau — le graphe — garde ses propres gestes.
-function onSheetBodyTouchStart(ev: TouchEvent) {
-  const el = ev.target as HTMLElement | null
-  if (!el?.closest('.mobile-chart-stats')) return
-  if (el.closest('input, button, select, textarea, a')) return
-  onSheetHandleTouchStart(ev)
-}
-
-function onSheetHandleTouchStart(ev: TouchEvent) {
-  if (ev.touches.length !== 1) return
-  const startY = ev.touches[0].clientY; const startH = mobileSheetHeight.value
-  // Hauteur voulue par le doigt, avant écrêtage : c'est le dépassement sous le minimum
-  // qui referme le panneau. Comparer la hauteur écrêtée fermerait sur simple appui dès
-  // que la hauteur par défaut frôle le minimum (écrans courts).
-  let rawH = startH
-  const onMove = (e: TouchEvent) => {
-    if (e.touches.length !== 1) return
-    rawH = startH + (startY - e.touches[0].clientY)
-    mobileSheetHeight.value = Math.min(SHEET_HEIGHT_MAX, Math.max(SHEET_HEIGHT_MIN, rawH))
-    chartRef.value?.resize()
-  }
-  const onEnd = () => {
-    window.removeEventListener('touchmove', onMove); window.removeEventListener('touchend', onEnd)
-    if (rawH < SHEET_HEIGHT_MIN - 40) mobileSheetOpen.value = false
-    chartRef.value?.resize()
-  }
-  window.addEventListener('touchmove', onMove, { passive: true }); window.addEventListener('touchend', onEnd)
-}
+const { mapFlex, sidebarWidth, mobileSheetHeight, startResize, onResize, stopResize, startResizeH, onResizeH, stopResizeH, onSheetBodyTouchStart, onSheetHandleTouchStart } = useBuilderPanels({
+  SHEET_HEIGHT_DEFAULT,
+  rightColEl,
+  mapRef,
+  chartRef,
+  mobileSheetOpen,
+})
 
 // ─── GPX import ───────────────────────────────────────────────────────────────
 
@@ -2495,7 +1642,7 @@ function setupGpxFileHandler() {
 watch(state, () => state.save(), { deep: true })
 
 // Toute édition des données persistées marque l'itinéraire comme non enregistré.
-watch([routeStore.waypoints, routeStore.acceptedUturns, routeStore.name, routeStore.sport, routeStore.profile], () => {
+watch([routeStore.waypoints, routeStore.markers, routeStore.climbNames, routeStore.acceptedUturns, routeStore.name, routeStore.sport, routeStore.profile], () => {
   if (trackDirty) dirty.value = true
 }, { deep: true })
 
@@ -2675,6 +1822,7 @@ onMounted(async () => {
   // enregistré, ses mutations de points étant vues une fois trackDirty activé.
   trackDirty = true
   routeHistory.start()
+  draft.start()
   window.addEventListener('keydown', onHistoryKey)
 })
 
@@ -2689,7 +1837,6 @@ onBeforeUnmount(() => {
   document.getElementById('navbar-route-save-btn')?.removeEventListener('click', save)
   actionsToggleEl.value?.removeEventListener('show.bs.dropdown', sizeActionsMenu)
   if (savedTimer) clearTimeout(savedTimer)
-  if (shareCopiedTimer) clearTimeout(shareCopiedTimer)
   document.body.style.removeProperty('--rb-navbar-h')
   document.body.style.removeProperty('--rb-available-h')
   window.visualViewport?.removeEventListener('resize', updateNavbarHeight)
@@ -2981,6 +2128,13 @@ onBeforeUnmount(() => {
     </Transition>
 
     <!-- Main layout -->
+    <div v-if="draft.offered.value" class="alert alert-info d-flex flex-wrap align-items-center gap-2 py-2 mb-0" role="status">
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+      <span class="flex-grow-1">{{ t('routes.draft.found', { date: new Date(draft.offered.value.savedAt).toLocaleString() }) }}</span>
+      <button type="button" class="btn btn-sm btn-primary" @click="draft.restore()">{{ t('routes.draft.restore') }}</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" @click="draft.discard()">{{ t('routes.draft.discard') }}</button>
+    </div>
+
     <div class="route-builder-main">
 
       <!-- Stats sidebar -->
@@ -3392,516 +2546,4 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
-.season-label { min-width: 3.5rem; }
-/* ─── Page layout ─────────────────────────────────────────────────────────── */
-.route-builder-page {
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  /* Hauteur = viewport moins la navbar réelle (--rb-navbar-h, mesurée en JS) : un
-     4rem figé faisait déborder la page de 3rem quand la navbar wrappe sur deux lignes
-     (contrôles du bas coupés). Fallback 4rem avant la première mesure. */
-  height: calc(100vh - var(--rb-navbar-h, 4rem));
-  height: calc(100dvh - var(--rb-navbar-h, 4rem));
-  padding: 0.5rem 0.75rem 0;
-  gap: 0.5rem;
-  overflow: hidden;
-}
-@media (max-width: 767px), (max-height: 500px) {
-  .route-builder-page {
-    padding: 0;
-    gap: 0;
-    /* La navbar mobile est plus basse que le `padding-top: 4rem` réservé sur le
-       body : on remonte la page de l'écart mesuré (--rb-navbar-h, posé en JS) pour
-       que la carte affleure sous la navbar, et on ajuste la hauteur en conséquence.
-       En mode PWA standalone, --rb-available-h est posé par JS depuis
-       window.visualViewport.height (hauteur réellement visible, hors barre maison
-       et barre de geste Android) ; en navigateur classique, 100dvh s'applique. */
-    margin-top: calc(var(--rb-navbar-h, 4rem) - 4rem);
-    height: calc(var(--rb-available-h, 100dvh) - var(--rb-navbar-h, 4rem));
-  }
-  /* La poignée de redimensionnement du panneau stats n'a pas lieu d'être quand le
-     panneau est masqué (mobile / paysage) : sinon elle laisse une colonne de 8px. */
-  .resize-handle-h { display: none !important; }
-}
-@media (max-height: 500px) {
-  .route-builder-header-card,
-  .route-stats-sidebar { display: none !important; }
-}
-
-.route-builder-main {
-  display: flex;
-  align-items: stretch;
-  gap: 0.75rem;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-@media (max-width: 767px) {
-  .route-builder-main { gap: 0; }
-  :deep(.route-stats-sidebar) { display: none !important; }
-}
-
-.route-builder-right {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-
-.route-builder-map-wrap {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  position: relative;
-}
-
-.route-builder-chart-wrap {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* ─── Resize handles ──────────────────────────────────────────────────────── */
-.resize-handle {
-  flex: 0 0 8px;
-  cursor: ns-resize;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  user-select: none;
-}
-.resize-handle::after {
-  content: '';
-  display: block;
-  width: 48px;
-  height: 4px;
-  border-radius: 2px;
-  background: #d1d5db;
-  transition: background 0.15s;
-}
-.resize-handle:hover::after { background: #9ca3af; }
-
-.resize-handle-h {
-  flex: 0 0 8px;
-  cursor: ew-resize;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  user-select: none;
-}
-.resize-handle-h::after {
-  content: '';
-  display: block;
-  width: 4px;
-  height: 48px;
-  border-radius: 2px;
-  background: #d1d5db;
-  transition: background 0.15s;
-}
-.resize-handle-h:hover::after { background: #9ca3af; }
-
-/* ─── Header ──────────────────────────────────────────────────────────────── */
-.route-name-input { min-width: 0; font-weight: 600; }
-
-/* Rappel du type d'activité, collé au début du nom. */
-.route-sport-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.9rem;
-  height: 1.9rem;
-  border-radius: 0.4rem;
-  background: rgba(13, 110, 253, 0.1);
-  color: var(--bs-primary);
-}
-
-/* Le menu d'actions loge les contrôles de type d'itinéraire : il lui faut de la
-   largeur, sinon les libellés de sport et de profil sont à l'étroit. Il loge aussi
-   les bascules de POI (une entrée par catégorie) : sur un écran bas, il dépasserait
-   la fenêtre — d'où la hauteur plafonnée et le défilement interne.
-   Le plafond exact est posé en JS à l'ouverture (sizeActionsMenu), à partir de la
-   position réelle du bouton ; la valeur ci-dessous n'est qu'un repli, volontairement
-   prudent — la place perdue sous le bandeau du créateur y est déduite en dur. */
-
-.route-actions-menu {
-  min-width: 16rem;
-  max-height: calc(100dvh - var(--rb-navbar-h, 4rem) - 4rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.route-actions-menu .profile-desc { white-space: normal; }
-
-/* ─── Saved toast ─────────────────────────────────────────────────────────── */
-.saved-toast {
-  position: fixed;
-  /* Sous la navbar réelle (--rb-navbar-h, mesurée en JS) : un offset fixe passerait
-     dessous quand la navbar wrappe sur deux lignes avec beaucoup de menus. */
-  top: calc(var(--rb-navbar-h, 4rem) + 0.5rem);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1060;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: 2rem;
-  background: #198754;
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.9rem;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
-  pointer-events: none;
-}
-.saved-toast-enter-active, .saved-toast-leave-active { transition: opacity 0.25s, transform 0.25s; }
-.saved-toast-enter-from, .saved-toast-leave-to { opacity: 0; transform: translate(-50%, -0.5rem); }
-
-/* ─── Mobile sheet ────────────────────────────────────────────────────────── */
-.mobile-sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 1040;
-  display: flex;
-  align-items: flex-end;
-  background: rgba(0,0,0,0.25);
-}
-.mobile-sheet-panel {
-  width: 100%;
-  background: var(--bs-body-bg);
-  border-radius: 1rem 1rem 0 0;
-  box-shadow: 0 -4px 24px rgba(0,0,0,0.18);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.mobile-sheet-handle {
-  display: flex;
-  justify-content: center;
-  padding: 0.65rem;
-  flex-shrink: 0;
-  cursor: ns-resize;
-  touch-action: none;
-}
-.mobile-sheet-grip {
-  width: 40px;
-  height: 4px;
-  border-radius: 2px;
-  background: #d1d5db;
-  display: block;
-}
-/* La bande de pastilles prolonge la poignée : on lui prend le geste vertical, en lui
-   laissant le geste horizontal — elle défile quand les pastilles débordent. */
-.mobile-sheet-body :deep(.mobile-chart-stats) {
-  touch-action: pan-x;
-}
-.mobile-sheet-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-}
-.mobile-sheet-enter-active, .mobile-sheet-leave-active { transition: opacity 0.2s; }
-.mobile-sheet-enter-from, .mobile-sheet-leave-to { opacity: 0; }
-
-/* ─── Export dialog ────────────────────────────────────────────────────────── */
-.modal-backdrop-custom {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.5);
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.modal-dialog-custom {
-  background: var(--bs-body-bg);
-  border-radius: 0.75rem;
-  width: min(440px, 96vw);
-  overflow: hidden;
-}
-.modal-header-custom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.25rem 0.75rem;
-  border-bottom: 1px solid var(--bs-border-color);
-}
-.modal-body-custom { padding: 1.25rem; }
-
-/* Modale des actions (téléphone) : entrées empilées en pleine largeur, cibles tactiles.
-   Avec les bascules de POI la liste dépasse l'écran ; le dialogue étant en
-   overflow:hidden, c'est au corps de défiler (sinon le bas serait simplement coupé). */
-.actions-modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  max-height: calc(100dvh - 9rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.actions-modal-group {
-  margin: 0.5rem 0 0.15rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--bs-secondary-color);
-}
-.actions-modal-group:first-child { margin-top: 0; }
-.actions-modal-item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 0.7rem 0.75rem;
-  border: none;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--bs-body-color);
-  font-size: 0.95rem;
-  text-align: left;
-  text-decoration: none;
-}
-.actions-modal-item:hover:not(:disabled),
-.actions-modal-item:active:not(:disabled) { background: var(--bs-secondary-bg); }
-.actions-modal-item:disabled { opacity: 0.5; }
-.actions-modal-item > i { width: 1.25rem; text-align: center; }
-
-.modal-enter-active, .modal-leave-active { transition: opacity 0.15s; }
-.modal-enter-from, .modal-leave-to { opacity: 0; }
-
-/* ─── Alertes en surimpression de la carte ────────────────────────────────── */
-/* Colonne calée sous la rangée de contrôles du haut (contrôles droite : top 56px) et
-   entre les deux colonnes de boutons (34px de large + 10px de marge de chaque côté). */
-/* Colonne calée à DROITE, sous la rangée de contrôles du haut. Le décalage de 54px la
-   laisse passer à gauche de la colonne de boutons de droite (34px de large + 10px de
-   marge), qui commence elle aussi à 56px. */
-.map-notices {
-  position: absolute;
-  top: 56px;
-  right: 54px;
-  width: min(400px, calc(100% - 64px));
-  /* Au-dessus de TOUT ce que porte la carte, `.wp-tooltip` (z-index 20) compris : une bulle
-     ouverte près du bord recouvrirait sinon l'alerte. */
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  align-items: stretch;
-  max-height: calc(100% - 76px);
-  overflow-y: auto;
-  pointer-events: none;
-}
-.map-notice {
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-}
-.map-notice--warning {
-  background: var(--bs-warning-bg-subtle);
-  border-color: #ffe08a;
-  color: var(--bs-warning-text-emphasis);
-}
-.map-notice--danger {
-  background: var(--bs-danger-bg-subtle);
-  border-color: #fca5a5;
-  color: #7f1d1d;
-}
-/* Panneau des demi-tours assumés, sans crochet actif : rappel neutre, pas une alerte. */
-.map-notice--muted {
-  background: var(--bs-secondary-bg);
-  border-color: var(--bs-border-color);
-  color: var(--bs-body-color);
-}
-.map-notice-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.map-notice-body {
-  margin: 0;
-  font-size: 0.8rem;
-  opacity: 0.85;
-}
-.map-notice-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-.map-notice-chip {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.25rem 0.6rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  background: rgba(var(--bs-body-bg-rgb), 0.7);
-  color: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: background 0.12s;
-}
-.map-notice-chip:hover { background: var(--bs-body-bg); }
-/* Puce d'action icône seule (coche « ok ici » / croix « demi-tour ko ») : carrée,
-   sans le padding horizontal d'une puce à texte. */
-.map-notice-chip--icon {
-  gap: 0;
-  padding: 0.25rem 0.45rem;
-}
-/* Puce déjà cadrée : l'utilisateur est allé voir ce point, on le distingue de ceux
-   qu'il reste à inspecter quand il rouvre l'alerte. */
-.map-notice-chip.is-visited {
-  background: var(--bs-success-bg-subtle);
-  border-color: #a3cfbb;
-  color: var(--bs-success-text-emphasis);
-}
-.map-notice-chip.is-visited:hover { background: #c5e1d3; }
-/* Action groupée « tout ramener sur le tracé » : puce pleine pour la détacher des puces
-   de cadrage point par point qui la suivent. Toujours dans l'alerte --warning (ambre). */
-.map-notice-chip--action {
-  background: #664d03;
-  border-color: #664d03;
-  color: #fff8e6;
-  font-weight: 600;
-}
-.map-notice-chip--action:hover { background: #7a5c04; }
-/* Puce « demi-tour normal ici » : soudée à sa puce de point en un seul groupe segmenté
-   (coins internes carrés, bordure mitoyenne fusionnée), teinte d'acceptation pour se
-   distinguer de la puce d'anomalie rouge. */
-.map-notice-chip-pair { display: flex; }
-.map-notice-chip-pair > .map-notice-chip:not(:only-child):first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.map-notice-chip-pair > .map-notice-chip:not(:only-child):last-child {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  margin-left: -1px;
-}
-.map-notice-chip-pair > .map-notice-chip:hover { position: relative; z-index: 1; }
-.map-notice-chip--uturn {
-  background: var(--bs-success-bg-subtle);
-  border-color: #a3cfbb;
-  color: var(--bs-success-text-emphasis);
-}
-.map-notice-chip--uturn:hover { background: #b9dcc9; }
-/* Demi-tour assumé : puce cochée en gris (le verdict tient), doublée d'une puce rouge
-   « demi-tour ko » qui le renvoie dans les crochets actifs. */
-.map-notice-chip.is-accepted {
-  background: var(--bs-secondary-bg);
-  border-color: var(--bs-border-color);
-  color: var(--bs-secondary-color);
-}
-.map-notice-chip.is-accepted:hover { background: var(--bs-secondary-bg); }
-.map-notice-chip--reflag {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #fff;
-}
-.map-notice-chip--reflag:hover { background: #b91c1c; }
-/* Lien « tout revérifier » dans l'en-tête du panneau : discret, aligné sur le texte. */
-.map-notice-recheck {
-  border: 0;
-  background: none;
-  padding: 0.15rem 0.3rem;
-  color: inherit;
-  font-size: 0.78rem;
-  text-decoration: underline;
-  cursor: pointer;
-  opacity: 0.8;
-}
-.map-notice-recheck:hover { opacity: 1; }
-.map-notice-actions {
-  pointer-events: auto;
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-.btn-close-sm { --bs-btn-close-focus-shadow: none; padding: 0.25rem; background-size: 0.65em; }
-.map-notice-help {
-  border: 0;
-  background: none;
-  padding: 0.15rem;
-  line-height: 1;
-  color: inherit;
-  opacity: 0.65;
-  cursor: pointer;
-  transition: opacity 0.12s;
-}
-.map-notice-help:hover,
-.map-notice-help.is-open { opacity: 1; }
-
-/* Pastille de réouverture : discrète (elle vit en permanence sur la carte tant que
-   l'alerte n'est pas corrigée) mais assez colorée pour rester repérable. */
-.map-notice-pill {
-  pointer-events: auto;
-  align-self: flex-end;   /* la pastille reste compacte dans une pile désormais étirée */
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid #fca5a5;
-  border-radius: 999px;
-  background: var(--bs-danger-bg-subtle);
-  color: #7f1d1d;
-  font-size: 0.8rem;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  transition: background 0.12s;
-}
-.map-notice-pill:hover { background: var(--bs-danger-bg-subtle); }
-/* Pastille qui ne cache qu'un rappel de demi-tours assumés : gris neutre, pas le rouge
-   d'une alerte à corriger. */
-.map-notice-pill--muted {
-  border-color: var(--bs-border-color);
-  background: var(--bs-secondary-bg);
-  color: var(--bs-body-color);
-}
-.map-notice-pill--muted:hover { background: var(--bs-secondary-bg); }
-/* Pastille « demi-tour ok ici » : teinte d'acceptation (comme la puce --uturn de l'alerte),
-   pas le rouge d'un rappel d'anomalie. */
-.map-notice-pill--uturn {
-  border-color: #a3cfbb;
-  background: var(--bs-success-bg-subtle);
-  color: var(--bs-success-text-emphasis);
-}
-.map-notice-pill--uturn:hover { background: #b9dcc9; }
-
-.map-notice-enter-active,
-.map-notice-leave-active { transition: opacity 0.15s ease, transform 0.15s ease; }
-.map-notice-enter-from,
-.map-notice-leave-to { opacity: 0; transform: translateY(-6px); }
-.map-notice-leave-active { position: absolute; }
-
-/* Sur téléphone, les alertes se rangent sous les menus « Carte / Affichage / Mode »
-   (3 boutons btn-sm à partir de 10px ≈ 120px de haut) au lieu de barrer toute la largeur
-   au ras du haut. Cartes bornées, tout calé à gauche — « Enregistrer quand même »
-   compris. */
-@media (max-width: 767px), (max-height: 500px) {
-  .map-notices {
-    left: 10px;
-    right: 10px;
-    top: 130px;
-    width: auto;
-    max-height: calc(100% - 150px);
-    align-items: flex-start;
-  }
-  .map-notices > .map-notice { width: min(17rem, 100%); }
-  .map-notices .map-notice-pill,
-  .map-notices > .map-notice-actions { align-self: flex-start; }
-}
-</style>
+<style scoped src="./RouteBuilder.css"></style>

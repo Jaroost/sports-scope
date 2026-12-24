@@ -1476,6 +1476,10 @@ en:
       roundabout: "Roundabout %{exit}"
     clear: "Clear"
     clear_confirm: "Remove all points?"
+    draft:
+      found: "An unsaved draft from %{date} is available."
+      restore: "Resume"
+      discard: "Discard"
     save: "Save"
     saved: "Route saved"
     delete: "Delete route"

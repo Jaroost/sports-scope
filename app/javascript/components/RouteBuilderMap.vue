@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { EditMode } from '../builderTypes'
 import { ref, computed, watch, onBeforeUnmount, useTemplateRef, nextTick } from 'vue'
 import { t } from '../i18n'
 import {
@@ -9,7 +10,6 @@ import {
 } from '../mapStyles'
 import { RouteBuilderState } from '../pageState'
 import MapStyleDropdown from './MapStyleDropdown.vue'
-import { routeHistory } from '../stores/routeHistory'
 import { routeStore, MAX_WAYPOINTS } from '../stores/routeStore'
 import { persistDefaultMapStyle, persistAutoSwitch, persistOverlays, sportPreferences, mapStyleChain, userPreferences } from '../userPreferences'
 import type { MapStyleId } from '../userPreferences'
@@ -29,31 +29,19 @@ import { buildSunSegments, sunPaintExpression, SUN_COLORS, SUN_STATES } from '..
 import { placesStore } from '../stores/placesStore'
 import type { Place } from '../stores/placesStore'
 import { savedPoisStore } from '../stores/savedPoisStore'
-import type { SavedPoi } from '../savedPois'
 import { categoryForType, POI_CATEGORIES } from '../poiCategories'
-import { MARKER_KINDS, markerMeta, markerKindLabel } from '../routeMarkers'
+import { MARKER_KINDS } from '../routeMarkers'
 import type { MarkerKind } from '../routeMarkers'
-import {
-  GRADE_BUCKETS, haversine, buildGradedSegments, geomIdxForKm,
-  bearingFromRoute, bearingAlongRoute, simplifyTrack, formatDistancePrecise,
-  nearestGeomIndex, buildOffsetDisplayLine, displayClimbName,
-  buildDistancesM, turnsFromVoiceHints,
-} from '../routeHelpers'
-import {
-  streetViewUrl,
-} from '../streetView'
+import { GRADE_BUCKETS, haversine, buildGradedSegments, geomIdxForKm, simplifyTrack, formatDistancePrecise, nearestGeomIndex, buildOffsetDisplayLine, displayClimbName, buildDistancesM, turnsFromVoiceHints } from '../routeHelpers'
 import type { Climb, ClimbLocality, Coord, LngLat } from '../routeHelpers'
-import { buildCoordPopupContent, attachLongPress } from '../mapCoordPopup'
-import { avoidZones, avoidAvailable, loadAvoidZones, saveAvoidZones, newAvoidZone, zoneAt, circleRing } from '../avoidZones'
-import { createScaledMarkerGroup, mergeOverlappingMarkers, MARKER_SCALE_VAR } from '../mapMarkerGroup'
-import {
-  escapeHtml, googleMapsUrl, osmEditUrl, osmUrl, popupHeaderHtml, popupLinkHtml, popupMapLinksHtml, popupOpeningHoursHtml,
-} from '../placePopup'
+import { attachLongPress } from '../mapCoordPopup'
+import { createScaledMarkerGroup, MARKER_SCALE_VAR } from '../mapMarkerGroup'
+import { escapeHtml } from '../placePopup'
 import { followSwissPath, SwissPathError } from '../swissPaths'
 import { turnIcon, turnLabel } from '../navHelpers'
 import { useMapLocation } from '../composables/useMapLocation'
 import { useMapRadar } from '../composables/useMapRadar'
-import { usePlaceSearch, placeShortName, flyToPlace, reverseGeocode } from '../composables/usePlaceSearch'
+import { usePlaceSearch, placeShortName, flyToPlace } from '../composables/usePlaceSearch'
 import { useMapMeasure, MEASURE_SOURCE, MEASURE_LINE_LAYER } from '../composables/useMapMeasure'
 import {
   assignWaypointGeomIndices, waypointPosForEdge, waypointPosForVertex, inheritsFree,
@@ -61,6 +49,11 @@ import {
 } from '../routeInsert'
 import type { PlaceResult } from '../composables/usePlaceSearch'
 import { useDismissOnOutside } from '../composables/useDismissOnOutside'
+import { useBuilderWaypointMarkers } from '../composables/useBuilderWaypointMarkers'
+import { useBuilderRouteMarkers } from '../composables/useBuilderRouteMarkers'
+import { useBuilderSavedPois } from '../composables/useBuilderSavedPois'
+import { useBuilderAvoidZones } from '../composables/useBuilderAvoidZones'
+import { useBuilderPlaceMarkers } from '../composables/useBuilderPlaceMarkers'
 
 const props = defineProps<{ state: RouteBuilderState }>()
 const emit = defineEmits<{
@@ -148,7 +141,6 @@ let savedPoiPopup: any = null
 // Mode d'édition courant, piloté par le dropdown « Mode d'édition » (hors lecture
 // seule) : 'route' modifie le tracé au clic, 'poi' pose un POI, 'marker' pose un
 // repère, 'measure' mesure à vol d'oiseau. Par défaut on édite l'itinéraire.
-type EditMode = 'route' | 'poi' | 'marker' | 'measure'
 const editMode = ref<EditMode>('route')
 // Dérivés conservés pour les gardes de clic/survol de la carte.
 const placePoiMode = computed(() => editMode.value === 'poi')
@@ -1243,230 +1235,38 @@ function buildClimbMarkerEl(climb: Climb) {
   return el
 }
 
-// ─── Place markers (cimetières / boulangeries) ─────────────────────────────────
+const { placeMarkerKey, closePlacePopup, clearPlaceMarkers, showPlacePopup, closeRoutePointPopup, closeCoordPopup, showCoordPopup } = useBuilderPlaceMarkers({
+  get placePopup() { return placePopup }, set placePopup(v) { placePopup = v },
+  get selectedPlaceEl() { return selectedPlaceEl }, set selectedPlaceEl(v) { selectedPlaceEl = v },
+  placeGroup,
+  placeMarkerEls,
+  get hoveredPlaceEl() { return hoveredPlaceEl }, set hoveredPlaceEl(v) { hoveredPlaceEl = v },
+  get _maplibregl() { return _maplibregl },
+  get mapInstance() { return mapInstance },
+  insertWaypointSmart,
+  savePlaceAsPoi: (place) => savePlaceAsPoi(place),  // défini plus bas
+  get routePointPopup() { return routePointPopup }, set routePointPopup(v) { routePointPopup = v },
+  get coordPopup() { return coordPopup }, set coordPopup(v) { coordPopup = v },
+  nearestGeomIndexAt,
+  avoidAction: (lng, lat) => avoidAction(lng, lat),  // défini plus bas
+})
 
-function placeMarkerKey(lng: number, lat: number) { return `${lng.toFixed(6)},${lat.toFixed(6)}` }
-
-// Ferme le popup de POI et retire le surlignage « actif » de son marqueur. Point
-// d'entrée unique pour toute fermeture (bouton, clic carte, ouverture d'un autre POI).
-function closePlacePopup() {
-  if (placePopup) { placePopup.remove(); placePopup = null }
-  if (selectedPlaceEl) { selectedPlaceEl.classList.remove('place-marker--active'); selectedPlaceEl = null }
-}
-
-function clearPlaceMarkers() {
-  placeGroup.clear()
-  placeMarkerEls.clear(); hoveredPlaceEl = null
-  closePlacePopup()
-}
-
-// Popup proposant d'ouvrir le lieu sur Google Maps et en Street View, comme les
-// points de l'itinéraire (même format d'URL `maps?q=lat,lng`). Le lien Street
-// View est grisé quand aucune imagerie n'est disponible à proximité.
-function showPlacePopup(place: Place) {
-  if (!_maplibregl || !mapInstance) return
-  closePlacePopup()
-  // Décalage de ~15 m : centrée pile sur le lieu, l'épingle rouge de Google masque
-  // le POI. On vise juste à côté pour le laisser visible/cliquable.
-  const OFFSET = 0.00008
-  const mapsUrl = googleMapsUrl(place.lat + OFFSET, place.lng + OFFSET)
-  // Caméra Street View orientée depuis le tracé vers le POI (s'il y a un tracé chargé).
-  const svUrl = streetViewUrl(place.lat, place.lng, bearingFromRoute(routeStore.geometry.value, place.lng, place.lat))
-  const wrap = document.createElement('div')
-  wrap.className = 'place-popup'
-  // En édition, on propose d'insérer le POI dans le tracé (au plus proche). En lecture
-  // seule, le popup reste informatif (Google Maps / Street View seulement).
-  const addAction = routeStore.readOnly.value
-    ? ''
-    : `<button type="button" class="place-popup-link place-popup-link--add-route">
-        <i class="fa-solid fa-circle-plus" aria-hidden="true"></i>
-        <span>${escapeHtml(t('routes.add_to_route'))}</span>
-      </button>`
-  // « Sauvegarder ce POI » : épingle le POI Overpass dans la table `pois` (hors
-  // lecture seule, et seulement si sa catégorie est reconnue).
-  const saveAction = routeStore.readOnly.value || !categoryForType(place.type)
-    ? ''
-    : `<button type="button" class="place-popup-link place-popup-link--save-poi">
-        <i class="fa-solid fa-bookmark" aria-hidden="true"></i>
-        <span>${escapeHtml(t('routes.save_poi'))}</span>
-      </button>`
-  const hoursRow = place.openingHours ? popupOpeningHoursHtml(place.openingHours) : ''
-  wrap.innerHTML = `
-    ${popupHeaderHtml(place.name)}
-    ${hoursRow}
-    ${addAction}
-    ${saveAction}
-    ${popupMapLinksHtml(mapsUrl, svUrl)}`
-  // closeOnClick désactivé : la fermeture sur clic carte est gérée dans le handler
-  // de clic de la carte, pour que ce clic ne fasse que fermer sans ajouter de point.
-  placePopup = new _maplibregl.Popup({ offset: 18, closeButton: false, closeOnClick: false, className: 'place-popup-container' })
-    .setLngLat([place.markerLng, place.markerLat])
-    .setDOMContent(wrap)
-    .addTo(mapInstance)
-  // Remplit le marqueur du POI tant que son popup est ouvert (même rendu que le survol).
-  selectedPlaceEl = placeMarkerEls.get(placeMarkerKey(place.markerLng, place.markerLat)) ?? null
-  if (selectedPlaceEl) selectedPlaceEl.classList.add('place-marker--active')
-  wrap.querySelector('.place-popup-close')?.addEventListener('click', closePlacePopup)
-  wrap.querySelector('.place-popup-link--add-route')?.addEventListener('click', () => {
-    insertWaypointSmart(place.lng, place.lat)
-    closePlacePopup()
-  })
-  wrap.querySelector('.place-popup-link--save-poi')?.addEventListener('click', () => {
-    void savePlaceAsPoi(place)
-    closePlacePopup()
-  })
-}
-
-function closeRoutePointPopup() {
-  if (routePointPopup) { routePointPopup.remove(); routePointPopup = null }
-}
-
-function closeCoordPopup() {
-  if (coordPopup) { coordPopup.remove(); coordPopup = null }
-}
-
-// Tooltip d'un point quelconque de la carte (clic droit / appui long). Lecture seule :
-// n'ajoute jamais de point au tracé, propose juste les coordonnées et les liens carto.
-function showCoordPopup(lng: number, lat: number, point?: { x: number; y: number }) {
-  if (!_maplibregl || !mapInstance) return
-  closeCoordPopup()
-  // En édition, le popup propose d'insérer ce point dans le tracé (au plus proche).
-  // En lecture seule, pas d'action d'ajout : tooltip purement informative.
-  const onAdd = routeStore.readOnly.value
-    ? undefined
-    : (plng: number, plat: number) => { insertWaypointSmart(plng, plat); closeCoordPopup() }
-  // Si le clic vise le tracé (proximité testée en pixels), oriente Street View dans le
-  // sens de parcours ; sinon point quelconque, vue par défaut.
-  const onRoute = point != null && nearestGeomIndexAt(point) != null
-  const heading = onRoute ? bearingAlongRoute(routeStore.geometry.value, lng, lat) : undefined
-  coordPopup = new _maplibregl.Popup({ offset: 18, closeButton: false, closeOnClick: false, className: 'place-popup-container' })
-    .setLngLat([lng, lat])
-    .setDOMContent(buildCoordPopupContent(lng, lat, closeCoordPopup, onAdd, heading, avoidAction(lng, lat)))
-    .addTo(mapInstance)
-}
-
-// ─── Zones à éviter ───────────────────────────────────────────────────────────
-
-function avoidAction(lng: number, lat: number) {
-  if (routeStore.readOnly.value || !avoidAvailable.value) return undefined
-  const zone = zoneAt(avoidZones.value, lng, lat)
-  return {
-    icon: zone ? 'fa-solid fa-circle-check' : 'fa-solid fa-ban',
-    label: t(zone ? 'routes.avoid.remove_here' : 'routes.avoid.add_here'),
-    run: async () => {
-      closeCoordPopup()
-      const next = zone
-        ? avoidZones.value.filter((z) => z.id !== zone.id)
-        : [...avoidZones.value, newAvoidZone(lng, lat)]
-      if (await saveAvoidZones(next)) emit('waypoints-changed')
-      else routeStore.error.value = t('routes.avoid.save_error')
-    },
-  }
-}
-
-function updateAvoidLayer() {
-  const src = mapInstance?.getSource('builder-avoid')
-  if (!src) return
-  // Le destinataire d'un lien partagé n'a que faire de ses propres zones sur ce tracé.
-  const zones = routeStore.shareLocked.value ? [] : avoidZones.value
-  src.setData({
-    type: 'FeatureCollection',
-    features: zones.map((z) => ({
-      type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circleRing(z.lng, z.lat, z.radius_m)] },
-    })),
-  })
-}
-watch(avoidZones, () => updateAvoidLayer())
-loadAvoidZones()
-
-// Popup informatif pour un point quelconque du tracé (lecture seule). Reprend le
-// même contenu que la tooltip d'un point d'itinéraire — coordonnées copiables,
-// Google Maps, Street View, Komoot — mais ancré sur le point cliqué du tracé.
-function showRoutePointPopup(lng: number, lat: number) {
-  if (!_maplibregl || !mapInstance) return
-  closeRoutePointPopup()
-  const komootUrl = `https://www.komoot.com/plan/@${lat},${lng},13z?sport=touringbicycle&p[0][loc]=${lat},${lng}`
-  // Caméra Street View orientée dans le sens de parcours du tracé à cet endroit.
-  const svUrl = streetViewUrl(lat, lng, bearingAlongRoute(routeStore.geometry.value, lng, lat))
-  const wrap = document.createElement('div')
-  wrap.className = 'place-popup'
-  wrap.innerHTML = `
-    ${popupHeaderHtml(t('routes.route_point'))}
-    <div class="wp-tooltip-coords-row">
-      <button type="button" class="wp-tooltip-action wp-tooltip-action--copy" data-coord="${lat.toFixed(6)}" title="${t('routes.copy_latitude')}">
-        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-        <span class="wp-tooltip-coords"><span class="wp-tooltip-coord-label">Lat</span>${lat.toFixed(6)}</span>
-      </button>
-      <button type="button" class="wp-tooltip-action wp-tooltip-action--copy" data-coord="${lng.toFixed(6)}" title="${t('routes.copy_longitude')}">
-        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-        <span class="wp-tooltip-coords"><span class="wp-tooltip-coord-label">Lng</span>${lng.toFixed(6)}</span>
-      </button>
-    </div>
-    <a class="wp-tooltip-action" href="${googleMapsUrl(lat, lng)}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-brands fa-google" aria-hidden="true"></i>
-      <span>Google Maps</span>
-    </a>
-    <a class="wp-tooltip-action wp-tooltip-action--streetview" href="${svUrl}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-solid fa-street-view" aria-hidden="true"></i>
-      <span>${t('routes.street_view')}</span>
-    </a>
-    <a class="wp-tooltip-action" href="${osmUrl(lat, lng)}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-solid fa-map" aria-hidden="true"></i>
-      <span>OpenStreetMap</span>
-    </a>
-    <a class="wp-tooltip-action wp-tooltip-action--komoot" href="${komootUrl}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-solid fa-person-biking" aria-hidden="true"></i>
-      <span>Komoot</span>
-    </a>`
-  // closeOnClick désactivé : la fermeture sur clic carte est gérée dans le handler
-  // de clic, pour qu'un clic ne fasse que fermer la tooltip (cf. handler lecture seule).
-  routePointPopup = new _maplibregl.Popup({ offset: 18, closeButton: false, closeOnClick: false, className: 'place-popup-container' })
-    .setLngLat([lng, lat])
-    .setDOMContent(wrap)
-    .addTo(mapInstance)
-  wrap.querySelector('.place-popup-close')?.addEventListener('click', closeRoutePointPopup)
-  wrap.querySelectorAll('.wp-tooltip-action--copy').forEach((btn) => {
-    btn.addEventListener('click', (ev: any) => {
-      ev.stopPropagation(); ev.preventDefault()
-      const el = ev.currentTarget as HTMLElement
-      copyCoords(el, el.dataset.coord || '')
-    })
-  })
-}
-
-// Rend une icône persistante et cliquable pour chaque POI ponctuel filtré (eau,
-// boulangeries, cimetières…). Réutilise le pattern des marqueurs de cols
-// (observateur de scale au zoom). Les localités n'ont pas de marqueur (liste seule).
-function installPlaceMarkers() {
-  clearPlaceMarkers()
-  if (!props.state.showPois) return
-  for (const place of placesStore.filteredPlaces.value) {
-    const cat = categoryForType(place.type)
-    if (!cat || !cat.point) continue
-    const el = buildPlaceMarkerEl(place)
-    placeGroup.add(el, [place.markerLng, place.markerLat], { anchor: 'bottom' })
-    placeMarkerEls.set(placeMarkerKey(place.markerLng, place.markerLat), el)
-  }
-}
-
-function buildPlaceMarkerEl(place: Place) {
-  const el = document.createElement('div')
-  const cat = categoryForType(place.type)
-  const icon = cat?.icon ?? 'fa-location-dot'
-  el.className = 'place-marker'
-  // Couleur pilotée par le registre (currentColor → bordure et remplissage au survol).
-  el.style.color = cat?.color ?? '#6b7280'
-  el.title = place.name
-  el.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`
-  el.addEventListener('click', (ev) => {
-    ev.stopPropagation()
-    emit('select-place', place)
-  })
-  el.addEventListener('mousedown', (ev) => ev.stopPropagation())
-  el.addEventListener('mouseenter', () => { overClimbMarker = true; hideHoverMarker(); emit('hover-place', place) })
-  el.addEventListener('mouseleave', () => { overClimbMarker = false; emit('hover-place', null) })
-  return el
-}
+const { avoidAction, updateAvoidLayer, showRoutePointPopup, installPlaceMarkers } = useBuilderAvoidZones({
+  closeCoordPopup,
+  emit,
+  get mapInstance() { return mapInstance },
+  get _maplibregl() { return _maplibregl },
+  closeRoutePointPopup,
+  get routePointPopup() { return routePointPopup }, set routePointPopup(v) { routePointPopup = v },
+  copyCoords: (btn, text) => copyCoords(btn, text),  // défini plus bas
+  clearPlaceMarkers,
+  props,
+  placeGroup,
+  placeMarkerEls,
+  placeMarkerKey,
+  get overClimbMarker() { return overClimbMarker }, set overClimbMarker(v) { overClimbMarker = v },
+  hideHoverMarker,
+})
 
 // ─── Hover / cross markers ────────────────────────────────────────────────────
 
@@ -1575,282 +1375,32 @@ function hidePlaceHoverMarker() {
   placesStore.placeHoverKm = null
 }
 
-// ─── POI sauvegardés ──────────────────────────────────────────────────────────
-// Rendu permanent des POI de la table `pois` (posés à la main ou épinglés). Style
-// identique aux POI Overpass + badge étoile (.place-marker--saved). Filtrés par
-// l'état d'affichage par catégorie (savedPoisStore.show).
+const { clearSavedPoiMarkers, installSavedPoiMarkers, closeSavedPoiPopup, openPoiDialog, savePoiFromDialog, savePlaceAsPoi } = useBuilderSavedPois({
+  savedPoiGroup,
+  props,
+  get overClimbMarker() { return overClimbMarker }, set overClimbMarker(v) { overClimbMarker = v },
+  hideHoverMarker,
+  get savedPoiPopup() { return savedPoiPopup }, set savedPoiPopup(v) { savedPoiPopup = v },
+  get _maplibregl() { return _maplibregl },
+  get mapInstance() { return mapInstance },
+  poiDialog,
+})
 
-function clearSavedPoiMarkers() {
-  savedPoiGroup.clear()
-}
-
-function installSavedPoiMarkers() {
-  clearSavedPoiMarkers()
-  if (!props.state.showPois) return
-  for (const poi of savedPoisStore.pois.value) {
-    if (savedPoisStore.show[poi.category] === false) continue
-    savedPoiGroup.add(buildSavedPoiMarkerEl(poi), [poi.lng, poi.lat], { anchor: 'bottom' })
-  }
-}
-
-function buildSavedPoiMarkerEl(poi: SavedPoi) {
-  const el = document.createElement('div')
-  const cat = POI_CATEGORIES.find((c) => c.key === poi.category)
-  const icon = cat?.icon ?? 'fa-location-dot'
-  el.className = 'place-marker place-marker--saved'
-  el.style.color = cat?.color ?? '#6b7280'
-  el.title = poi.name
-  el.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`
-  el.addEventListener('click', (ev) => { ev.stopPropagation(); showSavedPoiPopup(poi) })
-  el.addEventListener('mousedown', (ev) => ev.stopPropagation())
-  el.addEventListener('mouseenter', () => { overClimbMarker = true; hideHoverMarker() })
-  el.addEventListener('mouseleave', () => { overClimbMarker = false })
-  return el
-}
-
-function closeSavedPoiPopup() {
-  if (savedPoiPopup) { savedPoiPopup.remove(); savedPoiPopup = null }
-}
-
-// Popup d'un POI sauvegardé : renommer / supprimer (hors lecture seule) en plus des
-// liens Google Maps / Street View (mêmes que les POI Overpass).
-function showSavedPoiPopup(poi: SavedPoi) {
-  if (!_maplibregl || !mapInstance) return
-  closeSavedPoiPopup()
-  const OFFSET = 0.00008
-  const mapsUrl = googleMapsUrl(poi.lat + OFFSET, poi.lng + OFFSET)
-  // Caméra Street View orientée depuis le tracé vers le POI (s'il y a un tracé chargé).
-  const svUrl = streetViewUrl(poi.lat, poi.lng, bearingFromRoute(routeStore.geometry.value, poi.lng, poi.lat))
-  const wrap = document.createElement('div')
-  wrap.className = 'place-popup'
-  const editActions = routeStore.readOnly.value ? '' : `
-    <button type="button" class="place-popup-link place-popup-link--rename">
-      <i class="fa-solid fa-pen" aria-hidden="true"></i>
-      <span>${escapeHtml(t('routes.rename_poi'))}</span>
-    </button>
-    <button type="button" class="place-popup-link place-popup-link--delete">
-      <i class="fa-solid fa-trash" aria-hidden="true"></i>
-      <span>${escapeHtml(t('routes.delete_poi'))}</span>
-    </button>`
-  wrap.innerHTML = `
-    ${popupHeaderHtml(poi.name)}
-    ${editActions}
-    ${popupMapLinksHtml(mapsUrl, svUrl)}`
-  savedPoiPopup = new _maplibregl.Popup({ offset: 18, closeButton: false, closeOnClick: false, className: 'place-popup-container' })
-    .setLngLat([poi.lng, poi.lat])
-    .setDOMContent(wrap)
-    .addTo(mapInstance)
-  wrap.querySelector('.place-popup-close')?.addEventListener('click', closeSavedPoiPopup)
-  wrap.querySelector('.place-popup-link--rename')?.addEventListener('click', async () => {
-    const name = window.prompt(t('routes.poi_name'), poi.name)?.trim()
-    closeSavedPoiPopup()
-    if (name) { await savedPoisStore.update(poi.id, { name }); installSavedPoiMarkers() }
-  })
-  wrap.querySelector('.place-popup-link--delete')?.addEventListener('click', async () => {
-    closeSavedPoiPopup()
-    await savedPoisStore.remove(poi.id)
-    installSavedPoiMarkers()
-  })
-}
-
-// Ouvre le dialogue de création (nom + catégorie) au point cliqué en mode « poser ».
-function openPoiDialog(lng: number, lat: number) {
-  poiDialog.value = { lng, lat, name: '', category: POI_CATEGORIES[0].key }
-}
-
-// Enregistre le POI saisi dans le dialogue. Nom vide → libellé de la catégorie.
-async function savePoiFromDialog() {
-  const d = poiDialog.value
-  if (!d) return
-  const cat = POI_CATEGORIES.find((c) => c.key === d.category) ?? POI_CATEGORIES[0]
-  const name = d.name.trim() || t(`profile.poi.${cat.labelKey}`)
-  poiDialog.value = null
-  const poi = await savedPoisStore.add({ name, category: cat.key, lng: d.lng, lat: d.lat, source: 'custom' })
-  if (poi) installSavedPoiMarkers()
-}
-
-// Épingle un POI Overpass découvert : le sauvegarde dans la table `pois`.
-async function savePlaceAsPoi(place: Place) {
-  const cat = categoryForType(place.type)
-  if (!cat) return
-  const poi = await savedPoisStore.add({ name: place.name, category: cat.key, lng: place.lng, lat: place.lat, source: 'overpass' })
-  if (poi) installSavedPoiMarkers()
-}
-
-// ─── Repères d'itinéraire (départ / arrivée / parking) ──────────────────────────
-// Rendu permanent des repères posés à la main (routeStore.markers), déplaçables et
-// éditables hors lecture seule. Réinstallés à chaque mutation (ajout / drag / édition
-// / suppression) et au chargement d'un itinéraire (refreshRouteMarkers).
-
-function clearRouteMarkers() {
-  routeMarkerGroup.clear()
-}
-
-function installRouteMarkers() {
-  clearRouteMarkers()
-  if (!props.state.showMarkers) return
-  const editable = !routeStore.readOnly.value
-  routeStore.markers.value.forEach((marker, idx) => {
-    // Le groupe réduit le repère quand on dézoome (comme les cols), via --wp-scale.
-    const m = routeMarkerGroup.add(buildRouteMarkerEl(marker), [marker.lng, marker.lat], { anchor: 'bottom-left', draggable: editable })
-    if (!m) return
-    if (editable) {
-      // Fige le déplacement de la carte pendant le drag et écrit la nouvelle position
-      // dans le store à la fin (le tableau reste indexé comme au rendu).
-      m.on('dragstart', () => { overClimbMarker = true; if (routeMarkerPopup) closeRouteMarkerPopup() })
-      m.on('dragend', () => {
-        const { lng, lat } = m.getLngLat()
-        const cur = routeStore.markers.value[idx]
-        if (cur) routeStore.markers.value[idx] = { ...cur, lng, lat }
-        overClimbMarker = false
-      })
-    }
-  })
-}
-
-function buildRouteMarkerEl(marker: { kind: string; lng: number; lat: number; label?: string; address?: string }) {
-  const el = document.createElement('div')
-  const meta = markerMeta(marker.kind)
-  const icon = meta?.icon ?? 'fa-location-dot'
-  const kindLabel = markerKindLabel(marker.kind)
-  // Libellé toujours visible (pastille type « col ») : type + libellé libre éventuel.
-  const text = marker.label ? `${escapeHtml(kindLabel)} · ${escapeHtml(marker.label)}` : escapeHtml(kindLabel)
-  el.className = 'route-marker'
-  el.style.color = meta?.color ?? '#6b7280'
-  el.title = marker.label ? `${kindLabel} · ${marker.label}` : kindLabel
-  el.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i><span class="route-marker-label">${text}</span>`
-  el.addEventListener('click', (ev) => {
-    ev.stopPropagation()
-    // Zoome raisonnablement sur le repère (sans jamais dézoomer) et ouvre le popup
-    // (Google Maps / Street View, plus renommer / supprimer hors lecture seule).
-    flyTo(marker.lng, marker.lat, Math.max(mapInstance?.getZoom() ?? 15, 15))
-    showRouteMarkerPopup(marker)
-  })
-  el.addEventListener('mousedown', (ev) => ev.stopPropagation())
-  el.addEventListener('mouseenter', () => { overClimbMarker = true; hideHoverMarker() })
-  el.addEventListener('mouseleave', () => { overClimbMarker = false })
-  return el
-}
-
-function closeRouteMarkerPopup() {
-  if (routeMarkerPopup) { routeMarkerPopup.remove(); routeMarkerPopup = null }
-}
-
-// Popup d'un repère : titre = libellé (ou type), liens Google Maps / Street View (mêmes
-// que les POI) et — hors lecture seule — actions renommer / supprimer. Retrouve le repère
-// par identité de coordonnées.
-function showRouteMarkerPopup(marker: { kind: string; lng: number; lat: number; label?: string; address?: string }) {
-  if (!_maplibregl || !mapInstance) return
-  closeRouteMarkerPopup()
-  const title = marker.label ? `${markerKindLabel(marker.kind)} — ${marker.label}` : markerKindLabel(marker.kind)
-  const addressRow = marker.address ? `<div class="place-popup-address">${escapeHtml(marker.address)}</div>` : ''
-  const OFFSET = 0.00008
-  const mapsUrl = googleMapsUrl(marker.lat + OFFSET, marker.lng + OFFSET)
-  // Navigation Google Maps en voiture depuis la position courante vers le repère
-  // (l'app mobile prend le relais du lien si elle est installée) : les repères sont
-  // des points d'accès (parking, départ), on s'y rend en voiture.
-  const dirUrl = `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${marker.lat},${marker.lng}`
-  // Caméra Street View orientée depuis le tracé vers le repère (s'il y a un tracé chargé).
-  const svUrl = streetViewUrl(marker.lat, marker.lng, bearingFromRoute(routeStore.geometry.value, marker.lng, marker.lat))
-  const wrap = document.createElement('div')
-  wrap.className = 'place-popup'
-  const editActions = routeStore.readOnly.value ? '' : `
-    <button type="button" class="place-popup-link place-popup-link--rename">
-      <i class="fa-solid fa-pen" aria-hidden="true"></i>
-      <span>${escapeHtml(t('routes.marker_edit_label'))}</span>
-    </button>
-    <button type="button" class="place-popup-link place-popup-link--address">
-      <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-      <span>${escapeHtml(t('routes.marker_edit_address'))}</span>
-    </button>
-    <button type="button" class="place-popup-link place-popup-link--delete">
-      <i class="fa-solid fa-trash" aria-hidden="true"></i>
-      <span>${escapeHtml(t('routes.marker_delete'))}</span>
-    </button>`
-  wrap.innerHTML = `
-    ${popupHeaderHtml(title)}
-    ${addressRow}
-    ${editActions}
-    ${popupLinkHtml({ href: mapsUrl, icon: 'fa-brands fa-google', label: 'Google Maps' })}
-    ${popupLinkHtml({ href: dirUrl, icon: 'fa-solid fa-diamond-turn-right', label: t('routes.directions') })}
-    ${popupLinkHtml({ href: svUrl, icon: 'fa-solid fa-street-view', label: t('routes.street_view'), className: 'place-popup-link--streetview' })}`
-  routeMarkerPopup = new _maplibregl.Popup({ offset: 18, closeButton: false, closeOnClick: false, className: 'place-popup-container' })
-    .setLngLat([marker.lng, marker.lat])
-    .setDOMContent(wrap)
-    .addTo(mapInstance)
-  wrap.querySelector('.place-popup-close')?.addEventListener('click', closeRouteMarkerPopup)
-  wrap.querySelector('.place-popup-link--rename')?.addEventListener('click', () => {
-    const label = window.prompt(t('routes.marker_label'), marker.label || '')
-    if (label == null) return
-    const idx = routeStore.markers.value.indexOf(marker as any)
-    closeRouteMarkerPopup()
-    if (idx < 0) return
-    const clean = label.trim()
-    const cur = routeStore.markers.value[idx]
-    const { label: _oldLabel, ...rest } = cur
-    routeStore.markers.value[idx] = clean ? { ...rest, label: clean } : rest
-    installRouteMarkers()
-  })
-  wrap.querySelector('.place-popup-link--address')?.addEventListener('click', () => {
-    const address = window.prompt(t('routes.marker_address'), marker.address || '')
-    if (address == null) return
-    const idx = routeStore.markers.value.indexOf(marker as any)
-    closeRouteMarkerPopup()
-    if (idx < 0) return
-    const clean = address.trim()
-    const cur = routeStore.markers.value[idx]
-    const { address: _oldAddress, ...rest } = cur
-    routeStore.markers.value[idx] = clean ? { ...rest, address: clean } : rest
-    installRouteMarkers()
-  })
-  wrap.querySelector('.place-popup-link--delete')?.addEventListener('click', () => {
-    const idx = routeStore.markers.value.indexOf(marker as any)
-    closeRouteMarkerPopup()
-    if (idx < 0) return
-    routeStore.markers.value.splice(idx, 1)
-    installRouteMarkers()
-  })
-}
-
-// Sélectionne le mode d'édition (dropdown). Ferme les dialogues/popups de pose en
-// cours pour repartir d'un état propre, et referme le menu.
-function setEditMode(mode: EditMode) {
-  editMode.value = mode
-  openMenu.value = null
-  if (mode !== 'poi') poiDialog.value = null
-  if (mode !== 'marker') markerDialog.value = null
-  // Quitter le mode mesure efface la mesure en cours : elle n'est ni enregistrée ni
-  // visible ailleurs, la garder afficherait une ligne orpheline sur la carte.
-  if (mode !== 'measure') clearMeasure()
-}
-
-// Ouvre le dialogue de création (type + libellé) au point cliqué en mode « poser ».
-function openMarkerDialog(lng: number, lat: number) {
-  markerDialog.value = { lng, lat, kind: MARKER_KINDS[0].kind, label: '' }
-}
-
-// Enregistre le repère saisi dans le dialogue et le rend immédiatement. L'adresse est
-// détectée après coup (Nominatim /reverse) et ajoutée au repère quand elle arrive — la
-// pose elle-même n'attend jamais le réseau.
-async function saveMarkerFromDialog() {
-  const d = markerDialog.value
-  if (!d) return
-  const label = d.label.trim()
-  const marker = label ? { kind: d.kind, lng: d.lng, lat: d.lat, label } : { kind: d.kind, lng: d.lng, lat: d.lat }
-  routeStore.markers.value.push(marker)
-  markerDialog.value = null
-  installRouteMarkers()
-  const address = await reverseGeocode(d.lat, d.lng)
-  if (!address) return
-  const idx = routeStore.markers.value.indexOf(marker)
-  if (idx < 0) return
-  routeStore.markers.value[idx] = { ...routeStore.markers.value[idx], address }
-  routeHistory.amend('markers')
-  // Reconstruit les repères de la carte : le gestionnaire de clic posé par
-  // installRouteMarkers() plus haut a capturé l'ancien objet (sans adresse) dans sa
-  // closure, il faut le réinstaller pour qu'un clic ouvre la popup à jour.
-  installRouteMarkers()
-}
+const { installRouteMarkers, closeRouteMarkerPopup, setEditMode, openMarkerDialog, saveMarkerFromDialog } = useBuilderRouteMarkers({
+  routeMarkerGroup,
+  props,
+  get overClimbMarker() { return overClimbMarker }, set overClimbMarker(v) { overClimbMarker = v },
+  get routeMarkerPopup() { return routeMarkerPopup }, set routeMarkerPopup(v) { routeMarkerPopup = v },
+  flyTo,
+  get mapInstance() { return mapInstance },
+  hideHoverMarker,
+  get _maplibregl() { return _maplibregl },
+  editMode,
+  openMenu,
+  poiDialog,
+  markerDialog,
+  clearMeasure,
+})
 
 // ─── Selection markers ────────────────────────────────────────────────────────
 
@@ -2311,533 +1861,28 @@ function isNearWaypoint(point: { x: number; y: number }) {
   return false
 }
 
-// ─── Waypoint markers ─────────────────────────────────────────────────────────
-
-function selectWaypoint(idx: number) {
-  waypointMarkers.forEach((m, i) => {
-    if (!m) return
-    const el = m.getElement()
-    el.classList.remove('wp-marker--selected')
-    el.style.zIndex = i === idx ? '9999' : '1'
-  })
-  if (selectedWpIdx === idx) {
-    selectedWpIdx = -1
-    waypointMarkers.forEach((m) => { if (m) m.getElement().style.zIndex = '' })
-    regroupWaypointMarkers()
-    return
-  }
-  selectedWpIdx = idx
-  if (waypointMarkers[idx]) {
-    const el = waypointMarkers[idx].getElement()
-    el.classList.add('wp-marker--selected')
-    el.style.zIndex = '9999'
-  }
-  // Le point sélectionné doit rester visible : il prend la tête de son amas.
-  regroupWaypointMarkers()
-}
-
-function deselectAll() {
-  waypointMarkers.forEach((m) => {
-    if (!m) return
-    m.getElement().classList.remove('wp-marker--selected')
-    m.getElement().style.zIndex = ''
-  })
-  selectedWpIdx = -1
-  regroupWaypointMarkers()
-}
-
-// Écart écran en deçà duquel deux points sont regroupés. Volontairement la MOITIÉ du
-// diamètre d'un marqueur (.wp-marker fait 28 px, mis à l'échelle par --wp-scale) : on tolère
-// qu'ils se chevauchent à moitié plutôt que d'exiger qu'ils ne se touchent pas. Un seuil
-// deux fois plus petit sépare les points un niveau de zoom entier plus tôt — chaque niveau
-// double les distances à l'écran. Deux disques à demi superposés restent distincts et
-// cliquables ; en deçà, les numéros deviennent illisibles et regrouper reprend son intérêt.
-const CLUSTER_GAP_PX = 13
-
-// Regroupement à l'écran des points de passage. En dézoomant, plusieurs points tombent sur
-// les mêmes pixels : le marqueur dessiné en dernier masquait alors purement et simplement
-// les autres, sans que rien ne le signale — on croyait voir un point là où il y en avait
-// cinq, et on ne pouvait attraper que celui du dessus. On n'en affiche donc plus qu'un par
-// amas, portant le nombre de points qu'il représente ; les autres réapparaissent en zoomant.
-//
-// Les marqueurs ne sont pas reconstruits (leurs tooltips sont lourdes) : on ne fait
-// qu'ajouter ou retirer une classe et un attribut. Le regroupement ne dépendant que de la
-// caméra, il est recalculé à chaque fin de mouvement.
-// Représentant de chaque marqueur dans son amas (−1 s'il est lui-même affiché), tel que
-// rendu par le dernier regroupWaypointMarkers. Lu au clic pour retrouver les points cachés.
-let waypointMergedInto: number[] = []
-
-function regroupWaypointMarkers() {
-  if (!mapInstance || !waypointMarkers.length) return
-  const scale = parseFloat(mapInstance.getContainer().style.getPropertyValue(MARKER_SCALE_VAR) || '1')
-  const pts = waypointMarkers.map((m) => (m ? mapInstance.project(m.getLngLat()) : null))
-  // Le point sélectionné (tooltip ouverte) est prioritaire : il représente son amas au lieu
-  // d'être masqué par un voisin, sinon la tooltip disparaîtrait sous le curseur.
-  const { mergedInto, hides } = mergeOverlappingMarkers(pts, CLUSTER_GAP_PX * (scale || 1), selectedWpIdx)
-  waypointMergedInto = mergedInto
-  waypointMarkers.forEach((m, i) => {
-    if (!m) return
-    const el = m.getElement() as HTMLElement
-    el.classList.toggle('wp-marker--merged', mergedInto[i] >= 0)
-    // Nombre total de points de l'amas (lui compris), pas seulement ceux qu'il cache — un
-    // badge « +2 » sur trois points superposés se lisait comme deux points en plus du numéro
-    // déjà visible, pas comme la taille de l'amas.
-    if (hides[i] > 0) {
-      el.dataset.merged = String(hides[i] + 1)
-    } else {
-      delete el.dataset.merged
-      // Un marqueur qui vient de perdre la tête de son amas (zoom, déplacement) garde sinon
-      // le dernier chiffre affiché par le défilement (tickClusterCycle) au lieu du sien —
-      // deux points fraîchement séparés pouvaient alors afficher le même numéro.
-      clusterCyclePos.delete(i)
-      const textEl = el.querySelector('.wp-marker-num-text') as HTMLElement | null
-      if (textEl) textEl.textContent = String(i + 1)
-    }
-  })
-}
-
-// ─── Défilement des numéros d'un amas ──────────────────────────────────────────
-// Le badge dit combien de points l'amas cache, mais pas LESQUELS : on fait défiler en
-// continu le numéro affiché sur le marqueur parmi tous ceux de l'amas, pour qu'on puisse
-// les repérer d'un coup d'œil sans avoir à zoomer. Le clic garde son rôle habituel
-// (zoomer jusqu'à séparation, cf. activateWaypoint) — le défilement est purement passif.
-const CLUSTER_CYCLE_MS = 1400
-let clusterCycleTimer: ReturnType<typeof setInterval> | null = null
-// Rang courant (dans l'amas trié par index) affiché par chaque marqueur représentant un
-// amas — clé : index du marqueur, valeur : rang. Vidée à chaque reconstruction des
-// marqueurs pour ne jamais pointer sur un amas dont la composition a changé entretemps.
-let clusterCyclePos = new Map<number, number>()
-
-function startClusterCycle() {
-  if (clusterCycleTimer !== null || REDUCED_MOTION) return
-  clusterCycleTimer = setInterval(tickClusterCycle, CLUSTER_CYCLE_MS)
-}
-
-function stopClusterCycle() {
-  if (clusterCycleTimer === null) return
-  clearInterval(clusterCycleTimer)
-  clusterCycleTimer = null
-}
-
-function tickClusterCycle() {
-  waypointMarkers.forEach((m, i) => {
-    if (!m) return
-    const el = m.getElement() as HTMLElement
-    if (!el.dataset.merged) return  // pas (ou plus) la tête d'un amas
-    const members = clusterMembers(i).sort((a, b) => a - b)
-    if (members.length < 2) return
-    const pos = ((clusterCyclePos.get(i) ?? members.indexOf(i)) + 1) % members.length
-    clusterCyclePos.set(i, pos)
-    // On ne fait fondre que le CHIFFRE (span interne) : le disque reste plein en
-    // permanence, seul son contenu change — sans quoi le point semblait disparaître à
-    // chaque bascule plutôt que simplement changer de numéro.
-    const textEl = el.querySelector('.wp-marker-num-text') as HTMLElement | null
-    if (!textEl) return
-    textEl.classList.add('wp-marker-num-text--fade')
-    setTimeout(() => {
-      textEl.textContent = String(members[pos] + 1)
-      textEl.classList.remove('wp-marker-num-text--fade')
-    }, 180)
-  })
-}
-
-// Nombre de niveaux de zoom qu'un clic sur un amas peut franchir d'un coup. Deux points
-// rigoureusement confondus ne se sépareront jamais : mieux vaut avancer par paliers que
-// foncer au zoom maximal pour rien. Un amas qui résiste se re-clique.
-const CLUSTER_ZOOM_STEP = 4
-
-// Clic (ou tap) sur un point de passage. Sur un marqueur d'amas, ouvrir la tooltip du seul
-// point visible n'aurait guère de sens : on zoome sur l'amas jusqu'à ce que ses points se
-// séparent. Le badge disparaît alors de lui-même et le clic reprend son rôle normal.
-// Indices des points que le marqueur `idx` représente à l'écran, lui compris : un seul
-// élément s'il est isolé, tout son amas s'il en cache d'autres.
-function clusterMembers(idx: number): number[] {
-  const n = routeStore.waypoints.value.length
-  if (waypointMergedInto.length !== n) return [idx]
-  const members = [idx]
-  for (let i = 0; i < n; i++) if (waypointMergedInto[i] === idx) members.push(i)
-  return members
-}
-
-function activateWaypoint(idx: number) {
-  if (!mapInstance) return
-  // Point déjà ouvert : le clic le referme, comme partout ailleurs. Un amas dont la tooltip
-  // est ouverte (on a dézoomé après l'avoir sélectionné) resterait sinon impossible à fermer
-  // autrement que par sa croix.
-  if (selectedWpIdx === idx) { selectWaypoint(idx); return }
-  const members = clusterMembers(idx)
-  if (members.length < 2) { selectWaypoint(idx); return }
-  const lls = members.map((i) => waypointMarkers[i].getLngLat())
-  const lngs = lls.map((l) => l.lng), lats = lls.map((l) => l.lat)
-  // Marge proportionnée à la carte : 80 px de chaque côté n'ont pas de sens sur la vue
-  // réduite d'un téléphone.
-  const box = mapInstance.getContainer()
-  const pad = Math.max(20, Math.min(80, Math.floor(Math.min(box.clientWidth, box.clientHeight) / 6)))
-  mapInstance.fitBounds(
-    [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-    { padding: pad, maxZoom: mapInstance.getZoom() + CLUSTER_ZOOM_STEP, duration: 500 },
-  )
-}
-
-async function copyCoords(btn: HTMLElement, text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-  } catch {
-    const ta = document.createElement('textarea')
-    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
-    document.body.appendChild(ta); ta.select()
-    try { document.execCommand('copy') } catch { /* ignore */ }
-    document.body.removeChild(ta)
-  }
-  const icon = btn.querySelector('i')
-  if (icon) {
-    icon.classList.replace('fa-regular', 'fa-solid')
-    icon.classList.replace('fa-copy', 'fa-check')
-    icon.classList.add('wp-tooltip-coords--copied')
-    setTimeout(() => {
-      icon.classList.replace('fa-check', 'fa-copy')
-      icon.classList.replace('fa-solid', 'fa-regular')
-      icon.classList.remove('wp-tooltip-coords--copied')
-    }, 1200)
-  }
-}
-
-// Sections repliables de la tooltip d'un point (accordéon). L'état ouvert/fermé est
-// mémorisé le temps de la session : les marqueurs sont reconstruits à chaque changement
-// de tracé, sans quoi tout se replierait à la moindre action.
-const wpOpenSections = new Set<string>(['common'])
-
-function wpTooltipSection(key: string, label: string, bodyHtml: string, open: boolean): string {
-  if (!bodyHtml.trim()) return ''
-  return `<details class="wp-tooltip-group" data-section="${key}"${open ? ' open' : ''}>
-    <summary class="wp-tooltip-group-summary">
-      <i class="fa-solid fa-chevron-right wp-tooltip-group-chevron" aria-hidden="true"></i>
-      <span>${label}</span>
-    </summary>
-    <div class="wp-tooltip-group-body">${bodyHtml}</div>
-  </details>`
-}
-
-function refreshWaypointMarkers() {
-  if (!_maplibregl || !mapInstance) return
-  waypointMarkers.forEach((m) => m.remove()); waypointMarkers.length = 0
-  clusterCyclePos.clear()
-  selectedWpIdx = -1
-  if (!props.state.showWaypoints) return
-  // Lecture seule (vue partagée) : on affiche les mêmes marqueurs numérotés et leur
-  // tooltip informatif (coordonnées, Google Maps, Street View, Komoot), mais sans les
-  // éléments d'édition (déplacement, réordonnancement, inversion, libération, suppression).
-  const ro = routeStore.readOnly.value
-  // Place chaque marqueur sur la voie de son passage là où le tracé se dédouble
-  // (waypointDisplayPos) : il faut pour cela savoir à quel sommet de la géométrie chaque
-  // point correspond. Sur le chemin normal (recomputeRoute) les index viennent d'être
-  // recalculés ; on ne refait le calcul — une programmation dynamique sur toute la
-  // géométrie — que s'ils sont manifestement périmés.
-  if (displayHasOffset && waypointGeomIndices.length !== routeStore.waypoints.value.length) {
-    recomputeWaypointGeomIndices()
-  }
-  routeStore.waypoints.value.forEach((w, idx) => {
-    const el = document.createElement('div')
-    el.className = w.free ? 'wp-marker wp-marker--free' : 'wp-marker'
-    const isLast = idx === routeStore.waypoints.value.length - 1
-    const isFirst = idx === 0
-    const komootNeighbors = [
-      idx > 0 ? routeStore.waypoints.value[idx - 1] : null,
-      w,
-      idx < routeStore.waypoints.value.length - 1 ? routeStore.waypoints.value[idx + 1] : null,
-    ].filter(Boolean)
-    const komootPoints = komootNeighbors.map((p: any, i) => `p[${i}][loc]=${p.lat},${p.lng}`).join('&')
-    const komootUrl = `https://www.komoot.com/plan/@${w.lat},${w.lng},13z?sport=touringbicycle&${komootPoints}`
-    // Caméra Street View orientée dans le sens de parcours du tracé à ce waypoint.
-    const svUrl = streetViewUrl(w.lat, w.lng, bearingAlongRoute(routeStore.geometry.value, w.lng, w.lat))
-
-    const setStartBtn = isFirst ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--set-start">
-      <i class="fa-solid fa-flag-checkered fa-flip-horizontal" aria-hidden="true"></i>
-      <span>${t('routes.set_as_start')}</span>
-    </button>`
-    const setFinishBtn = isLast ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--set-finish">
-      <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>
-      <span>${t('routes.set_as_finish')}</span>
-    </button>`
-    const reverseBtn = `<button type="button" class="wp-tooltip-action wp-tooltip-action--reverse">
-      <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
-      <span>${t('routes.reverse_route')}</span>
-    </button>`
-    const returnBtn = isLast ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--return">
-      <i class="fa-solid fa-right-left" aria-hidden="true"></i>
-      <span>${t('routes.return_via_same_route')}</span>
-    </button>`
-    const freeBtn = `<button type="button" class="wp-tooltip-action wp-tooltip-action--free">
-      <i class="fa-solid fa-bezier-curve" aria-hidden="true"></i>
-      <span>${w.free ? t('routes.anchor_to_road') : t('routes.make_free')}</span>
-    </button>`
-    const swissBtn = idx === 0 ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--swisspath">
-      <i class="fa-solid fa-route" aria-hidden="true"></i>
-      <span>${t('routes.follow_swiss_path')}</span>
-    </button>`
-    const deleteBtn = `<button type="button" class="wp-tooltip-action wp-tooltip-action--delete">
-      <i class="fa-solid fa-trash" aria-hidden="true"></i>
-      <span>${t('routes.remove_waypoint')}</span>
-    </button>`
-    const gmapsBtn = `<a class="wp-tooltip-action" href="${googleMapsUrl(w.lat, w.lng)}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-brands fa-google" aria-hidden="true"></i>
-      <span>Google Maps</span>
-    </a>`
-    const streetViewBtn = `<a class="wp-tooltip-action wp-tooltip-action--streetview" href="${svUrl}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-solid fa-street-view" aria-hidden="true"></i>
-      <span>${t('routes.street_view')}</span>
-    </a>`
-    const osmBtn = `<a class="wp-tooltip-action" href="${osmUrl(w.lat, w.lng)}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-solid fa-map" aria-hidden="true"></i>
-      <span>OpenStreetMap</span>
-    </a>`
-    const komootBtn = `<a class="wp-tooltip-action wp-tooltip-action--komoot" href="${komootUrl}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-solid fa-person-biking" aria-hidden="true"></i>
-      <span>Komoot</span>
-    </a>`
-    const osmEditBtn = `<a class="wp-tooltip-action" href="${osmEditUrl(w.lat, w.lng)}" target="_blank" rel="noopener noreferrer">
-      <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-      <span>${t('routes.osm_edit')}</span>
-    </a>`
-    const coordsRow = `<div class="wp-tooltip-coords-row">
-      <button type="button" class="wp-tooltip-action wp-tooltip-action--copy" data-coord="${w.lat.toFixed(6)}" title="${t('routes.copy_latitude')}">
-        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-        <span class="wp-tooltip-coords"><span class="wp-tooltip-coord-label">Lat</span>${w.lat.toFixed(6)}</span>
-      </button>
-      <button type="button" class="wp-tooltip-action wp-tooltip-action--copy" data-coord="${w.lng.toFixed(6)}" title="${t('routes.copy_longitude')}">
-        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-        <span class="wp-tooltip-coords"><span class="wp-tooltip-coord-label">Lng</span>${w.lng.toFixed(6)}</span>
-      </button>
-    </div>`
-
-    // Groupe « Courant » : les actions les plus fréquentes, ouvert par défaut. Le demi-tour
-    // assumé n'y est pas — il se gère dans l'alerte de virages suspects (cf. RouteBuilder.vue).
-    const commonBody = `
-      ${ro ? '' : returnBtn + freeBtn + swissBtn}
-      ${gmapsBtn}
-      ${streetViewBtn}
-      ${osmBtn}`
-
-    // Groupe « Autres » : replié par défaut. « Supprimer » n'y est pas — il reste
-    // toujours visible sous les deux groupes.
-    const moreBody = `
-      ${ro ? '' : setStartBtn + setFinishBtn + reverseBtn}
-      ${komootBtn}
-      ${osmEditBtn}
-      ${coordsRow}`
-
-    el.innerHTML = `
-      <div class="wp-tooltip">
-        <div class="wp-tooltip-header">
-          <span class="wp-tooltip-title">Point&nbsp;${ro ? (idx + 1) : `<input type="number" class="wp-tooltip-num-input" min="1" max="${routeStore.waypoints.value.length}" value="${idx + 1}" title="${t('routes.reorder_waypoint')}" />`}</span>
-          <button type="button" class="wp-tooltip-close" aria-label="Fermer">×</button>
-        </div>
-        ${wpTooltipSection('common', t('routes.wp_group_common'), commonBody, wpOpenSections.has('common'))}
-        ${wpTooltipSection('more', t('routes.wp_group_more'), moreBody, wpOpenSections.has('more'))}
-        ${ro ? '' : deleteBtn}
-        <div class="wp-tooltip-arrow"></div>
-      </div>
-      <span class="wp-marker-num"><span class="wp-marker-num-text">${idx + 1}</span></span>
-    `
-    const marker = new _maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(waypointDisplayPos(idx, w)).addTo(mapInstance)
-    if (!ro) attachWaypointDrag(el, marker, idx)
-    el.addEventListener('click', (ev: any) => {
-      ev.stopPropagation()
-      if (suppressNextWpClick) { suppressNextWpClick = false; return }
-      if (ev.target.closest('.wp-tooltip')) return
-      activateWaypoint(idx)
-    })
-    el.querySelector('.wp-tooltip-close')!.addEventListener('click', (ev: any) => { ev.stopPropagation(); deselectAll() })
-    el.querySelectorAll('.wp-tooltip-group').forEach((d) => {
-      d.addEventListener('toggle', () => {
-        const key = (d as HTMLElement).dataset.section
-        if (!key) return
-        if ((d as HTMLDetailsElement).open) wpOpenSections.add(key)
-        else wpOpenSections.delete(key)
-      })
-    })
-    // Actions purement informatives : présentes aussi en lecture seule (vue partagée).
-    el.querySelectorAll('.wp-tooltip-action:not(.wp-tooltip-action--delete):not(.wp-tooltip-action--free):not(.wp-tooltip-action--swisspath):not(.wp-tooltip-action--copy):not(.wp-tooltip-action--reverse):not(.wp-tooltip-action--set-start):not(.wp-tooltip-action--set-finish)').forEach((a) => {
-      a.addEventListener('click', (ev: any) => { ev.stopPropagation(); deselectAll() })
-    })
-    el.querySelectorAll('.wp-tooltip-action--copy').forEach((btn) => {
-      btn.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault()
-        const el = ev.currentTarget as HTMLElement
-        copyCoords(el, el.dataset.coord || '')
-      })
-    })
-    if (!ro) {
-      // Réordonnancement et actions d'édition : uniquement dans l'éditeur.
-      const numInput = el.querySelector('.wp-tooltip-num-input') as HTMLInputElement
-      const commitNum = () => {
-        const v = parseInt(numInput.value, 10)
-        const total = routeStore.waypoints.value.length
-        if (!Number.isFinite(v)) { numInput.value = String(idx + 1); return }
-        const target = Math.max(1, Math.min(total, v)) - 1
-        if (target === idx) { numInput.value = String(idx + 1); return }
-        moveWaypoint(idx, target)
-      }
-      numInput.addEventListener('click', (ev) => ev.stopPropagation())
-      numInput.addEventListener('mousedown', (ev) => ev.stopPropagation())
-      numInput.addEventListener('keydown', (ev: KeyboardEvent) => {
-        ev.stopPropagation()
-        if (ev.key === 'Enter') { ev.preventDefault(); numInput.blur() }
-        else if (ev.key === 'Escape') { numInput.value = String(idx + 1); numInput.blur() }
-      })
-      numInput.addEventListener('change', commitNum)
-      el.querySelector('.wp-tooltip-action--free')!.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault(); toggleWaypointFree(idx)
-      })
-      el.querySelector('.wp-tooltip-action--swisspath')?.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault(); followSwissPathTo(idx)
-      })
-      el.querySelector('.wp-tooltip-action--reverse')!.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault(); reverseWaypoints()
-      })
-      el.querySelector('.wp-tooltip-action--set-start')?.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault(); rotateWaypointsToStart(idx)
-      })
-      el.querySelector('.wp-tooltip-action--set-finish')?.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault(); rotateWaypointsToStart(idx + 1)
-      })
-      el.querySelector('.wp-tooltip-action--return')?.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault(); addReturnTo(idx)
-      })
-      el.querySelector('.wp-tooltip-action--delete')!.addEventListener('click', (ev: any) => {
-        ev.stopPropagation(); ev.preventDefault(); removeWaypoint(idx)
-      })
-      el.addEventListener('contextmenu', (ev: any) => { ev.preventDefault(); ev.stopPropagation(); removeWaypoint(idx) })
-    }
-    waypointMarkers.push(marker)
-  })
-  regroupWaypointMarkers()
-}
-
-// Fin d'un glisser-déposer de marqueur. Un marqueur d'amas représente plusieurs points
-// empilés : on les emmène TOUS, du même écart. N'emporter que celui du dessus disloquerait
-// l'amas en silence — on croit déplacer ce qu'on voit, c'est-à-dire l'ensemble, et les
-// points restés en arrière ne réapparaîtraient qu'en zoomant, le tracé déjà refait.
-// Le point saisi, lui, atterrit exactement sous le curseur.
-function dropWaypointAt(idx: number, lng: number, lat: number, members: number[] = clusterMembers(idx)) {
-  const wps = routeStore.waypoints.value
-  const from = wps[idx]
-  if (!from) return
-  const dLng = lng - from.lng, dLat = lat - from.lat
-  const next = wps.slice()
-  for (const i of members) {
-    next[i] = { ...next[i], lng: next[i].lng + dLng, lat: next[i].lat + dLat }
-  }
-  routeStore.waypoints.value = next
-  emit('waypoints-changed')
-}
-
-// Pendant un glisser, relance le routage toutes les secondes avec la position courante
-// (`push` ne fait rien si le curseur n'a pas bougé depuis). Renvoie la fonction d'arrêt.
-// recomputeRoute annule le calcul précédent : un routage lent ne s'empile pas.
-const LIVE_REROUTE_MS = 1000
-function startLiveReroute(push: () => void): () => void {
-  const timer = setInterval(push, LIVE_REROUTE_MS)
-  return () => clearInterval(timer)
-}
-
-function attachWaypointDrag(el: HTMLElement, marker: any, idx: number) {
-  // Clic molette : bascule le point entre libre et ancré à la route.
-  el.addEventListener('auxclick', (ev: MouseEvent) => {
-    if (ev.button !== 1) return
-    if ((ev.target as Element).closest('.wp-tooltip')) return
-    ev.preventDefault(); ev.stopPropagation()
-    toggleWaypointFree(idx)
-  })
-
-  el.addEventListener('mousedown', (ev: MouseEvent) => {
-    // Bouton du milieu : empêche le défilement automatique du navigateur.
-    if (ev.button === 1 && !(ev.target as Element).closest('.wp-tooltip')) ev.preventDefault()
-    if (ev.button !== 0) return
-    if ((ev.target as Element).closest('.wp-tooltip')) return
-    ev.preventDefault(); ev.stopPropagation()
-    let moved = false
-    // Membres figés au départ : le rerouting périodique déplace les points en cours de route,
-    // l'amas ne doit pas être recalculé sur leurs positions intermédiaires.
-    const members = clusterMembers(idx)
-    let cur: { lng: number; lat: number } | null = null
-    let pushed: { lng: number; lat: number } | null = null
-    const stopLive = startLiveReroute(() => {
-      if (!cur || cur === pushed) return
-      pushed = cur
-      dropWaypointAt(idx, cur.lng, cur.lat, members)
-    })
-    mapInstance.dragPan.disable()
-    mapInstance.getCanvas().style.cursor = 'grabbing'
-    el.style.cursor = 'grabbing'
-    const onMove = (e: MouseEvent) => {
-      moved = true
-      const rect = mapInstance.getContainer().getBoundingClientRect()
-      const ll = mapInstance.unproject([e.clientX - rect.left, e.clientY - rect.top])
-      cur = { lng: ll.lng, lat: ll.lat }
-      // Le marqueur est recréé à chaque routage : on relit le courant.
-      ;(waypointMarkers[idx] ?? marker).setLngLat([ll.lng, ll.lat])
-    }
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-      stopLive()
-      mapInstance.dragPan.enable()
-      mapInstance.getCanvas().style.cursor = 'crosshair'
-      el.style.cursor = ''
-      if (!moved) return
-      suppressNextMapClick = true
-      suppressNextWpClick = true
-      setTimeout(() => { suppressNextMapClick = false; suppressNextWpClick = false }, 50)
-      if (cur) dropWaypointAt(idx, cur.lng, cur.lat, members)
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-  })
-
-  el.addEventListener('touchstart', (ev: TouchEvent) => {
-    if ((ev.target as Element).closest('.wp-tooltip')) return
-    if (ev.touches.length !== 1) return
-    ev.preventDefault(); ev.stopPropagation()
-    const startTouch = ev.touches[0]
-    let moved = false
-    const members = clusterMembers(idx)
-    let cur: { lng: number; lat: number } | null = null
-    let pushed: { lng: number; lat: number } | null = null
-    const stopLive = startLiveReroute(() => {
-      if (!cur || cur === pushed) return
-      pushed = cur
-      dropWaypointAt(idx, cur.lng, cur.lat, members)
-    })
-    mapInstance.dragPan.disable()
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return
-      e.preventDefault()
-      const touch = e.touches[0]
-      const dx = touch.clientX - startTouch.clientX, dy = touch.clientY - startTouch.clientY
-      if (!moved && dx * dx + dy * dy < 25) return
-      moved = true
-      const rect = mapInstance.getContainer().getBoundingClientRect()
-      const ll = mapInstance.unproject([touch.clientX - rect.left, touch.clientY - rect.top])
-      cur = { lng: ll.lng, lat: ll.lat }
-      ;(waypointMarkers[idx] ?? marker).setLngLat([ll.lng, ll.lat])
-    }
-    const onTouchEnd = () => {
-      stopLive()
-      el.removeEventListener('touchmove', onTouchMove)
-      el.removeEventListener('touchend', onTouchEnd)
-      el.removeEventListener('touchcancel', onTouchEnd)
-      mapInstance.dragPan.enable()
-      if (!moved) { activateWaypoint(idx); return }
-      suppressNextWpClick = true
-      setTimeout(() => { suppressNextWpClick = false }, 50)
-      if (cur) dropWaypointAt(idx, cur.lng, cur.lat, members)
-    }
-    el.addEventListener('touchmove', onTouchMove, { passive: false })
-    el.addEventListener('touchend', onTouchEnd)
-    el.addEventListener('touchcancel', onTouchEnd)
-  }, { passive: false })
-}
+const { deselectAll, regroupWaypointMarkers, startClusterCycle, stopClusterCycle, copyCoords, refreshWaypointMarkers, startLiveReroute } = useBuilderWaypointMarkers({
+  waypointMarkers,
+  get selectedWpIdx() { return selectedWpIdx }, set selectedWpIdx(v) { selectedWpIdx = v },
+  get mapInstance() { return mapInstance },
+  REDUCED_MOTION,
+  get _maplibregl() { return _maplibregl },
+  props,
+  get displayHasOffset() { return displayHasOffset },
+  get waypointGeomIndices() { return waypointGeomIndices },
+  recomputeWaypointGeomIndices,
+  waypointDisplayPos,
+  get suppressNextWpClick() { return suppressNextWpClick }, set suppressNextWpClick(v) { suppressNextWpClick = v },
+  moveWaypoint,
+  toggleWaypointFree,
+  followSwissPathTo,
+  reverseWaypoints,
+  rotateWaypointsToStart,
+  addReturnTo,
+  removeWaypoint,
+  emit,
+  get suppressNextMapClick() { return suppressNextMapClick }, set suppressNextMapClick(v) { suppressNextMapClick = v },
+})
 
 // ─── Map style ────────────────────────────────────────────────────────────────
 

@@ -1000,6 +1000,15 @@ reconstruit à partir des seules clés qu'il connaît.
 Activer l'App Link vérifié de l'app compagnon (`ch.logicraft.sports.companion`)
 demande de le faire porter deux couples paquet/empreintes.
 
+## Créateur : découpage et brouillon
+
+- `RouteBuilder.vue` / `RouteBuilderMap.vue` : la logique par sujet vit dans `composables/useBuilder*.ts`
+  et `useRoute{Alternatives,ImageExport,Share,Draft}.ts`. Ils reçoivent leurs dépendances en objet `ctx` ;
+  une variable `let` du composant y passe par accesseur (`get`/`set`), jamais par copie.
+- **Brouillon** (`routeDraft.ts`, `useRouteDraft.ts`) : l'itinéraire non enregistré est gardé dans le
+  `localStorage`, par compte (`meta[name="user-id"]`) et par itinéraire, 30 jours, et proposé à la
+  réouverture. Rien en impersonation ni sur un lien partagé.
+
 ## Créateur : annuler, temps estimé, revêtements
 
 - **Annuler / rétablir** (`stores/routeHistory.ts`) : instantanés des données éditées (points,

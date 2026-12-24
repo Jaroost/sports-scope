@@ -209,8 +209,8 @@ function resetAxis(streamKey) {
   setAxisBound(streamKey, 'min', '')
   setAxisBound(streamKey, 'max', '')
 }
-function uniqueStreams(group) {
-  return [...new Set(group.streams)]
+function uniqueStreams(group): string[] {
+  return [...new Set<string>(group.streams)]
 }
 // Bandes horizontales en fond de graphique (repère fixe sur l'axe Y), indépendantes
 // des deux précédentes.

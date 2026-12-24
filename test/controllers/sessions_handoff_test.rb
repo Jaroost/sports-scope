@@ -72,9 +72,9 @@ class SessionsHandoffTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
-  test "connecté, la page de partage marque le lien comme portant une session" do
-    # Bout à bout : c'est cet attribut que companionBridge cherche au tap pour
-    # décider d'aller demander un jeton. Sans lui, le lien s'ouvre tel quel.
+  test "connecté, la page de partage le dit au bouton de l'appli" do
+    # Bout à bout : `CompanionNavigateAction` reçoit `signedIn`, qui décide de la
+    # modale et du passage de session au tap.
     owner = user("share")
     route = Route.create!(user: owner, name: "Tour du lac", waypoints: [[6.6, 46.5], [6.7, 46.6]])
     get "/auth/handoff", params: { token: SessionHandoff.issue!(owner), next: "/" }
@@ -82,20 +82,23 @@ class SessionsHandoffTest < ActionDispatch::IntegrationTest
     get "/routes/#{route.share_token}"
 
     assert_response :success
-    assert_match "data-companion-handoff", response.body
+    assert_equal({ "shareToken" => route.share_token, "signedIn" => true }, companion_action_props.slice("shareToken", "signedIn"))
   end
 
-  test "anonyme, le lien ne porte aucune session à passer" do
+  test "anonyme, le bouton de l'appli sait qu'il n'y a pas de session" do
     route = Route.create!(user: user("anon"), name: "Tour du lac", waypoints: [[6.6, 46.5], [6.7, 46.6]])
 
     get "/routes/#{route.share_token}"
 
     assert_response :success
-    assert_match "data-companion-link", response.body
-    assert_no_match(/data-companion-handoff/, response.body)
+    assert_equal({ "shareToken" => route.share_token, "signedIn" => false }, companion_action_props.slice("shareToken", "signedIn"))
   end
 
   private
+
+  def companion_action_props
+    JSON.parse(css_select('[data-vue-component="CompanionNavigateAction"]').first["data-vue-props"])
+  end
 
   # Le jeton est consommé au moment du GET : on retrouve son propriétaire par la
   # ligne, seule trace qui subsiste.

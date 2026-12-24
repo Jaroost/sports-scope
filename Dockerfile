@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM ruby:3.3-slim
+FROM ruby:4.0.10-slim
 
 ENV LANG=C.UTF-8 \
     BUNDLE_PATH=/usr/local/bundle \

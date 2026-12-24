@@ -900,7 +900,7 @@ async function renderCharts() {
     interaction: { mode: 'index' as const, intersect: false },
     // Aucun événement natif : survol souris ET doigt passent par `hoverIndex`, qui pose
     // l'infobulle sur tous les graphiques d'un coup (sinon seul le survolé l'affichait).
-    events: [] as string[],
+    events: [] as (keyof HTMLElementEventMap)[],
     plugins: { legend: { display: false } },
     scales: {
       x: { type: 'linear' as const, min: 0, max: xMax, title: { display: false }, ticks: xTicks, grid: { color: grid } },

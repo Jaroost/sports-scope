@@ -2389,7 +2389,7 @@ function applyImportedWaypoints(
   if (!Array.isArray(wps) || wps.length < 2) return
   if (name && !routeStore.name.value.trim()) routeStore.name.value = String(name).slice(0, 80)
   if ((ACTIVITIES as readonly string[]).includes(activity)) {
-    routeStore.setSport(activity)
+    routeStore.setSport(activity as Sport)
   }
   // setSport a réaligné le profil sur le défaut du sport ; on applique ensuite le
   // profil choisi à la création (ignoré s'il n'est pas proposé pour ce sport).
@@ -2613,7 +2613,7 @@ onMounted(async () => {
       }
       const presetActivity = u.searchParams.get('activity')
       if ((ACTIVITIES as readonly string[]).includes(presetActivity)) {
-        routeStore.setSport(presetActivity)
+        routeStore.setSport(presetActivity as Sport)
         u.searchParams.delete('activity')
       }
       // Profil de routage pré-choisi dans la modale de création (?profile=…).

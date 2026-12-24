@@ -107,7 +107,7 @@ services:
       EXTRA_CA_CERT: /etc/ssl/extra/traefik.crt
     volumes:
       - .:/app
-      - bundle_cache:/usr/local/bundle
+      - bundle_cache_ruby4:/usr/local/bundle
       - node_modules_cache:/app/node_modules
       - /home/user/traefik-docker/certs/cert.pem:/etc/ssl/extra/traefik.crt:ro
       # Masque des forêts produit par poi-sync (cf. ForestTilesController).
@@ -261,7 +261,7 @@ services:
       VITE_PUBLIC_HOST: ${VITE_HOST:-vite.localtest.me}
     volumes:
       - .:/app
-      - bundle_cache:/usr/local/bundle
+      - bundle_cache_ruby4:/usr/local/bundle
       - node_modules_cache:/app/node_modules
     networks:
       - default
@@ -275,7 +275,7 @@ services:
 
 volumes:
   db_data:
-  bundle_cache:
+  bundle_cache_ruby4:
   node_modules_cache:
   brouter_segments:
   brouter_profiles:

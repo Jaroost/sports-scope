@@ -20,16 +20,13 @@ gem "tzinfo-data", platforms: %i[ windows jruby ]
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem "thruster", require: false
 
-# Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
-
 # Asset bundling with Vite + pnpm
 gem "vite_rails", "~> 3.0"
 
 # Authentication via Keycloak (OpenID Connect) + Strava OAuth
 gem "omniauth", "~> 2.1"
 gem "omniauth_openid_connect", "~> 0.8"
-gem "omniauth-rails_csrf_protection", "~> 1.0"
+gem "omniauth-rails_csrf_protection", "~> 2.0"
 gem "omniauth-oauth2", "~> 1.8"
 
 # Authorization (rôles : utilisateur simple / administrateur)

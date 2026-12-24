@@ -265,12 +265,22 @@ class CompanionSettingsTest < ActiveSupport::TestCase
   test "un mode inconnu retombe sur le mode par défaut" do
     # Le premier de la liste, celui sur lequel l'appli retombe elle aussi : les
     # deux dépôts doivent tomber sur le même.
-    result = only([ preset("pages" => [ grid_page(rows: 1, cols: 1, cells: [
-      { "row" => 0, "col" => 0,
-        "block" => { "kind" => "metric", "metric" => "power", "mode" => "hologramme" } }
-    ]) ]) ])
+    result = only([ preset("pages" => [
+      { "kind" => "list", "blocks" => [ { "kind" => "zones", "source" => "power", "mode" => "hologramme" } ] }
+    ]) ])
 
-    assert_equal "big", result["pages"].first["cells"].first["block"]["mode"]
+    assert_equal "bar", result["pages"].first["blocks"].first["mode"]
+  end
+
+  test "une mesure sans disposition et au mode inconnu prend la disposition par défaut" do
+    # Une mesure n'a plus de `mode` : c'est `layout` qui la décrit.
+    result = only([ preset("pages" => [
+      { "kind" => "list", "blocks" => [ { "kind" => "metric", "metric" => "power", "mode" => "hologramme" } ] }
+    ]) ])
+    block = result["pages"].first["blocks"].first
+
+    assert_not block.key?("mode")
+    assert_equal CompanionSettings::DEFAULT_METRIC_LAYOUT["value"], block["layout"]["value"]
   end
 
   def metric_block(metric, gauge_row: "1", **extra)
@@ -430,8 +440,35 @@ class CompanionSettingsTest < ActiveSupport::TestCase
         "blocks" => [ { "kind" => "training_budget", "mode" => "day", "metric" => "power" } ] }
     ]) ])
 
-    assert_equal({ "kind" => "training_budget", "mode" => "day", "col" => 0 },
+    assert_equal({ "kind" => "training_budget", "mode" => "day" },
                  result["pages"].first["blocks"].first)
+  end
+
+  # ── les colonnes d'une page qui défile ──────────────────────────────────────
+
+  def budget(extra = {})
+    { "kind" => "training_budget", "mode" => "day" }.merge(extra)
+  end
+
+  def list_blocks(cols, *blocks)
+    only([ preset("pages" => [ { "kind" => "list", "cols" => cols, "blocks" => blocks } ]) ])["pages"].first["blocks"]
+  end
+
+  test "les ruptures de colonne sont gardées, pleine largeur l'emportant" do
+    blocks = list_blocks(2, budget, budget("new_column" => true),
+                         budget("full_width" => true, "new_column" => true))
+
+    assert_equal [ budget, budget("new_column" => true), budget("full_width" => true) ], blocks
+  end
+
+  test "sur une seule colonne les ruptures sont omises" do
+    blocks = list_blocks(1, budget("new_column" => true), budget("full_width" => true))
+
+    assert_equal [ budget, budget ], blocks
+  end
+
+  test "l'ancienne clé col d'un bloc disparaît" do
+    assert_equal [ budget ], list_blocks(2, budget("col" => 1))
   end
 
   # ── le bandeau ──────────────────────────────────────────────────────────────

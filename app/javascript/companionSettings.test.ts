@@ -71,6 +71,7 @@ const catalog: Catalog = {
   zone_sources: ['hr', 'power'],
   battery_sensors: ['heart_rate', 'power'],
   metrics: ['speed', 'power'],
+  band_metrics: ['speed', 'power'],
   band_actions: ['sleep'],
   band_radar: ['radar_distance', 'radar_count', 'radar_gauge'],
   band_workout: ['workout_segment', 'workout_remaining', 'workout_combo', 'workout_line'],

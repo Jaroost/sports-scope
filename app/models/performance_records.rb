@@ -103,6 +103,10 @@ module PerformanceRecords
     sport_types = all_rows.filter_map { |r| r['activity_type'].presence }.uniq.sort
     rows = apply_filters(all_rows, filters)
     groups = rows.group_by { |r| sport_category(r['activity_type']) }
+    # Les graphiques de volume ignorent les bornes de dates : cliquer une barre les
+    # pose, et les autres périodes doivent rester visibles pour passer de l'une à l'autre.
+    undated = apply_filters(all_rows, filters.except(:from, :to))
+    undated_groups = undated.group_by { |r| sport_category(r['activity_type']) }
 
     sports = groups
              .map { |key, rs| { key: key, count: rs.length } }
@@ -116,7 +120,7 @@ module PerformanceRecords
     by_sport.each do |key, group|
       next unless group[:totals][:distance_m].positive?
 
-      sport_rows = key == 'all' ? rows : groups[key]
+      sport_rows = key == 'all' ? undated : undated_groups[key]
       group[:volume] = { weekly: volume(sport_rows, VOLUME_WEEKS, :week),
                          monthly: volume(sport_rows, VOLUME_MONTHS, :month) }
     end

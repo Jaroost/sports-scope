@@ -325,4 +325,24 @@ class PerformanceRecordsTest < ActiveSupport::TestCase
     assert_equal "Ride", ref[:type]
     assert_equal "2026-05-10T08:00:00Z", ref[:started_at]
   end
+
+  test "volume charts keep every period when a date range is set" do
+    travel_to Time.zone.local(2026, 5, 20, 12) do
+      rows = [
+        row("external_id" => "1", "started_at" => "2026-05-12T08:00:00Z", "distance_m" => 10_000),
+        row("external_id" => "2", "started_at" => "2026-04-07T08:00:00Z", "distance_m" => 20_000),
+      ]
+      original = PerformanceRecords.method(:summary_rows)
+      PerformanceRecords.define_singleton_method(:summary_rows) { |_| rows }
+      begin
+        filters = PerformanceRecords.normalize_filters(from: "2026-05-11", to: "2026-05-17")
+        payload = PerformanceRecords.compute_for_user(Struct.new(:id).new(1), filters)
+
+        assert_equal 1, payload[:count]
+        assert_equal 30_000, payload[:by_sport]["all"][:volume][:monthly].sum { |p| p[:distance_m] }
+      ensure
+        PerformanceRecords.define_singleton_method(:summary_rows, original)
+      end
+    end
+  end
 end

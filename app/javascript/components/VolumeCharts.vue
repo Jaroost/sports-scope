@@ -13,12 +13,32 @@ export interface Volume {
 </script>
 
 <script setup lang="ts">
-// Distance par semaine et par mois (page Performances), empilée par sport.
+// Distance par semaine et par mois (page Performances), empilée par sport. Cliquer une
+// barre filtre la page sur sa période ; recliquer la barre retenue retire le filtre.
 import { computed, type PropType } from 'vue'
 import { t } from '../i18n'
 import { orderedSports, sportColor } from '../sportColors'
 
-const props = defineProps({ volume: { type: Object as PropType<Volume>, required: true } })
+const props = defineProps({
+  volume: { type: Object as PropType<Volume>, required: true },
+  // Bornes du filtre de dates de la page (yyyy-mm-dd, '' = aucune).
+  from: { type: String, default: '' },
+  to: { type: String, default: '' },
+})
+
+const emit = defineEmits<{ select: [from: string, to: string] }>()
+
+// Dernier jour (yyyy-mm-dd) de la semaine ou du mois commençant à `start`.
+function periodEnd(start: string, key: 'weekly' | 'monthly'): string {
+  const [y, m, d] = start.split('-').map(Number)
+  const end = key === 'weekly' ? new Date(y, m - 1, d + 6) : new Date(y, m, 0)
+  return [end.getFullYear(), end.getMonth() + 1, end.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+}
+
+function toggle(bar: { start: string; end: string; selected: boolean }) {
+  if (bar.selected) emit('select', '', '')
+  else emit('select', bar.start, bar.end)
+}
 
 const lang = (typeof document !== 'undefined' && document.documentElement.lang) || ''
 
@@ -33,8 +53,15 @@ const charts = computed(() => (['weekly', 'monthly'] as const).map((key) => {
     sports,
     bars: rows.map((r) => {
       const segments = sports.filter((s) => r.by_sport[s] > 0)
+      const end = periodEnd(r.start, key)
+      const filtered = !!(props.from || props.to)
+      const inRange = (!props.from || end >= props.from) && (!props.to || r.start <= props.to)
       return {
         start: r.start,
+        end,
+        empty: r.distance_m <= 0,
+        selected: props.from === r.start && props.to === end,
+        dimmed: filtered && !inRange,
         segments: segments.map((s) => ({ sport: s, height: (r.by_sport[s] / max) * 100 })),
         title: [
           `${periodLabel(r.start, key)} · ${km(r.distance_m)} · ${t('performance.volume.sessions', { count: r.count })}`,
@@ -64,9 +91,20 @@ function periodLabel(iso: string | undefined, key: 'weekly' | 'monthly'): string
           <h2 class="h5">{{ t(`performance.volume.${chart.key}_title`) }}</h2>
           <div class="small text-muted">max {{ (chart.max / 1000).toFixed(1) }} km</div>
           <div class="volume-bars">
-            <div v-for="b in chart.bars" :key="b.start" class="volume-col" :title="b.title">
-              <div v-for="s in b.segments" :key="s.sport" class="volume-segment" :style="{ height: `${s.height}%`, backgroundColor: sportColor(s.sport) }"></div>
-            </div>
+            <button
+              v-for="b in chart.bars"
+              :key="b.start"
+              type="button"
+              class="volume-col"
+              :class="{ dimmed: b.dimmed }"
+              :title="b.title"
+              :aria-label="b.title"
+              :aria-pressed="b.selected"
+              :disabled="b.empty"
+              @click="toggle(b)"
+            >
+              <span v-for="s in b.segments" :key="s.sport" class="volume-segment" :style="{ height: `${s.height}%`, backgroundColor: sportColor(s.sport) }"></span>
+            </button>
           </div>
           <div class="d-flex justify-content-between small text-muted"><span>{{ chart.first }}</span><span>{{ chart.last }}</span></div>
           <div class="d-flex flex-wrap column-gap-3 small mt-2">
@@ -91,8 +129,19 @@ function periodLabel(iso: string | undefined, key: 'weekly' | 'monthly'): string
   flex: 1;
   display: flex;
   flex-direction: column-reverse;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.volume-col:not(:disabled):hover {
+  background: var(--bs-tertiary-bg);
+}
+.volume-col.dimmed {
+  opacity: 0.3;
 }
 .volume-segment {
+  display: block;
   flex-shrink: 0;
 }
 .volume-segment:last-child {

@@ -178,6 +178,11 @@ function datePresetRange(preset: string): [Date, Date] | null {
 
 const datePresets = ['current_week', 'previous_week', 'current_month', 'previous_month', 'current_year', 'previous_year']
 
+function setDateRange(from: string, to: string) {
+  dateFrom.value = from
+  dateTo.value = to
+}
+
 function setDatePreset(preset: string) {
   const range = datePresetRange(preset)
   if (!range) return
@@ -1024,7 +1029,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <VolumeCharts v-if="group.volume" :volume="group.volume" />
+      <VolumeCharts v-if="group.volume" :volume="group.volume" :from="dateFrom" :to="dateTo" @select="setDateRange" />
 
       <OutingCalendar :outings="calendarOutings" />
 

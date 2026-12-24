@@ -91,7 +91,7 @@ module PerformanceRecords
     normalized = normalize_filters(filters)
     return compute_for_user(user, normalized) if normalized.any?
 
-    key = ['performance_records/v5', SkiAnalysis::VERSION, user.id,
+    key = ['performance_records/v6', SkiAnalysis::VERSION, user.id,
            UserActivities.data_version(user.id)].join('/')
     Rails.cache.fetch(key, expires_in: CACHE_TTL) { compute_for_user(user, {}) }
   end
@@ -385,7 +385,9 @@ module PerformanceRecords
     (0...count).to_a.reverse.map do |back|
       period = start.call(current - (step * back))
       list = sums[period] || []
-      { start: period.iso8601, distance_m: sum(list, 'distance_m').round, count: list.size }
+      by_sport = list.group_by { |r| sport_category(r['activity_type']) }
+                     .transform_values { |rs| sum(rs, 'distance_m').round }
+      { start: period.iso8601, distance_m: sum(list, 'distance_m').round, count: list.size, by_sport: by_sport }
     end
   end
 

@@ -16,6 +16,7 @@ export interface Outing {
 import { computed, ref, watch, type PropType } from 'vue'
 import { t } from '../i18n'
 import { activityIcon, formatHMS } from '../activityHelpers'
+import { orderedSports, sportColor } from '../sportColors'
 
 const props = defineProps({ outings: { type: Array as PropType<Outing[]>, required: true } })
 
@@ -76,6 +77,9 @@ const summary = computed(() => {
   }
 })
 
+// Légende : les sports du mois affiché.
+const legend = computed(() => orderedSports(cells.value.flatMap((c) => c?.outings.map((o) => o.sport) ?? [])))
+
 const km = (m: number) => `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`
 const short = (o: Outing) => (o.distance_m ? km(o.distance_m) : formatHMS(o.moving_time_s ?? 0))
 
@@ -113,12 +117,18 @@ function href(o: Outing): string {
         <div v-for="(cell, i) in cells" :key="`${month}-${i}`" class="calendar-cell" :class="{ 'calendar-empty': !cell, 'border-warning': cell?.today }">
           <template v-if="cell">
             <div class="small text-muted">{{ cell.day }}</div>
-            <a v-for="o in cell.outings" :key="`${o.source}-${o.external_id}`" :href="href(o)" class="calendar-outing" :title="details(o)" :aria-label="details(o)">
+            <a v-for="o in cell.outings" :key="`${o.source}-${o.external_id}`" :href="href(o)" class="calendar-outing" :style="{ '--sport': sportColor(o.sport) }" :title="details(o)" :aria-label="details(o)">
               <i :class="`fa-solid ${activityIcon(o.type)}`" aria-hidden="true"></i>
               <span class="d-none d-md-inline">{{ short(o) }}</span>
             </a>
           </template>
         </div>
+      </div>
+      <div v-if="legend.length" class="d-flex flex-wrap column-gap-3 small mt-2">
+        <span v-for="s in legend" :key="s" class="d-inline-flex align-items-center gap-1">
+          <span class="calendar-swatch" :style="{ backgroundColor: sportColor(s) }" aria-hidden="true"></span>
+          {{ t(`performance.sports.${s}`) }}
+        </span>
       </div>
     </div>
   </div>
@@ -147,13 +157,19 @@ function href(o: Outing): string {
   white-space: nowrap;
   overflow: hidden;
   color: var(--bs-body-color);
-  background: rgba(252, 76, 2, 0.12);
+  background: color-mix(in srgb, var(--sport) 18%, transparent);
+  border-left: 3px solid var(--sport);
   border-radius: 0.25rem;
   padding: 0 0.25rem;
   margin-top: 2px;
   text-decoration: none;
 }
 .calendar-outing:hover {
-  background: rgba(252, 76, 2, 0.3);
+  background: color-mix(in srgb, var(--sport) 36%, transparent);
+}
+.calendar-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
 }
 </style>

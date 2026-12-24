@@ -115,7 +115,7 @@ function passDate(p: SkiPass): string {
             <td>{{ r.index }}</td>
             <td>{{ startTime(r) }}</td>
             <td v-if="hasPistes">
-              <div v-for="(p, i) in r.pistes" :key="i">
+              <div v-for="(p, i) in r.pistes" :key="i" :class="{ 'text-muted': !p.ref && !p.name }">
                 <span
                   class="d-inline-block rounded-circle border me-1"
                   :style="{ background: pisteColor(p.difficulty), width: '0.65rem', height: '0.65rem' }"

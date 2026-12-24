@@ -5,7 +5,7 @@
 module SkiAnalysis
   module_function
 
-  VERSION = 1
+  VERSION = 2
   SPORTS = /alpine_?ski|downhill_?ski|snowboard/i
 
   MIN_DROP_M = 50          # en deçà, ce n'est pas une descente
@@ -17,6 +17,8 @@ module SkiAnalysis
   PAUSE_MIN_S = 10
   SPLIT_STOP_S = 300       # arrêt plus long : la descente est coupée en deux
   SPLIT_STOP_MOVE_M = 30   # quelques pas pendant l'arrêt ne l'interrompent pas
+  GAP_S = 60               # trou d'enregistrement (montre en pause sur la remontée)
+  GAP_STEP_M = 20          # pas d'interpolation du trajet non enregistré
   MIN_PEAK_SPEED = 4.0     # m/s — écarte une descente faite à pied
   MIN_SPEED_WINDOW_S = 10
   GRADE_WINDOW_M = 50
@@ -111,6 +113,8 @@ module SkiAnalysis
       (dist[i] - dist[i - 1]).to_f / [ time[i] - time[i - 1], 1 ].max
     end
 
+    def gap?(i) = i.positive? && time[i] - time[i - 1] >= GAP_S
+
     # L'intervalle i-1 → i est-il à l'arrêt (vitesse nulle, ou trou d'enregistrement) ?
     def stopped?(i)
       @moving&.[](i) == false || time[i] - time[i - 1] >= PAUSE_MIN_S || speed(i) < STOP_SPEED
@@ -183,8 +187,11 @@ module SkiAnalysis
     finish = last
     (first..last).each { |i| start = i if h.call(i) >= h.call(first) - TRIM_ALT_M }
     finish = (start..last).find { |i| h.call(i) <= h.call(last) + TRIM_ALT_M } || last
-    start += 1 while start < finish && s.speed(start + 1) < STOP_SPEED
-    finish -= 1 while finish > start && s.speed(finish) < STOP_SPEED
+    # En montée, le point qui suit un trou porte encore la vitesse nulle de l'arrêt alors
+    # qu'il est déjà en haut : le rogner ferait disparaître la remontée.
+    idle = ->(i) { s.speed(i) < STOP_SPEED && (descending || !s.gap?(i)) }
+    start += 1 while start < finish && idle.call(start + 1)
+    finish -= 1 while finish > start && idle.call(finish)
     [ start, finish ]
   end
 
@@ -302,7 +309,7 @@ module SkiAnalysis
     gaps << [ from, s.size - 1 ]
 
     gaps.flat_map do |a, b|
-      next [] if b - a < 2
+      next [] if b <= a
 
       ranges(s, descending: false, from: a, to: b).filter_map do |bottom, top|
         start, finish = trim(s, bottom, top, descending: false)
@@ -312,7 +319,7 @@ module SkiAnalysis
   end
 
   def lift(s, start, finish, index)
-    matched = matches(s, start, finish, index, "lift", LIFT_DIST_M)
+    matched = matches(s, start, finish, index, "lift", LIFT_DIST_M, fill_gaps: true)
     {
       "startIdx" => start, "endIdx" => finish, "duration" => s.time[finish] - s.time[start],
       "gain" => (s.alt[finish] - s.alt[start]).round,
@@ -348,10 +355,12 @@ module SkiAnalysis
   end
 
   # Voie la plus proche de chaque point (un sur deux), nil hors de portée.
-  def matches(s, start, finish, index, category, max_m)
+  def matches(s, start, finish, index, category, max_m, fill_gaps: false)
     return [] unless index
 
-    start.step(finish, 2).filter_map { |i| s.point(i) }.map do |p|
+    points = start.step(finish, 2).filter_map { |i| s.point(i) }
+    points += gap_points(s, start, finish) if fill_gaps
+    points.map do |p|
       cell = [ (p[0] / CELL_DEG).floor, (p[1] / CELL_DEG).floor ]
       best = nil
       best_d = max_m
@@ -367,6 +376,19 @@ module SkiAnalysis
         end
       end
       best
+    end
+  end
+
+  # Points en ligne droite (un câble l'est) à travers les trous d'enregistrement, sans
+  # quoi une remontée faite montre en pause n'aurait pas de nom.
+  def gap_points(s, start, finish)
+    ((start + 1)..finish).select { |i| s.gap?(i) }.flat_map do |i|
+      a = s.point(i - 1)
+      b = s.point(i)
+      next [] unless a && b
+
+      steps = (Math.hypot(*offset(a, b)) / GAP_STEP_M).to_i
+      (1...steps).map { |k| [ a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps ] }
     end
   end
 

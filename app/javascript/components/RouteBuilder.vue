@@ -37,6 +37,10 @@ import MapStyleDropdown from './MapStyleDropdown.vue'
 import RouteAlternativesDialog from './RouteAlternativesDialog.vue'
 import RouteLoopPanel from './RouteLoopPanel.vue'
 import RouteRoadbookDialog from './RouteRoadbookDialog.vue'
+import RouteDepartureDialog from './RouteDepartureDialog.vue'
+import RouteTransitDialog from './RouteTransitDialog.vue'
+import RouteStagesDialog from './RouteStagesDialog.vue'
+import { applyViewPreset } from '../viewPresets'
 import AvoidZonesDialog from './AvoidZonesDialog.vue'
 import { avoidAvailable } from '../avoidZones'
 import type { AvoidZone } from '../avoidZones'
@@ -1195,6 +1199,9 @@ const mobileActionsOpen = ref(false)
 const showRoutingDebug = ref(false)
 const showLoopPanel = ref(false)
 const showRoadbook = ref(false)
+const showDepartureWindows = ref(false)
+const showTransit = ref(false)
+const showStages = ref(false)
 const showAvoidZones = ref(false)
 
 // Cadre la carte sur une zone à éviter choisie dans sa liste.
@@ -1254,6 +1261,18 @@ function sizeActionsMenu() {
 
 const menuGroups = computed<MenuGroup[]>(() => {
   const groups: MenuGroup[] = []
+
+  if (routeStore.hasGeometry.value) {
+    groups.push({ key: 'plan', label: t('routes.group_plan'), items: [
+      { key: 'windows', icon: 'fa-solid fa-calendar-check', label: t('routes.windows.title'), run: () => { showDepartureWindows.value = true } },
+      { key: 'transit', icon: 'fa-solid fa-train', label: t('routes.transit.title'), run: () => { showTransit.value = true } },
+      { key: 'stages', icon: 'fa-solid fa-campground', label: t('routes.stages.title'), run: () => { showStages.value = true } },
+    ] })
+  }
+  groups.push({ key: 'view', label: t('routes.group_view'), items: [
+    { key: 'view-prepare', icon: 'fa-solid fa-map', label: t('routes.view.prepare'), hint: t('routes.view.prepare_hint'), run: () => applyViewPreset(state, 'prepare') },
+    { key: 'view-ride', icon: 'fa-solid fa-cloud-sun', label: t('routes.view.ride'), hint: t('routes.view.ride_hint'), run: () => applyViewPreset(state, 'ride') },
+  ] })
 
   const exportItems: MenuAction[] = [{
     key: 'image',
@@ -2462,6 +2481,9 @@ onBeforeUnmount(() => {
 
     <!-- Fond de carte imposé aux destinataires du lien de partage -->
     <RouteRoadbookDialog :show="showRoadbook" @close="showRoadbook = false" @need-places="fetchImportantPlaces" />
+    <RouteDepartureDialog :show="showDepartureWindows" @close="showDepartureWindows = false" />
+    <RouteTransitDialog :show="showTransit" @close="showTransit = false" />
+    <RouteStagesDialog :show="showStages" @close="showStages = false" @need-places="fetchImportantPlaces" />
     <AvoidZonesDialog :show="showAvoidZones" @close="showAvoidZones = false" @changed="recomputeRoute" @show-zone="showAvoidZone" />
 
     <ShareMapStyleDialog

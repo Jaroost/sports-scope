@@ -5,20 +5,23 @@
 // Une voie n'est « sur le tracé » que si au moins deux de ses points (densifiés tous les ~15 m)
 // tombent à moins de MATCH_M d'une arête du tracé : un croisement ne compte pas. L'appariement est
 // géométrique et non par identifiant, comme celui des revêtements (surfaces.ts).
+import { t } from './i18n'
 import { haversine } from './routeHelpers'
 import type { Coord, LngLat } from './routeHelpers'
 import type { Sport } from './userPreferences'
 
-export type ClosureLevel = 'closed' | 'motor' | 'approx'
+export type ClosureLevel = 'temporary' | 'closed' | 'motor' | 'approx'
 
 export interface RawClosure {
-  mode: 'access' | 'vehicle' | 'bicycle' | 'foot' | 'motor' | 'seasonal'
+  mode: 'access' | 'vehicle' | 'bicycle' | 'foot' | 'motor' | 'seasonal' | 'temporary'
   from: [number, number]
   to: [number, number]
   approx: boolean
   highway: string
   name: string | null
   coords: LngLat[]
+  /** Motif et durée d'une fermeture temporaire (cf. trailClosures.ts). */
+  note?: string
 }
 
 export interface ClosureHit {
@@ -32,6 +35,13 @@ export interface ClosureHit {
   toM: number
   /** Portion du tracé concernée. */
   line: LngLat[]
+  note?: string
+}
+
+/** Phrase décrivant une fermeture : période pour les saisonnières, motif pour les temporaires. */
+export function closureLabel(h: Pick<ClosureHit, 'level' | 'from' | 'to' | 'note'>): string {
+  const day = (md: [number, number]) => new Date(2000, md[0] - 1, md[1]).toLocaleDateString([], { day: 'numeric', month: 'short' })
+  return t(`routes.closures.level_${h.level}`, { from: day(h.from), to: day(h.to), note: h.note ?? '' })
 }
 
 const MATCH_M = 8
@@ -44,6 +54,8 @@ export function closureLevel(c: Pick<RawClosure, 'mode' | 'approx'>, sport: Spor
   const bike = sport === 'cycling' || sport === 'mtb'
   const walk = sport === 'hiking'
   if (!bike && !walk) return null
+  // La source est déjà choisie selon le sport.
+  if (c.mode === 'temporary') return 'temporary'
   if (c.mode === 'access') return c.approx ? 'approx' : 'closed'
   if (c.mode === 'seasonal') return 'approx'
   if (bike && (c.mode === 'vehicle' || c.mode === 'bicycle')) return c.approx ? 'approx' : 'closed'
@@ -151,7 +163,7 @@ export function matchClosures(geom: Coord[], closures: RawClosure[], date: Date,
     return found
   }
 
-  const rank: Record<ClosureLevel, number> = { closed: 2, motor: 1, approx: 0 }
+  const rank: Record<ClosureLevel, number> = { temporary: 3, closed: 2, motor: 1, approx: 0 }
   const hits: ClosureHit[] = []
   for (const c of closures) {
     const level = closureLevel(c, sport)
@@ -170,7 +182,7 @@ export function matchClosures(geom: Coord[], closures: RawClosure[], date: Date,
     // sans le longer.
     if (n < 2 || posHi - posLo < MIN_SPAN_M) continue
     hits.push({
-      level, from: c.from, to: c.to, name: c.name, highway: c.highway,
+      level, from: c.from, to: c.to, name: c.name, highway: c.highway, note: c.note,
       fromM: posLo, toM: posHi,
       line: geom.slice(lo, hi + 2).map((p) => [p[0], p[1]] as LngLat),
     })

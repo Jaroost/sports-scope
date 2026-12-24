@@ -1009,6 +1009,21 @@ demande de le faire porter deux couples paquet/empreintes.
   `localStorage`, par compte (`meta[name="user-id"]`) et par itinéraire, 30 jours, et proposé à la
   réouverture. Rien en impersonation ni sur un lien partagé.
 
+## Créateur : préparer la sortie
+
+Groupe « Préparer la sortie » du menu (fenêtres `BuilderDialog.vue`).
+
+- **Quand partir ?** (`departureWindows.ts`) : créneaux sur 7 jours notés 0-100 (vent de face, pluie,
+  orage, nuit, température ; poids estimés), tracé réduit à 400 sommets. `RouteWindController::MAX_DAYS`
+  (8) doit couvrir cette fenêtre.
+- **Train** (`transit.ts`) : transport.opendata.ch appelé par le navigateur ; l'arrêt de départ de
+  l'utilisateur reste dans le `localStorage`.
+- **Étapes** (`stages.ts`) : 2 à 7 étapes à temps égal, bornes ajustables, un GPX par étape.
+- **Fermetures temporaires** (`trailClosures.ts`) : couches `ch.astra.*-sperrungen_umleitungen` de
+  geo.admin, seuls les `closed_way` (les `detour` sont des contournements). Fondues avec les saisonnières
+  dans `closureStore` (niveau `temporary`), sans filtre de date.
+- **Affichage rapide** (`viewPresets.ts`) : « Préparer » et « Jour J ».
+
 ## Créateur : annuler, temps estimé, revêtements
 
 - **Annuler / rétablir** (`stores/routeHistory.ts`) : instantanés des données éditées (points,

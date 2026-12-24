@@ -4,7 +4,7 @@ class RouteWindController < ApplicationController
   before_action :skip_session
 
   CACHE_TTL = 30.minutes
-  MAX_DAYS = 4
+  MAX_DAYS = 8
 
   # ?points=lat,lng;lat,lng&from=2026-01-01&to=2026-01-01
   def show

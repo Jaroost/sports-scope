@@ -9,6 +9,7 @@ import { placesStore } from '../stores/placesStore'
 import { sunStore } from '../stores/sunStore'
 import { supplyStore } from '../stores/supplyStore'
 import { closureStore } from '../stores/closureStore'
+import { closureLabel } from '../roadClosures'
 import { climbPlanStore } from '../stores/climbPlanStore'
 import { categoryForType } from '../poiCategories'
 import { SUPPLY_TYPES } from '../resupply'
@@ -94,10 +95,9 @@ const rows = computed(() => {
     events.push({ distM: g.fromM, kind: 'gap', label: t('routes.roadbook.gap', { dist: formatDistanceShort(g.lengthM) }) })
   }
   for (const h of closureStore.hits.value ?? []) {
-    const day = (md: [number, number]) => new Date(2000, md[0] - 1, md[1]).toLocaleDateString([], { day: 'numeric', month: 'short' })
     events.push({
       distM: h.fromM, kind: 'closure', label: h.name || t('routes.roadbook.closure'),
-      detail: t(`routes.closures.level_${h.level}`, { from: day(h.from), to: day(h.to) }),
+      detail: closureLabel(h),
     })
   }
   for (const s of sunEvents(geom, cum, times, sunStore.departure.value)) {

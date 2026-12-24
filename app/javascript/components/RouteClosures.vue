@@ -3,14 +3,13 @@ import { computed, ref } from 'vue'
 import { t } from '../i18n'
 import { closureStore } from '../stores/closureStore'
 import { formatDistanceShort } from '../routeHelpers'
-import type { ClosureHit } from '../roadClosures'
+import { closureLabel, type ClosureHit } from '../roadClosures'
 
 // Fermetures saisonnières sur le tracé, à la date de départ du menu Affichage.
 const hits = computed(() => closureStore.hits.value ?? [])
-const day = (md: [number, number]) => new Date(2000, md[0] - 1, md[1]).toLocaleDateString([], { day: 'numeric', month: 'short' })
 const where = (h: ClosureHit) => t('routes.closures.between', { from: Math.round(h.fromM / 1000), to: Math.max(Math.round(h.toM / 1000), Math.round(h.fromM / 1000) + 1) })
 const expanded = ref(false)
-const worst = computed(() => (hits.value.some((h) => h.level === 'closed') ? 'closed' : 'soft'))
+const worst = computed(() => (hits.value.some((h) => h.level === 'closed' || h.level === 'temporary') ? 'closed' : 'soft'))
 </script>
 
 <template>
@@ -25,7 +24,7 @@ const worst = computed(() => (hits.value.some((h) => h.level === 'closed') ? 'cl
         <span class="fw-semibold">{{ where(h) }}</span>
         <span class="text-muted"> · {{ formatDistanceShort(h.toM - h.fromM) }}</span>
         <div class="closure-detail">
-          {{ t(`routes.closures.level_${h.level}`, { from: day(h.from), to: day(h.to) }) }}
+          {{ closureLabel(h) }}
           <template v-if="h.name"> — {{ h.name }}</template>
         </div>
       </li>

@@ -11,6 +11,7 @@ import { sunStore } from '../stores/sunStore'
 import { windStore } from '../stores/windStore'
 import { supplyStore } from '../stores/supplyStore'
 import { closureStore } from '../stores/closureStore'
+import { closureLabel } from '../roadClosures'
 import { weatherStore } from '../stores/weatherStore'
 import { WEATHER_COLORS } from '../weatherExposure'
 import { WIND_COLORS } from '../windExposure'
@@ -540,8 +541,7 @@ async function render() {
               const distM = (selectionStore.cumDistKm[i] ?? item.parsed.x) * 1000
               const closure = closureStore.hits.value?.find((h) => distM >= h.fromM && distM <= h.toM)
               if (closure) {
-                const day = (md: [number, number]) => new Date(2000, md[0] - 1, md[1]).toLocaleDateString([], { day: 'numeric', month: 'short' })
-                out.push(`${t('routes.tooltip.closure')}: ${t(`routes.closures.level_${closure.level}`, { from: day(closure.from), to: day(closure.to) })}`)
+                out.push(`${t('routes.tooltip.closure')}: ${closureLabel(closure)}`)
               }
               return out
             },

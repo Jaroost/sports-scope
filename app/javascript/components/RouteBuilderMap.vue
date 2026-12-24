@@ -718,7 +718,7 @@ function installRouteLayer() {
       id: 'builder-closures-line', type: 'line', source: 'builder-closures',
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
-        'line-color': ['match', ['get', 'level'], 'closed', '#d62828', '#f59e0b'],
+        'line-color': ['match', ['get', 'level'], ['closed', 'temporary'], '#d62828', '#f59e0b'],
         'line-width': 6, 'line-dasharray': [1.2, 1.2],
       },
     })

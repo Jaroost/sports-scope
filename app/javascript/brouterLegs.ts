@@ -1,6 +1,6 @@
 import { haversine } from './routeHelpers'
 import { BROUTER_URL } from './brouter'
-import { nogosParam } from './avoidZones'
+import { fetchBrouter, nogosParam } from './avoidZones'
 import { brouterProfileQuery, specBase } from './routingProfile'
 import { followSkiPath } from './skiPaths'
 import { parseRuns } from './routingDebug'
@@ -200,7 +200,7 @@ async function fetchLeg(
   if (stored) return stored
 
   // Un point libre est tracé droit : les zones à éviter n'y peuvent rien.
-  const nogos = straight || NETWORK_KIND[specBase(profile)] ? '' : await nogosParam()
+  const nogos = straight || NETWORK_KIND[specBase(profile)] ? '' : await nogosParam([[from.lng, from.lat], [to.lng, to.lat]])
   const key = legKey(from, to, profile, straight) + nogos
   const cached = legCache.get(key)
   if (cached) return cached
@@ -219,11 +219,12 @@ async function fetchLeg(
   // tronçon possible est le 0.
   const straightParam = straight ? '&straight=0' : ''
   // timode=2 fait émettre à BRouter ses voicehints dans les propriétés du GeoJSON.
-  const url = `${BROUTER_URL}?lonlats=${lonlats}&${brouterProfileQuery(profile)}&alternativeidx=0&format=geojson&timode=2${straightParam}${nogos}`
+  const url = `${BROUTER_URL}?lonlats=${lonlats}&${brouterProfileQuery(profile)}&alternativeidx=0&format=geojson&timode=2${straightParam}`
 
   let res: Response
   try {
-    res = await fetch(url, { signal })
+    res = straight ? await fetch(url, { signal })
+      : await fetchBrouter(url, [[from.lng, from.lat], [to.lng, to.lat]], { signal })
   } catch (e: any) {
     // L'annulation d'un recalcul supplanté doit remonter telle quelle : l'appelant la
     // reconnaît à son nom et l'ignore, là où une LegRoutingError afficherait une erreur.

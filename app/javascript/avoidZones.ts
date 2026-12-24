@@ -2,8 +2,9 @@
 // calcul d'itinéraire (créateur, boucles, variantes, reroutage en navigation). Le réseau à
 // skis, les raquettes et le ski de fond ne passent pas par BRouter et les ignorent.
 //
-// BRouter écarte de lui-même une zone qui contient un point d'étape : y poser un point
-// revient à demander d'y passer.
+// BRouter refuse tout le calcul (HTTP 400, « wpt in restricted area ») si un point de la
+// requête est dans une zone : on retire donc de la requête les zones qui en contiennent un.
+// Poser un point dans une zone, ou recalculer depuis l'intérieur, revient à y passer.
 import { shallowRef } from 'vue'
 import { csrfToken } from './csrf'
 import { haversine } from './routeHelpers'
@@ -46,11 +47,37 @@ export function nogoEntry(z: Pick<AvoidZone, 'lng' | 'lat' | 'radius_m'>): strin
   return `${z.lng.toFixed(6)},${z.lat.toFixed(6)},${Math.round(z.radius_m)}`
 }
 
-/** Paramètre `&nogos=…` d'une requête BRouter, `extra` compris ; vide s'il n'y a rien à éviter. */
-export async function nogosParam(extra: string[] = []): Promise<string> {
+/**
+ * Paramètre `&nogos=…` d'une requête BRouter passant par `points`, `extra` compris ; vide
+ * s'il n'y a rien à éviter.
+ */
+export async function nogosParam(points: ArrayLike<number>[], extra: string[] = [], marginM = 0): Promise<string> {
   await loadAvoidZones()
-  const all = [...avoidZones.value.map(nogoEntry), ...extra]
+  const zones = avoidZones.value.filter((z) => points.every((p) => haversine([p[0], p[1]], [z.lng, z.lat]) > z.radius_m + marginM))
+  const all = [...zones.map(nogoEntry), ...extra]
   return all.length ? `&nogos=${all.join('|')}` : ''
+}
+
+// BRouter juge le point ACCROCHÉ à la voie, qui peut tomber dans une zone alors que le point
+// demandé est dehors : sur ce refus, on relance en écartant aussi les zones proches, puis,
+// en dernier recours, toutes les zones du compte.
+const SNAP_MARGIN_M = 300
+
+async function isRestricted(res: Response): Promise<boolean> {
+  if (res.status !== 400) return false
+  return (await res.clone().text().catch(() => '')).includes('restricted area')
+}
+
+/** Requête BRouter (`url` sans `nogos`) passant par `points`, zones à éviter comprises. */
+export async function fetchBrouter(
+  url: string, points: ArrayLike<number>[], init?: RequestInit, extra: string[] = [],
+): Promise<Response> {
+  let res = await fetch(url + await nogosParam(points, extra), init)
+  for (const margin of [SNAP_MARGIN_M, Infinity]) {
+    if (!(await isRestricted(res))) break
+    res = await fetch(url + await nogosParam(points, extra, margin), init)
+  }
+  return res
 }
 
 export async function saveAvoidZones(zones: AvoidZone[]): Promise<boolean> {

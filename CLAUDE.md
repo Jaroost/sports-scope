@@ -1050,9 +1050,9 @@ demande de le faire porter deux couples paquet/empreintes.
   de passage, avec la météo. Impression par le navigateur (PDF compris). Sur un lien partagé, pas de lieux
   (la recherche demande une session).
 - **Zones à éviter** (`users.avoid_zones`, `AvoidZones`, `/api/avoid_zones`, `avoidZones.ts`) : disques passés
-  à BRouter en `nogos`. **Tout nouvel appel à BRouter doit ajouter `await nogosParam()`.** Ajout par clic droit /
-  appui long sur la carte, liste dans le menu. BRouter ignore une zone qui contient un point d'étape ; ski,
-  raquettes et ski de fond ne passent pas par BRouter. La vue partagée n'est pas recalculée ; rouvrir son
+  à BRouter en `nogos`. **Tout nouvel appel à BRouter doit passer par `fetchBrouter`.** Ajout par clic droit /
+  appui long sur la carte, liste dans le menu. BRouter répond 400 si un point de la requête est dans une
+  zone (le point accroché à la voie compte) : `fetchBrouter` retire ces zones et réessaie. Ski, raquettes et ski de fond ne passent pas par BRouter. La vue partagée n'est pas recalculée ; rouvrir son
   propre itinéraire le recalcule, zones comprises.
 - **Plan d'effort** (`climbPlan.ts`, `stores/climbPlanStore.ts`, vélo / VTT) : puissance et durée par col selon
   FTP, poids, durée de la sortie et effort choisi (réglage d'appareil). Repères d'intensité non calibrés.

@@ -1354,7 +1354,7 @@ en:
     search_placeholder: "Search place (city, address…)"
     avoid:
       title: "Areas to avoid"
-      hint: "Routing goes around these areas, in the builder and when rerouting during navigation. Right-click (or long-press) the map to add one. A waypoint placed inside an area makes it ignored. No effect on skiing and snowshoeing."
+      hint: "Routing goes around these areas, in the builder and when rerouting during navigation. Right-click (or long-press) the map to add one. A waypoint placed inside an area makes it ignored for the legs ending there. No effect on skiing and snowshoeing."
       empty: "No area yet."
       name: "Area name"
       radius: "Radius"

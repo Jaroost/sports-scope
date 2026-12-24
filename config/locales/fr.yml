@@ -1354,7 +1354,7 @@ fr:
     search_placeholder: "Rechercher un lieu (ville, adresse…)"
     avoid:
       title: "Zones à éviter"
-      hint: "Le calcul d'itinéraire contourne ces zones, dans le créateur comme en recalcul pendant la navigation. Clic droit (ou appui long) sur la carte pour en ajouter. Un point d'étape posé dans une zone la fait ignorer. Sans effet sur le ski et les raquettes."
+      hint: "Le calcul d'itinéraire contourne ces zones, dans le créateur comme en recalcul pendant la navigation. Clic droit (ou appui long) sur la carte pour en ajouter. Un point d'étape posé dans une zone la fait ignorer pour les tronçons qui y aboutissent. Sans effet sur le ski et les raquettes."
       empty: "Aucune zone pour l'instant."
       name: "Nom de la zone"
       radius: "Rayon"

@@ -2,6 +2,7 @@
 import { reactive, ref, computed, onMounted, onBeforeUnmount, useTemplateRef, watch, nextTick } from 'vue'
 import { type PropType } from 'vue'
 import { t } from '../i18n'
+import { formatHMS } from '../activityHelpers'
 import { mapStyleFor, ROUTE_LINE_LAYOUT, ROUTE_BORDER_PAINT, styleUsableForView } from '../mapStyles'
 import { ActivityMapState, type ActivityColorMode } from '../pageState'
 import { HR_ZONES, POWER_ZONES, intensityZoneColor, zoneKeyForValue, type ZoneBound } from '../composables/useTrainingPlan'
@@ -31,7 +32,7 @@ import type { LngLat, Climb } from '../routeHelpers'
 import { sportPreferences, userPreferences, routeProfileForSport, turnAnomalyDiameterForSport, mapStyleChain, persistAutoSwitch } from '../userPreferences'
 import { repairAgainstTrack } from '../routeRepair'
 import { buildTooltipHtml } from '../activityTooltip'
-import { pisteLabel, type SkiReport } from '../skiRuns'
+import { pisteLabel, stopLabel, type SkiReport } from '../skiRuns'
 import { overlayTrackStore, OVERLAY_TRACK_COLOR } from '../stores/overlayTrackStore'
 
 const props = defineProps({
@@ -528,6 +529,22 @@ function installRunMarkers() {
       fitMapToSegment(run.startIdx, run.endIdx)
     })
     runMarkers.push(new _maplibregl.Marker({ element: el }).setLngLat([pt[1], pt[0]]).addTo(mapInstance))
+  }
+  // Arrêts : la durée en minutes, là où on l'a passée.
+  for (const stop of props.ski?.stops ?? []) {
+    if (!stop.point) continue
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'activity-stop-marker'
+    el.textContent = `${Math.round(stop.duration / 60)}′`
+    el.title = `${stopLabel(stop)} · ${formatHMS(stop.duration)}`
+    el.addEventListener('mousedown', (ev) => ev.stopPropagation())
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      suppressSelectionFit = true
+      emit('select-segment', stop.startIdx, stop.endIdx)
+    })
+    runMarkers.push(new _maplibregl.Marker({ element: el }).setLngLat([stop.point[1], stop.point[0]]).addTo(mapInstance))
   }
 }
 
@@ -1191,7 +1208,7 @@ function fitMapToSegment(startIdx: number, endIdx: number) {
     if (lng > maxLng) maxLng = lng
     if (lat > maxLat) maxLat = lat
   }
-  mapInstance.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 60, duration: 500 })
+  mapInstance.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 60, duration: 500, maxZoom: 17 })
 }
 
 // ─── Hover tooltip + cursor ──────────────────────────────────────────────
@@ -1961,6 +1978,17 @@ onBeforeUnmount(() => {
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 1;
+  cursor: pointer;
+}
+.activity-stop-marker {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.3rem;
+  border: 2px solid #fff;
+  background: #fd7e14;
+  color: #212529;
+  font-size: 0.65rem;
+  font-weight: 700;
   cursor: pointer;
 }
 .activity-climb-marker {

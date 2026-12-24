@@ -5,7 +5,7 @@
 module SkiAnalysis
   module_function
 
-  VERSION = 2
+  VERSION = 3
   SPORTS = /alpine_?ski|downhill_?ski|snowboard/i
 
   MIN_DROP_M = 50          # en deçà, ce n'est pas une descente
@@ -19,6 +19,8 @@ module SkiAnalysis
   SPLIT_STOP_MOVE_M = 30   # quelques pas pendant l'arrêt ne l'interrompent pas
   GAP_S = 60               # trou d'enregistrement (montre en pause sur la remontée)
   GAP_STEP_M = 20          # pas d'interpolation du trajet non enregistré
+  STOP_MIN_S = 60          # arrêt assez long pour être listé
+  STOP_NEAR_LIFT_M = 100   # à cette distance d'une remontée : file d'attente ou sommet
   MIN_PEAK_SPEED = 4.0     # m/s — écarte une descente faite à pied
   MIN_SPEED_WINDOW_S = 10
   GRADE_WINDOW_M = 50
@@ -67,6 +69,7 @@ module SkiAnalysis
       "catalog" => !index.nil?,
       "runs" => runs,
       "lifts" => lifts,
+      "stops" => stops(s, runs, lifts),
       "totals" => {
         "elapsed" => elapsed, "skiing" => skiing, "lift" => riding,
         "other" => [ elapsed - skiing - riding, 0 ].max,
@@ -77,7 +80,7 @@ module SkiAnalysis
   end
 
   def empty_result
-    { "version" => VERSION, "catalog" => true, "runs" => [], "lifts" => [],
+    { "version" => VERSION, "catalog" => true, "runs" => [], "lifts" => [], "stops" => [],
       "totals" => { "elapsed" => 0, "skiing" => 0, "lift" => 0, "other" => 0, "drop" => 0,
                     "distance" => 0, "maxSpeed" => nil, "runs" => 0 } }
   end
@@ -325,6 +328,49 @@ module SkiAnalysis
       "gain" => (s.alt[finish] - s.alt[start]).round,
       "ways" => keep_significant(matched).map { |w| { "name" => w["name"], "type" => w["kind"] } }
     }
+  end
+
+  # Où passe le temps à l'arrêt : les arrêts d'au moins STOP_MIN_S hors remontées (un
+  # télésiège immobilisé reste du temps de remontée). Quelques pas ne coupent pas un arrêt.
+  def stops(s, runs, lifts)
+    riding = Array.new(s.size, false)
+    lifts.each { |l| ((l["startIdx"] + 1)..l["endIdx"]).each { |i| riding[i] = true } }
+
+    spans = []
+    (1...s.size).each do |i|
+      next if riding[i] || !s.stopped?(i)
+
+      last = spans.last
+      if last && s.dist[i - 1] - s.dist[last[1]] <= SPLIT_STOP_MOVE_M && !riding[(last[1] + 1)...i].any?
+        last[1] = i
+      else
+        spans << [ i - 1, i ]
+      end
+    end
+
+    spans.filter_map do |start, finish|
+      duration = s.time[finish] - s.time[start]
+      next if duration < STOP_MIN_S
+
+      { "startIdx" => start, "endIdx" => finish, "duration" => duration,
+        "point" => s.point(start) }.merge(stop_place(s, start, finish, runs, lifts))
+    end
+  end
+
+  # File au pied d'une remontée, sommet d'une remontée, pendant une descente, ou ailleurs.
+  def stop_place(s, start, finish, runs, lifts)
+    queue = lifts.find { |l| l["startIdx"] >= finish && s.dist[l["startIdx"]] - s.dist[finish] <= STOP_NEAR_LIFT_M }
+    return { "place" => "queue", "lift" => lift_name(queue) } if queue
+
+    top = lifts.reverse.find { |l| l["endIdx"] <= start && s.dist[start] - s.dist[l["endIdx"]] <= STOP_NEAR_LIFT_M }
+    return { "place" => "top", "lift" => lift_name(top) } if top
+
+    run = runs.find { |r| start >= r["startIdx"] && finish <= r["endIdx"] }
+    run ? { "place" => "run", "run" => run["index"] } : { "place" => "other" }
+  end
+
+  def lift_name(lift)
+    lift["ways"].filter_map { |w| w["name"] }.first
   end
 
   # Descente en cabine : presque tout le temps sur un même câble, sans virer ni aller vite.

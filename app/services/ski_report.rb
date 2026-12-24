@@ -88,17 +88,19 @@ class SkiReport
 
   private
 
-  # Heure de départ de chaque descente. Ajoutée à la lecture, hors du cache `ski_analysis` :
+  # Heure de départ de chaque descente et de chaque arrêt. Ajoutée à la lecture, hors du cache `ski_analysis` :
   # elle se déduit du départ de la sortie et du flux temps.
   def with_start_times(analysis, record)
     time = PeakPowerCurve.stream_values(record.effective_streams || {}, "time")
     return analysis unless record.started_at && time
 
-    runs = analysis["runs"].map do |run|
-      offset = time[run["startIdx"]]
-      offset ? run.merge("startedAt" => (record.started_at + offset).iso8601) : run
+    dated = lambda do |list|
+      list.map do |item|
+        offset = time[item["startIdx"]]
+        offset ? item.merge("startedAt" => (record.started_at + offset).iso8601) : item
+      end
     end
-    analysis.merge("runs" => runs)
+    analysis.merge("runs" => dated.call(analysis["runs"]), "stops" => dated.call(analysis["stops"]))
   end
 
   # Pour chaque descente de la sortie, les passages au même endroit (elle comprise).

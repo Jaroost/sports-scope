@@ -419,7 +419,8 @@ Réseau : `deploy/osm-pois/ski.sh` (appelé par `sync.sh`) → table `ski_segmen
 
 `SkiAnalysis` (Ruby, pur) découpe une sortie en descentes et remontées (zigzag sur l'altitude,
 coupure aux arrêts > 5 min), nomme pistes et remontées d'après `ski_ways` (OSM) et écarte les
-descentes en cabine. Stocké dans `ski_analysis` (les deux tables d'activités), remis à NULL
+descentes en cabine. Liste aussi les arrêts d'au moins 1 min hors remontées (`stops` : file,
+sommet, pendant une descente, ailleurs), en tableau et sur la carte. Stocké dans `ski_analysis` (les deux tables d'activités), remis à NULL
 quand les streams changent ; bumper `SkiAnalysis::VERSION` après un changement d'algorithme,
 ou `bin/rails ski:recompute` après une resynchro des pistes. `SkiReport` ajoute le bilan par
 saison (1er novembre) et les mêmes descentes (départ et arrivée à 150 m) :

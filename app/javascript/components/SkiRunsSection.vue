@@ -4,7 +4,7 @@
 import { computed, type PropType } from 'vue'
 import { t } from '../i18n'
 import { formatHMS, formatKm } from '../activityHelpers'
-import { kmh, pisteColor, pisteLabel, type SkiPass, type SkiReport, type SkiRun } from '../skiRuns'
+import { kmh, pisteColor, pisteLabel, stopLabel, type SkiPass, type SkiReport, type SkiRun, type SkiStop } from '../skiRuns'
 
 const props = defineProps({
   report: { type: Object as PropType<SkiReport>, required: true },
@@ -29,11 +29,19 @@ const shares = computed(() => {
   ].map((s) => ({ ...s, pct: elapsed > 0 ? (s.value / elapsed) * 100 : 0 }))
 })
 
-function isSelected(r: SkiRun): boolean {
+const stops = computed(() => props.report.analysis.stops ?? [])
+// Temps total par type de lieu, le plus lourd d'abord.
+const stopShares = computed(() => {
+  const sums = new Map<SkiStop['place'], number>()
+  for (const s of stops.value) sums.set(s.place, (sums.get(s.place) ?? 0) + s.duration)
+  return [...sums].sort((a, b) => b[1] - a[1])
+})
+
+function isSelected(r: { startIdx: number; endIdx: number }): boolean {
   const s = props.selection as { startIdx: number; endIdx: number } | null
   return !!s && s.startIdx === r.startIdx && s.endIdx === r.endIdx
 }
-function select(r: SkiRun) { emit('select-segment', r.startIdx, r.endIdx) }
+function select(r: { startIdx: number; endIdx: number }) { emit('select-segment', r.startIdx, r.endIdx) }
 
 // La descente sélectionnée, comparée à ses autres passages (même départ, même arrivée).
 const compared = computed(() => {
@@ -45,7 +53,7 @@ const compared = computed(() => {
 function activityHref(a: { source: string; id: string }): string {
   return `${localePrefix}${a.source === 'imported' ? '/imported_activities' : '/activities'}/${a.id}`
 }
-function startTime(r: SkiRun): string {
+function startTime(r: { startedAt?: string }): string {
   return r.startedAt ? new Date(r.startedAt).toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' }) : '–'
 }
 function passDate(p: SkiPass): string {
@@ -139,6 +147,45 @@ function passDate(p: SkiPass): string {
         </tbody>
       </table>
     </div>
+
+    <template v-if="stops.length">
+      <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.stops_title') }}</h5>
+      <p class="small mb-1">
+        <span v-for="[place, seconds] in stopShares" :key="place" class="me-3 text-nowrap">
+          {{ t(`strava.stats.stop_total_${place}`) }} <strong>{{ formatHMS(seconds) }}</strong>
+        </span>
+      </p>
+      <div class="table-responsive stats-table-scroll">
+        <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
+          <thead>
+            <tr>
+              <th>{{ t('strava.stats.runs_col_start') }}</th>
+              <th>{{ t('strava.stats.col_time') }}</th>
+              <th>{{ t('strava.stats.stops_col_place') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="s in stops"
+              :key="s.startIdx"
+              class="climb-row"
+              :class="{ 'climb-row-active': isSelected(s) }"
+              role="button"
+              tabindex="0"
+              :title="t('strava.stats.stops_click')"
+              :aria-pressed="isSelected(s)"
+              @click="select(s)"
+              @keydown.enter.prevent="select(s)"
+              @keydown.space.prevent="select(s)"
+            >
+              <td>{{ startTime(s) }}</td>
+              <td>{{ formatHMS(s.duration) }}</td>
+              <td>{{ stopLabel(s) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
 
     <template v-if="compared">
       <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.runs_compare', { index: compared.run.index }) }}</h5>

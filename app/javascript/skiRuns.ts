@@ -37,6 +37,17 @@ export interface SkiLift {
   ways: { name: string | null; type: string }[]
 }
 
+export interface SkiStop {
+  startIdx: number
+  endIdx: number
+  startedAt?: string
+  duration: number
+  point: [number, number] | null
+  place: 'queue' | 'top' | 'run' | 'other'
+  lift?: string | null      // place = queue | top
+  run?: number              // place = run
+}
+
 export interface SkiSeason {
   season: string
   days: number
@@ -65,6 +76,7 @@ export interface SkiReport {
     catalog: boolean
     runs: SkiRun[]
     lifts: SkiLift[]
+    stops: SkiStop[]
     totals: { elapsed: number; skiing: number; lift: number; other: number; drop: number; distance: number; maxSpeed: number | null; runs: number }
   }
   season: string | null
@@ -75,6 +87,12 @@ export interface SkiReport {
 
 export function isDownhillSnow(activity: Record<string, unknown> | null | undefined): boolean {
   return /alpine_?ski|downhill_?ski|snowboard/i.test(sportType(activity))
+}
+
+export function stopLabel(s: SkiStop): string {
+  if (s.place === 'run') return t('strava.stats.stop_run', { index: s.run })
+  const label = t(`strava.stats.stop_${s.place}`)
+  return s.lift ? `${label} · ${s.lift}` : label
 }
 
 export function kmh(v: number | null | undefined): string {

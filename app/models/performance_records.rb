@@ -19,7 +19,7 @@ module PerformanceRecords
   SUMMARY_COLUMNS = %w[
     name started_at activity_type distance_m moving_time_s elapsed_time_s
     total_elevation_gain max_speed average_speed max_heartrate max_watts
-    average_watts max_cadence peak_powers new_distance_m
+    average_watts max_cadence peak_powers new_distance_m swim_bests
   ].freeze
 
   # Regroupement des `activity_type` Strava/FIT hétérogènes en catégories de sport
@@ -84,6 +84,7 @@ module PerformanceRecords
 
     by_sport = { 'all' => compute_group(rows) }
     groups.each { |key, rs| by_sport[key] = compute_group(rs) }
+    by_sport['swimming'] = swim_group(user, groups['swimming']) if groups['swimming']
 
     {
       sports: sports,
@@ -139,6 +140,8 @@ module PerformanceRecords
     year_peers = year ? peers.select { |r| year_of(r) == year } : []
 
     metrics = EFFORT_METRICS.filter_map do |metric|
+      next if sport == 'swimming' && metric[:key] == 'elevation'
+
       value = numeric(current[metric[:column]])
       next if value.nil? || value <= 0
 
@@ -254,6 +257,42 @@ module PerformanceRecords
       best_periods: best_periods(rows),
       peak_power: peak_power_bests(rows)
     }
+  end
+
+  # Records sans objet dans l'eau, et unités propres à la natation.
+  SWIM_SKIPPED_RECORDS = %w[most_new_distance biggest_elevation max_power].freeze
+  SWIM_UNITS = { 'max_speed' => 'pace100', 'max_cadence' => 'spm' }.freeze
+  SWIM_WEEKS = 26
+  SWIM_MONTHS = 12
+
+  def swim_group(user, rows)
+    group = compute_group(rows)
+    group[:records] = group[:records]
+                      .reject { |r| SWIM_SKIPPED_RECORDS.include?(r[:key]) }
+                      .map { |r| r.merge(unit: SWIM_UNITS.fetch(r[:key], r[:unit])) }
+    bests = SwimMetrics::DISTANCES.filter_map do |distance|
+      seconds, row = SwimMetrics.best_in(rows, distance)
+      { distance: distance, seconds: seconds, activity: activity_ref(row) } if row
+    end
+    group.merge(swim: {
+      bests: bests,
+      css: SwimMetrics.css(user),
+      weekly: volume(rows, SWIM_WEEKS, :week),
+      monthly: volume(rows, SWIM_MONTHS, :month)
+    })
+  end
+
+  # Distance nagée par semaine (lundi) ou par mois, les périodes vides comprises.
+  def volume(rows, count, grain)
+    start = ->(date) { grain == :week ? date.beginning_of_week : date.beginning_of_month }
+    step = grain == :week ? 1.week : 1.month
+    current = start.call(Time.zone.today)
+    sums = rows.group_by { |r| parse_time(r['started_at']) && start.call(parse_time(r['started_at']).to_date) }
+    (0...count).to_a.reverse.map do |back|
+      period = start.call(current - (step * back))
+      list = sums[period] || []
+      { start: period.iso8601, distance_m: sum(list, 'distance_m').round, count: list.size }
+    end
   end
 
   # Lignes de résumé de toutes les activités de l'utilisateur (une par activité).

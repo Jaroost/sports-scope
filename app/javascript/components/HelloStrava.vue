@@ -479,7 +479,7 @@ const totalDuration = computed(() => {
 const totalElevation = computed(() => `${formatNumber(Math.round(totals.value?.elevation_gain_m ?? 0))} m`)
 
 function tssHint(source) {
-  const key = source === 'power' ? 'tss_hint_power' : source === 'hr' ? 'tss_hint_hr' : 'tss_hint_estimated'
+  const key = source === 'power' ? 'tss_hint_power' : source === 'hr' ? 'tss_hint_hr' : source === 'pace' ? 'tss_hint_pace' : 'tss_hint_estimated'
   return t(`strava.${key}`)
 }
 

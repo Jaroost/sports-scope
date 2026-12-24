@@ -447,6 +447,20 @@ La copie qui revient au sync Strava est passée en `ignored` (`ImportedActivity#
 dans la charge, les seuils et les records. Multipart via `Net::HTTP#set_form` (la gem
 `faraday-multipart` n'est pas dans le projet). Bouton : `StravaUploadButton.vue`.
 
+## Natation
+
+Allure aux 100 m partout où une course affiche min/km (`defByKey`, `segmentStats().isSwim`) ;
+altitude, pente et puissance masquées, pas de cols ni d'intervalles. La section « Natation »
+(`SwimSection.vue`, calculs purs dans `swim.ts`) tire les séries des longueurs d'un .fit de
+bassin (`imported_activities.swim`, posé par `buildSwim` à l'import : un .fit importé avant
+doit être réimporté), sinon des tours (Strava : ni nage ni SWOLF). Eau libre = la sortie a un
+tracé : pas de séries ni de records, tranches de 100 m.
+
+`SwimMetrics` : meilleurs temps 50 → 1500 m en bassin (`swim_bests`, repos compris, dérivés
+des streams), CSS = (T400 − T200) / 2 sur 90 jours puis tout l'historique, ou saisie
+(`preferences.athlete.css_manual`, onglet Natation de Performances). Avec une CSS, le TSS
+natation passe par l'allure (source `pace`, IF³), avant le cardio.
+
 ## Distance sur de nouvelles routes
 
 `ExploredDistance` (service) pose `new_distance_m` sur `strava_activities` et

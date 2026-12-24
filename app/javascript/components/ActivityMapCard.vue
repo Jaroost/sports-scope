@@ -207,7 +207,7 @@ function formatDuration(seconds) {
 
 // Aide de la pilule TSS selon la source du calcul (puissance / FC / estimation).
 function tssHint(source) {
-  const key = source === 'power' ? 'tss_hint_power' : source === 'hr' ? 'tss_hint_hr' : 'tss_hint_estimated'
+  const key = source === 'power' ? 'tss_hint_power' : source === 'hr' ? 'tss_hint_hr' : source === 'pace' ? 'tss_hint_pace' : 'tss_hint_estimated'
   return t(`strava.${key}`)
 }
 
@@ -1912,6 +1912,10 @@ onBeforeUnmount(() => {
 .activity-tss-pill--power {
   background: rgba(25, 135, 84, 0.14);
   color: #198754;
+}
+.activity-tss-pill--pace {
+  background: rgba(13, 110, 253, 0.14);
+  color: #0d6efd;
 }
 .activity-tss-pill--hr {
   background: rgba(220, 53, 69, 0.12);

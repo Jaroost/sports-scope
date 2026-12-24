@@ -190,6 +190,14 @@ class StravaController < ApplicationController
     render json: PerformanceRecords.efforts_for(current_user, source: 'strava', external_id: params[:id]) || {}
   end
 
+  # GET /strava/activities/:id/swim — CSS et rang des meilleurs temps.
+  def swim
+    activity = current_user.strava_activities.find_by(strava_id: params[:id])
+    return head :not_found unless activity && SwimMetrics.swim?(activity.activity_type)
+
+    render json: SwimMetrics.report(current_user, activity, 'strava')
+  end
+
   # GET /strava/activities/:id/ski — descentes, remontées, saisons (ski alpin / snowboard).
   def ski
     activity = current_user.strava_activities.find_by(strava_id: params[:id])

@@ -286,6 +286,6 @@ class TrainingLoadTest < ActiveSupport::TestCase
     summary = TrainingLoad.empty_summary
     assert_nil summary[:current]
     assert_equal [], summary[:series]
-    assert_equal({ power: 0, hr: 0, estimated: 0, total: 0 }, summary[:coverage])
+    assert_equal({ power: 0, hr: 0, pace: 0, estimated: 0, total: 0 }, summary[:coverage])
   end
 end

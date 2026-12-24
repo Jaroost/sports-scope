@@ -68,7 +68,8 @@ module TrainingLoad
   # v5 = ajout de `distance_m` par activité et par jour (total km de la semaine) ;
   # v6 = ajout de `lo`/`hi` (bornes bpm/W) à chaque zone d'intensité ;
   # v7 = LTHR estimé sur les courbes cardio persistées (+ `lthr_method`, `lthr_stale`).
-  CACHE_VERSION = 'v7'
+  # v8 = TSS natation à l'allure (source `pace`, couverture `pace`).
+  CACHE_VERSION = 'v8'
 
   # ── Payload complet consommé par le front ───────────────────────────────────
   # Mis en cache : recalcul lourd (union des 2 tables + EWMA quotidiennes). La clé
@@ -84,6 +85,7 @@ module TrainingLoad
 
     ftp_at = build_ftp_resolver(user)
     lthr_info = lthr(user, rows)
+    css = SwimMetrics.css(user)&.dig(:s_per_100)
 
     daily = Hash.new(0.0)
     daily_activities = Hash.new { |h, k| h[k] = [] }
@@ -92,7 +94,7 @@ module TrainingLoad
       date = parse_date(row['started_at'])
       next unless date
 
-      res = activity_tss(row, ftp: ftp_at.call(date), lthr: lthr_info[:value])
+      res = activity_tss(row, ftp: ftp_at.call(date), lthr: lthr_info[:value], css: css)
       next unless res
 
       daily[date] += res[:tss]
@@ -122,7 +124,7 @@ module TrainingLoad
       series: series,
       zones: zone_distribution(user, ftp_at: ftp_at, lthr: lthr_info[:value]),
       coverage: {
-        power: coverage['power'], hr: coverage['hr'],
+        power: coverage['power'], hr: coverage['hr'], pace: coverage['pace'],
         estimated: coverage['estimated'], total: coverage.values.sum
       },
       thresholds: {
@@ -162,11 +164,12 @@ module TrainingLoad
 
     ftp_at = build_ftp_resolver(user)
     lthr_value = lthr(user, rows)[:value]
+    css = SwimMetrics.css(user)&.dig(:s_per_100)
     rows.each_with_object({}) do |row, acc|
       date = parse_date(row['started_at'])
       next unless date
 
-      res = activity_tss(row, ftp: ftp_at.call(date), lthr: lthr_value)
+      res = activity_tss(row, ftp: ftp_at.call(date), lthr: lthr_value, css: css)
       next unless res
 
       acc[[row['source'], row['external_id'].to_s]] = { tss: res[:tss], source: res[:source] }
@@ -212,11 +215,15 @@ module TrainingLoad
   end
 
   # ── TSS d'une activité (cascade puissance → FC → estimation) ─────────────────
-  def activity_tss(row, ftp:, lthr:)
+  # Natation : l'allure rapportée à la CSS passe avant le cardio, peu fiable dans l'eau.
+  def activity_tss(row, ftp:, lthr:, css: nil)
     secs = row['moving_time_s'].to_i
     return nil if secs <= 0
 
     hours = secs / 3600.0
+    swim = swim_tss(row, secs, css)
+    return swim if swim
+
     np = numeric(row['normalized_power'])
     if np&.positive? && ftp&.positive?
       return tss_from_if(hours, np / ftp, 'power')
@@ -229,6 +236,18 @@ module TrainingLoad
 
     intensity = ESTIMATED_IF[PerformanceRecords.sport_category(row['activity_type'])] || ESTIMATED_IF['other']
     tss_from_if(hours, intensity, 'estimated')
+  end
+
+  # sTSS : h × IF³ × 100, IF = vitesse moyenne / vitesse critique (le cube traduit la
+  # résistance de l'eau). nil sans CSS ni distance, ou hors natation.
+  def swim_tss(row, secs, css)
+    return nil unless css&.positive? && SwimMetrics.swim?(row['activity_type'])
+
+    distance = numeric(row['distance_m'])
+    return nil unless distance&.positive?
+
+    intensity = (distance / secs / (100.0 / css)).clamp(0.0, INTENSITY_CAP)
+    { tss: (secs / 3600.0 * intensity**3 * 100).round(1), source: 'pace', intensity: intensity.round(3) }
   end
 
   def tss_from_if(hours, intensity, source)
@@ -526,7 +545,7 @@ module TrainingLoad
   end
 
   def empty_summary
-    { current: nil, series: [], zones: nil, coverage: { power: 0, hr: 0, estimated: 0, total: 0 }, thresholds: {} }
+    { current: nil, series: [], zones: nil, coverage: { power: 0, hr: 0, pace: 0, estimated: 0, total: 0 }, thresholds: {} }
   end
 
   def parse_date(value)

@@ -13,6 +13,7 @@
 //            sélection change ailleurs (poignées A/B de la carte, autre segment).
 import { ref, computed, watch, nextTick } from 'vue'
 import { t } from '../i18n'
+import { formatPace100 } from '../swim'
 import { formatPace, paceMinPerKm, formatChrono } from '../activityHelpers'
 import SegmentEfforts from './SegmentEfforts.vue'
 import ReverseBadge from './ReverseBadge.vue'
@@ -24,6 +25,7 @@ const props = defineProps({
   source: { type: String, default: 'strava' }, // 'strava' | 'imported'
   // Course à pied → allure (min/km) plutôt que vitesse, comme partout ailleurs.
   isRun: { type: Boolean, default: false },
+  isSwim: { type: Boolean, default: false },
   // L'onglet ne charge qu'à l'affichage : la recherche balaie tout l'historique
   // proche, inutile de la lancer tant qu'on ne regarde pas.
   active: { type: Boolean, default: false },
@@ -194,6 +196,7 @@ function km(metres: number): string {
 function speed(segment: Segment, seconds: number): string {
   if (!seconds) return '–'
   const mps = segment.distance_m / seconds
+  if (props.isSwim) return `${formatPace100(mps > 0 ? 100 / mps : null)} /100 m`
   if (props.isRun) return `${formatPace(paceMinPerKm(mps))} /km`
   return `${(mps * 3.6).toFixed(1)} km/h`
 }
@@ -396,6 +399,7 @@ function scrollRowIntoView(index: number) {
               :count="segment.count"
               :distance-m="segment.distance_m"
               :is-run="isRun"
+              :is-swim="isSwim"
             />
           </div>
         </li>

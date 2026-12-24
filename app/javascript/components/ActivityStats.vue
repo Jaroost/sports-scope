@@ -10,6 +10,8 @@ import {
 } from '../activityHelpers'
 import { kmh, type SkiReport } from '../skiRuns'
 import SkiRunsSection from './SkiRunsSection.vue'
+import SwimSection from './SwimSection.vue'
+import { formatPace100, pace100, type SwimReport } from '../swim'
 import PowerCurveChart from './PowerCurveChart.vue'
 import {
   userPreferences, persistActivityStatsSections, normalizeActivityStatsSections,
@@ -49,6 +51,10 @@ const props = defineProps({
   splits: { type: Array as PropType<SplitRow[]>, default: () => [] },
   // Descentes (ski alpin / snowboard) — vide pour les autres sports.
   skiReport: { type: Object as PropType<SkiReport | null>, default: null },
+  // Natation : la sortie (tours, longueurs) et ce que le serveur en sait. null ailleurs.
+  swimActivity: { type: Object as PropType<Record<string, any> | null>, default: null },
+  swimOpenWater: { type: Boolean, default: false },
+  swimReport: { type: Object as PropType<SwimReport | null>, default: null },
   // Tours enregistrés par l'appareil (bouton « lap » / auto-lap) — vide si l'activité
   // n'en porte pas.
   laps: { type: Array as PropType<LapRow[]>, default: () => [] },
@@ -132,6 +138,7 @@ const hasContent = computed(() =>
   || props.segmentSummary != null || props.splits.length > 0
   || props.laps.length > 0
   || !!props.skiReport?.analysis.runs.length
+  || !!props.swimActivity
   || props.climbsWithVam.length > 0
   || props.intervals.length > 0
   || props.peakPowers.length > 0
@@ -143,10 +150,12 @@ const hasContent = computed(() =>
 // ─── Analyseur de segment + splits : formatage adaptatif ─────────────────────
 // Vitesse d'un segment : allure (course) ou km/h (autres). `seg` porte déjà `isRun`.
 function speedLabel(seg: SegmentStats | SplitRow): string {
+  if (seg.isSwim) return formatPace100(pace100(seg.distance ?? 0, seg.duration ?? 0))
   if (seg.isRun) return seg.pace != null ? `${formatPace(seg.pace)}` : '–'
   return seg.avgSpeed != null ? `${(seg.avgSpeed * 3.6).toFixed(1)}` : '–'
 }
 function speedUnit(seg: SegmentStats | SplitRow): string {
+  if (seg.isSwim) return '/100 m'
   return seg.isRun ? t('strava.stats.pace_unit') : 'km/h'
 }
 
@@ -428,6 +437,7 @@ const SECTION_META: Record<ActivityStatsSectionKey, { icon: string; label: strin
   training: { icon: 'fa-gauge-high', label: 'strava.stats.training_title' },
   overview: { icon: 'fa-person-biking', label: 'strava.stats.layout.overview' },
   runs: { icon: 'fa-person-skiing', label: 'strava.stats.runs_title' },
+  swim: { icon: 'fa-person-swimming', label: 'swim.title' },
   laps: { icon: 'fa-flag-checkered', label: 'strava.stats.laps_title' },
   climbs: { icon: 'fa-mountain', label: 'strava.stats.climbs_title' },
   thresholds: { icon: 'fa-gauge-high', label: 'strava.stats.thresholds_title' },
@@ -444,6 +454,7 @@ const sectionAvailable = computed<Record<ActivityStatsSectionKey, boolean>>(() =
   training: !!(props.trainingMetrics || props.decoupling),
   overview: !!(props.movingStats || props.globalVam != null || props.explored),
   runs: !!props.skiReport?.analysis.runs.length,
+  swim: !!props.swimActivity,
   laps: props.laps.length > 0,
   climbs: props.climbsWithVam.length > 0,
   thresholds: hasThresholds.value,
@@ -987,6 +998,13 @@ watch(
               @select-segment="(s: number, e: number) => emit('select-segment', s, e)"
             />
 
+            <SwimSection
+              v-if="sec.key === 'swim' && sectionAvailable.swim && swimActivity"
+              :activity="swimActivity"
+              :open-water="swimOpenWater"
+              :report="swimReport"
+            />
+
             <!-- Tours enregistrés par l'appareil (bouton « lap » ou auto-lap). Placés avant
                  les splits : ce sont les coupures voulues par l'athlète, les splits n'étant
                  qu'un découpage kilométrique recalculé. Mêmes lignes cliquables. -->
@@ -1285,7 +1303,7 @@ watch(
                 <table class="table table-sm stats-table align-middle mb-0">
                   <thead>
                     <tr>
-                      <th>{{ t('strava.stats.split_col_km') }}</th>
+                      <th>{{ swimActivity ? '× 100 m' : t('strava.stats.split_col_km') }}</th>
                       <th :title="t('strava.stats.col_time')">
                         <i class="fa-regular fa-clock text-secondary" aria-hidden="true"></i>
                         <span class="visually-hidden">{{ t('strava.stats.col_time') }}</span>

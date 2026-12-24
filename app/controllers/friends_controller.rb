@@ -255,6 +255,7 @@ class FriendsController < ApplicationController
       "normalized_power" => a.normalized_power,
       "start_latlng" => a.start_latlng, "end_latlng" => a.end_latlng,
       "new_ranges" => a.new_ranges, "laps" => (a.laps if a.respond_to?(:laps)),
+      "swim" => (a.swim if a.respond_to?(:swim)),
     }.compact
   end
 end

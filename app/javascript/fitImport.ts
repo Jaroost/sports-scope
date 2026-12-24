@@ -21,6 +21,7 @@
 
 import { computeElevGain, elevGainOptions } from './activityHelpers'
 import { despikeLatLng, fillHoles } from './fitStreams'
+import type { SwimData, SwimLength } from './swim'
 import { isValidLngLat, sampleTrackWaypoints } from './trackSampling'
 import type { ImportWaypoint } from './trackSampling'
 
@@ -232,6 +233,11 @@ export function buildImportedActivityPayload(data: any, filename?: string | null
   // contient la seconde écoulée de chaque échantillon retenu, dans l'ordre.
   const laps = buildLaps(data.laps, time, startTs)
 
+  const swim = buildSwim(data, session, startTs)
+  // En bassin, le compteur de l'appareil tourne aussi pendant le repos au mur : le
+  // temps en mouvement est celui des longueurs nagées.
+  const swimTime = swim ? swim.lengths.reduce((sum, l) => sum + (l.active ? l.duration : 0), 0) : 0
+
   const startLatLng = llValid.length ? llValid[0] : null
   const endLatLng = llValid.length ? llValid[llValid.length - 1] : null
 
@@ -252,7 +258,7 @@ export function buildImportedActivityPayload(data: any, filename?: string | null
     activity_type: session.sport || activity.sport || null,
     started_at: startedAt,
     distance_m: numericOrNull(session.total_distance) ?? (distance.length ? distance[distance.length - 1] : null),
-    moving_time_s: integerOrNull(session.total_moving_time ?? session.total_timer_time),
+    moving_time_s: integerOrNull(swimTime > 0 ? swimTime : session.total_moving_time ?? session.total_timer_time),
     elapsed_time_s: integerOrNull(session.total_elapsed_time ?? session.total_timer_time),
     // Le D+ que l'appareil a lui-même calculé (`session.total_ascent`) ne sert qu'en
     // l'absence de flux d'altitude, jamais en premier choix. Il est tentant de le
@@ -277,7 +283,37 @@ export function buildImportedActivityPayload(data: any, filename?: string | null
     end_latlng: endLatLng,
     streams,
     laps,
+    swim,
   }
+}
+
+// Natation en bassin : un message `length` par longueur (et par pause au mur, `idle`).
+// `lap` = rang du tour qui contient la longueur, pour séparer les séries.
+export function buildSwim(data: any, session: any, startTs: number | null): SwimData | null {
+  const raw = Array.isArray(data?.lengths) ? data.lengths : []
+  const poolLength = numericOrNull(session?.pool_length)
+  if (!raw.length || startTs == null || poolLength == null || poolLength <= 0) return null
+  const lapStarts = (Array.isArray(data.laps) ? data.laps : [])
+    .map((l: any) => (l?.start_time ? (new Date(l.start_time).getTime() - startTs) / 1000 : null))
+    .filter((v: number | null): v is number => v != null)
+
+  const lengths: SwimLength[] = []
+  for (const l of raw) {
+    const duration = numericOrNull(l?.total_timer_time ?? l?.total_elapsed_time)
+    if (!l?.start_time || duration == null || duration <= 0) continue
+    const start = (new Date(l.start_time).getTime() - startTs) / 1000
+    let lap = 0
+    while (lap + 1 < lapStarts.length && lapStarts[lap + 1] <= start + 0.5) lap++
+    lengths.push({
+      start,
+      duration,
+      active: String(l.length_type ?? 'active') !== 'idle',
+      strokes: integerOrNull(l.total_strokes),
+      stroke: l.swim_stroke != null ? String(l.swim_stroke) : null,
+      lap,
+    })
+  }
+  return lengths.length ? { pool_length: poolLength, lengths } : null
 }
 
 // `data.laps` (fit-file-parser) → tours à la forme Strava. Un tour est daté par

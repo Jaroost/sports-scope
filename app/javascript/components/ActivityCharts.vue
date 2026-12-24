@@ -8,7 +8,6 @@ import {
   chartIcons,
   chartDefs,
   defByKey,
-  paceMinPerKm,
   STREAM_CHIP_ORDER,
   fmt,
   formatDuration,
@@ -533,7 +532,7 @@ function chartStats(def, skipZeros = false) {
       const sp = data[i]
       if (typeof sp === 'number' && Number.isFinite(sp) && sp >= 0.5) { sSum += sp; sCnt++ }
     }
-    if (sCnt > 0) mean = paceMinPerKm(sSum / sCnt)
+    if (sCnt > 0) mean = def.transform(sSum / sCnt)
   }
   return { count, mean, min: mn, max: mx }
 }

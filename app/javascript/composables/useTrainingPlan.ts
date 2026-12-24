@@ -25,7 +25,7 @@ export interface DayActivity { source: string; external_id: string; name: string
 // `distance_m` : somme des distances des activités du jour (0 les jours de repos).
 export interface Point { date: string; tss: number; ctl: number; atl: number; tsb: number; acwr: number | null; activities?: DayActivity[]; distance_m?: number }
 export interface Current extends Point { form_zone: string; acwr_zone: string | null }
-export interface Coverage { power: number; hr: number; estimated: number; total: number }
+export interface Coverage { power: number; hr: number; pace?: number; estimated: number; total: number }
 // `lthr_method` : comment l'estimation a été obtenue — `lthr_20min` / `lthr_60min`
 // (un effort mesuré sur la courbe cardio d'une sortie) ou `hr_max_proxy` (le repli
 // grossier, sans aucune sortie vélo détaillée). `lthr_stale` : l'estimation a dû

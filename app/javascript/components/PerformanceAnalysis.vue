@@ -5,6 +5,8 @@ import { t } from '../i18n'
 import { ACTION_STYLE, ZONE_VERDICT_COLOR } from '../composables/useTrainingPlan'
 import FitnessGlossary from './FitnessGlossary.vue'
 import FtpPanel from './FtpPanel.vue'
+import SwimPerformance, { type SwimGroup } from './SwimPerformance.vue'
+import { formatPace100 } from '../swim'
 import LthrPanel from './LthrPanel.vue'
 import TrainingLoadPanel from './TrainingLoadPanel.vue'
 
@@ -62,6 +64,7 @@ interface SportGroup {
   by_year: YearRow[]
   best_periods: Record<string, Bucket | null>
   peak_power: Record<string, PeakEntry>
+  swim?: SwimGroup
 }
 interface Payload {
   sports: { key: string; count: number }[]
@@ -402,6 +405,8 @@ function formatValue(unit: string, v: number): string {
     case 'bpm': return `${Math.round(v)} bpm`
     case 'watts': return `${Math.round(v)} W`
     case 'rpm': return `${Math.round(v)} rpm`
+    case 'pace100': return `${formatPace100(v > 0 ? 100 / v : null)} /100 m`
+    case 'spm': return `${Math.round(v)} /min`
     default: return String(v)
   }
 }
@@ -457,7 +462,9 @@ const totalsCards = computed(() => {
   return [
     { icon: 'fa-list-check', label: t('performance.totals.count'), value: tot.count.toLocaleString() },
     { icon: 'fa-route', label: t('performance.totals.distance'), value: formatDistanceKm(tot.distance_m) },
-    { icon: 'fa-mountain', label: t('performance.totals.elevation'), value: `${Math.round(tot.elevation).toLocaleString()} m` },
+    ...(selectedSport.value === 'swimming'
+      ? []
+      : [{ icon: 'fa-mountain', label: t('performance.totals.elevation'), value: `${Math.round(tot.elevation).toLocaleString()} m` }]),
     { icon: 'fa-clock', label: t('performance.totals.time'), value: formatDuration(tot.moving_time_s) },
     ...(tot.new_distance_m != null
       ? [{
@@ -534,6 +541,7 @@ const periodCards = computed(() => {
   }
   push(bp.best_year_distance, 'fa-route', 'performance.periods.best_year_distance', 'distance', false)
   push(bp.best_month_distance, 'fa-route', 'performance.periods.best_month_distance', 'distance', true)
+  if (selectedSport.value === 'swimming') return items
   push(bp.best_year_elevation, 'fa-mountain', 'performance.periods.best_year_elevation', 'elevation', false)
   push(bp.best_month_elevation, 'fa-mountain', 'performance.periods.best_month_elevation', 'elevation', true)
   return items
@@ -897,6 +905,8 @@ onBeforeUnmount(() => {
       </div>
       <p v-else class="text-muted">{{ t('performance.no_records') }}</p>
 
+      <SwimPerformance v-if="selectedSport === 'swimming' && group.swim" :swim="group.swim" @css-saved="fetchData" />
+
       <!-- Courbe puissance max / temps -->
       <template v-if="hasPeakPower">
         <h2 class="h5 d-flex align-items-center gap-2 mb-3">
@@ -962,7 +972,7 @@ onBeforeUnmount(() => {
                   <th>{{ t('performance.by_year.year') }}</th>
                   <th class="text-end">{{ t('performance.by_year.count') }}</th>
                   <th class="text-end">{{ t('performance.totals.distance') }}</th>
-                  <th class="text-end">{{ t('performance.totals.elevation') }}</th>
+                  <th v-if="selectedSport !== 'swimming'" class="text-end">{{ t('performance.totals.elevation') }}</th>
                   <th class="text-end">{{ t('performance.totals.time') }}</th>
                   <th class="text-end">{{ t('performance.totals.new_roads') }}</th>
                 </tr>
@@ -990,7 +1000,7 @@ onBeforeUnmount(() => {
                   </td>
                   <td class="text-end">{{ row.count }}</td>
                   <td class="text-end">{{ formatDistanceKm(row.distance_m) }}</td>
-                  <td class="text-end">{{ Math.round(row.elevation).toLocaleString() }} m</td>
+                  <td v-if="selectedSport !== 'swimming'" class="text-end">{{ Math.round(row.elevation).toLocaleString() }} m</td>
                   <td class="text-end">{{ formatDuration(row.moving_time_s) }}</td>
                   <td class="text-end">
                     <template v-if="row.new_distance_m != null">

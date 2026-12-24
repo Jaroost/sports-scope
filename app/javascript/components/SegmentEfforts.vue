@@ -5,6 +5,7 @@
 // l'origine de la plage change.
 import type { PropType } from 'vue'
 import { t } from '../i18n'
+import { formatPace100 } from '../swim'
 import { formatPace, paceMinPerKm, formatChrono } from '../activityHelpers'
 import SegmentHistoryChart from './SegmentHistoryChart.vue'
 import ReverseBadge from './ReverseBadge.vue'
@@ -21,6 +22,7 @@ const props = defineProps({
   count: { type: Number, default: 0 },
   distanceM: { type: Number, required: true },
   isRun: { type: Boolean, default: false },
+  isSwim: { type: Boolean, default: false },
 })
 
 const lang = (typeof document !== 'undefined' && document.documentElement.lang) || ''
@@ -54,6 +56,7 @@ function delta(seconds: number, reference: number): string {
 function speed(seconds: number): string {
   if (!seconds) return '–'
   const mps = props.distanceM / seconds
+  if (props.isSwim) return `${formatPace100(mps > 0 ? 100 / mps : null)} /100 m`
   if (props.isRun) return `${formatPace(paceMinPerKm(mps))} /km`
   return `${(mps * 3.6).toFixed(1)} km/h`
 }

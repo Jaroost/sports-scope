@@ -621,6 +621,7 @@ watch(rangeDays, () => { hoverIndex.value = null })
             <div class="col-12 col-md-7 text-muted">
               <i class="fa-solid fa-circle-info me-1" :title="t('performance.load.coverage_hint')" aria-hidden="true"></i>
               {{ t('performance.load.coverage', { total: data.coverage.total, power: data.coverage.power, hr: data.coverage.hr, estimated: data.coverage.estimated }) }}
+              <span v-if="data.coverage.pace">{{ t('performance.load.coverage_pace', { count: data.coverage.pace }) }}</span>
             </div>
             <div class="col-12 col-md-5 text-md-end">
               <span class="text-muted me-2">{{ t('performance.load.lthr_title') }} :</span>

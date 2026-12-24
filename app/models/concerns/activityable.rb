@@ -108,5 +108,6 @@ module Activityable
     visible = effective_streams
     self.ski_analysis = nil # recalculée à la lecture (SkiReport)
     STREAM_DERIVATIONS.each { |column, compute| self[column] = compute.call(visible) }
+    self.swim_bests = SwimMetrics.swim?(activity_type) ? SwimMetrics.best_times(visible) : {}
   end
 end

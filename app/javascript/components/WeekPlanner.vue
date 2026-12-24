@@ -85,8 +85,8 @@ function activitiesFor(iso: string): DoneActivity[] {
 // intensité type du sport, rouge = cardio seul, vert = puissance (cf.
 // TrainingLoad#activity_tss). Pour le vélo, une sortie passe de rouge/gris à vert
 // dès que ses streams détaillés sont téléchargés (puissance normalisée).
-function tssSource(a: DoneActivity): 'power' | 'hr' | 'estimated' {
-  return a.source_tss === 'power' || a.source_tss === 'hr' ? a.source_tss : 'estimated'
+function tssSource(a: DoneActivity): 'power' | 'hr' | 'pace' | 'estimated' {
+  return a.source_tss === 'power' || a.source_tss === 'hr' || a.source_tss === 'pace' ? a.source_tss : 'estimated'
 }
 function tssHint(a: DoneActivity): string {
   return t(`strava.tss_hint_${tssSource(a)}`)
@@ -962,6 +962,14 @@ async function moveToDay(iso: string) {
 .planner-done-mark--power:hover,
 .planner-done-mark--power:focus-visible {
   background: rgba(25, 135, 84, 0.32);
+}
+.planner-done-mark--pace {
+  background: rgba(13, 110, 253, 0.18);
+  color: #0a58ca;
+}
+.planner-done-mark--pace:hover,
+.planner-done-mark--pace:focus-visible {
+  background: rgba(13, 110, 253, 0.3);
 }
 .planner-done-mark--hr {
   background: rgba(220, 53, 69, 0.15);

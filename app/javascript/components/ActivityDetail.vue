@@ -24,6 +24,7 @@ import {
 // d'itinéraire, pour que carte, graphique et tableau de cols soient cohérents.
 import { detectClimbs, gradeForIndex } from '../routeHelpers'
 import { isDownhillSnow, type SkiReport } from '../skiRuns'
+import { isSwim, smoothSpeed, type SwimReport } from '../swim'
 import PhotoGallery from './PhotoGallery.vue'
 import ActivityStats from './ActivityStats.vue'
 import ActivityMapCard from './ActivityMapCard.vue'
@@ -211,11 +212,38 @@ async function fetchSki() {
   }
 }
 
+// Natation : ni cols, ni VAM, ni efficience vélo ; les séries remplacent les splits au km.
+const swimming = computed(() => isSwim(activity.value))
+const openWater = computed(() => swimming.value && !!streams.value?.latlng?.data?.length)
+// CSS et rang des meilleurs temps (calculés côté serveur sur tout l'historique).
+const swimReport = shallowRef<SwimReport | null>(null)
+async function fetchSwim() {
+  if (!swimming.value || friendMode.value) return
+  try {
+    const res = await fetch(`${streamsUrl.value.replace(/\/streams$/, '')}/swim`, {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+    })
+    swimReport.value = res.ok ? await res.json() : null
+  } catch {
+    swimReport.value = null
+  }
+}
+// Vitesse lissée pour la carte et les graphiques (flux en escalier en bassin, bruité en
+// eau libre). Les streams d'origine restent ceux de tous les calculs.
+const displayStreams = computed(() => {
+  const s = streams.value
+  const speed = s?.velocity_smooth?.data
+  const time = s?.time?.data
+  if (!swimming.value || !s || !Array.isArray(speed) || !Array.isArray(time)) return s
+  return markRaw({ ...s, velocity_smooth: { ...s.velocity_smooth, data: smoothSpeed(speed, time) } })
+})
+
 // Global VAM (m/h). Falls back to elapsed_time when moving_time is missing.
 const globalVam = computed(() => {
   const gain = activity.value?.total_elevation_gain
   const denomS = movingStats.value?.moving ?? activity.value?.elapsed_time
-  if (!hasGps.value || downhill.value) return null
+  if (!hasGps.value || downhill.value || swimming.value) return null
   if (!Number.isFinite(gain) || gain <= 0 || !Number.isFinite(denomS) || denomS <= 0) return null
   return (gain / denomS) * 3600
 })
@@ -228,7 +256,8 @@ const globalVam = computed(() => {
 // tant que la distance n'est pas calculée (sans tracé, ou avant le recalcul).
 const explored = computed(() => {
   const a = activity.value
-  if (!a || !Number.isFinite(a.new_distance_m)) return null
+  // En bassin il n'y a pas de route à découvrir.
+  if (!a || !Number.isFinite(a.new_distance_m) || (swimming.value && !openWater.value)) return null
   return {
     newM: a.new_distance_m,
     totalM: Number.isFinite(a.distance) ? a.distance : null,
@@ -256,11 +285,11 @@ const trainingMetrics = computed(() => {
 
 // Découplage aérobie (dérive cardiaque) : efficience 1re vs 2e moitié de la sortie.
 // Best-effort — null si l'effort est trop court ou sans FC + puissance/vitesse.
-const decoupling = computed(() => (downhill.value ? null : aerobicDecoupling(streams.value)))
+const decoupling = computed(() => (downhill.value || swimming.value ? null : aerobicDecoupling(streams.value)))
 
 // Facteur d'efficience (EF) de la sortie entière : NP÷FC (puissance) ou vitesse÷FC.
 // Complète le découplage — l'un mesure le rendement global, l'autre sa dérive.
-const efficiency = computed(() => (downhill.value ? null : efficiencyFactor(streams.value)))
+const efficiency = computed(() => (downhill.value || swimming.value ? null : efficiencyFactor(streams.value)))
 
 // Allure ajustée à la pente (GAP) — course uniquement. On expose aussi l'allure
 // réelle moyenne pour afficher l'écart « GAP vs allure vécue ».
@@ -274,7 +303,12 @@ const gradeAdjusted = computed(() => {
 })
 
 // Splits par km — universel (Strava + .fit), dépend seulement du flux `distance`.
-const splits = computed(() => (downhill.value ? [] : computeSplits(streams.value, activity.value)))
+const splits = computed(() => {
+  if (downhill.value) return []
+  // Eau libre : des tranches de 100 m. En bassin, la section Natation donne les séries.
+  if (swimming.value) return openWater.value ? computeSplits(streams.value, activity.value, 100) : []
+  return computeSplits(streams.value, activity.value)
+})
 
 // Tours enregistrés par l'appareil (bouton « lap » ou auto-lap). Strava les livre
 // dans le détail de l'activité, les .fit importés les stockent à l'upload — dans
@@ -308,14 +342,14 @@ const qualityFlags = computed(() => dataQualityFlags(streams.value, activity.val
 // Intervalles détectés automatiquement (efforts durs soutenus) — auto-adaptatif à
 // partir du signal de la sortie (puissance → FC → vitesse). Complète la courbe de
 // pics, qui ne donne qu'un meilleur effort par durée sans en révéler la structure.
-const intervals = computed(() => (downhill.value ? [] : detectIntervals(streams.value, activity.value)))
+const intervals = computed(() => (downhill.value || swimming.value ? [] : detectIntervals(streams.value, activity.value)))
 
 // Montées détectées — calculées une fois ici et partagées avec la carte (marqueurs),
 // qui les redessine à chaque changement de style sans avoir à les redétecter.
 const climbs = computed(() => {
   const alt = streams.value?.altitude?.data
   const dist = streams.value?.distance?.data
-  if (downhill.value || !Array.isArray(alt) || !Array.isArray(dist) || alt.length === 0) return []
+  if (downhill.value || swimming.value || !Array.isArray(alt) || !Array.isArray(dist) || alt.length === 0) return []
   return detectClimbs(alt, dist)
 })
 
@@ -465,6 +499,7 @@ async function onExclusionsUpdated(payload) {
   fetchPeakPowerRanks()
   fetchBestEfforts()
   fetchSki()
+  fetchSwim()
 }
 
 async function fetchPhotos() {
@@ -566,6 +601,7 @@ onMounted(async () => {
   await streamsDone
   // Après les streams : c'est leur première récupération qui les enregistre côté serveur.
   await fetchSki()
+  fetchSwim()
   // Fire-and-forget — the table renders fine without ranks.
   fetchPeakPowerRanks()
   // Fire-and-forget — the medals section stays hidden until it arrives.
@@ -592,7 +628,7 @@ onMounted(async () => {
         :activity="activity"
         :activity-id="ownActivityId"
         :source="props.source"
-        :streams="streams"
+        :streams="displayStreams"
         :climbs="climbs"
         :ski="skiReport?.analysis ?? null"
         :photos="photos"
@@ -730,6 +766,9 @@ onMounted(async () => {
         :segment-summary="segmentSummary"
         :splits="splits"
         :ski-report="skiReport"
+        :swim-activity="swimming ? activity : null"
+        :swim-open-water="openWater"
+        :swim-report="swimReport"
         :laps="laps"
         :climbs-with-vam="climbsWithVam"
         :intervals="intervals"
@@ -760,7 +799,7 @@ onMounted(async () => {
         class="mb-3"
         :activity-id="ownActivityId"
         :source="props.source"
-        :streams="streams"
+        :streams="displayStreams"
         :activity="activity"
         :streams-loading="streamsLoading"
         :streams-error="streamsError"
@@ -802,6 +841,7 @@ onMounted(async () => {
         :activity-id="props.activityId"
         :source="props.source"
         :is-run="isRun(activity)"
+        :is-swim="swimming"
         :selection="selection"
         :activity-date="activity?.start_date_local || activity?.start_date || ''"
       />
@@ -815,6 +855,7 @@ onMounted(async () => {
         :activity-id="props.activityId"
         :source="props.source"
         :is-run="isRun(activity)"
+        :is-swim="swimming"
         :active="effectiveTab === 'segments'"
         :selection="selection"
         :activity-date="activity?.start_date_local || activity?.start_date || ''"

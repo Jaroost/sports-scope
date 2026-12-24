@@ -72,7 +72,7 @@ class User < ApplicationRecord
   # Sections réorganisables de l'onglet Statistiques d'une activité, dans leur ordre
   # par défaut. Miroir de ACTIVITY_STATS_SECTION_KEYS (userPreferences.ts).
   ACTIVITY_STATS_SECTION_KEYS = %w[
-    efforts segment runs training overview laps climbs thresholds power_curve peak_powers splits intervals
+    efforts segment runs swim training overview laps climbs thresholds power_curve peak_powers splits intervals
   ].freeze
 
   # Blocs de la page d'accueil (connecté), dans leur ordre par défaut : chaque clé est un
@@ -242,6 +242,8 @@ class User < ApplicationRecord
       # puissance. Estimé automatiquement (cf. TrainingLoad) mais surchargé si renseigné.
       "lthr_manual" => nil,
       "lthr_manual_at" => nil,
+      # Vitesse critique de nage (s aux 100 m) ; nil = estimée (cf. SwimMetrics).
+      "css_manual" => nil,
     },
     # Ce que l'athlète cherche à faire de sa charge — l'objectif générique, et la
     # sortie qu'il prépare. C'est ce couple qui fixe le plancher de fatigue toléré,

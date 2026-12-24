@@ -37,6 +37,7 @@ class ProfilesController < ApplicationController
   FTP_MANUAL_RANGE = (50..600)     # watts plausibles pour une FTP saisie à la main
   WEIGHT_RANGE = (30.0..250.0)     # kg
   LTHR_MANUAL_RANGE = (100..220)   # bpm plausibles pour un seuil FC saisi à la main
+  CSS_MANUAL_RANGE = SwimMetrics::CSS_RANGE # s aux 100 m, vitesse critique de nage
 
   # Objectif d'entraînement et sortie visée (cf. User::DEFAULT_PREFERENCES["training"]).
   # Miroir de `GOALS` / `EVENT_INTENSITY` dans useTrainingPlan.ts : c'est ce couple qui
@@ -290,7 +291,10 @@ class ProfilesController < ApplicationController
     end
     lthr = raw.key?(:lthr_manual) ? clamp_int_or_nil(raw[:lthr_manual], LTHR_MANUAL_RANGE) : clamp_int_or_nil(existing["lthr_manual"], LTHR_MANUAL_RANGE)
 
+    css = clamp_int_or_nil(raw.key?(:css_manual) ? raw[:css_manual] : existing["css_manual"], CSS_MANUAL_RANGE)
+
     {
+      "css_manual" => css,
       "ftp_manual" => ftp,
       "ftp_manual_at" => manual_at(raw, existing, :ftp_manual, ftp, "ftp_manual", "ftp_manual_at"),
       "weight_kg" => weight,

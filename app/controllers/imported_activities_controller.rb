@@ -3,6 +3,8 @@ class ImportedActivitiesController < ApplicationController
 
   MAX_STREAM_POINTS = 50_000
   MAX_LAPS = 2_000
+  MAX_LENGTHS = 2_000
+  STROKES = %w[freestyle backstroke breaststroke butterfly drill mixed im].freeze
   ALLOWED_STREAM_KEYS = %w[time distance latlng altitude velocity_smooth heartrate cadence watts temp moving
                            grade_smooth].freeze
 
@@ -92,6 +94,14 @@ class ImportedActivitiesController < ApplicationController
     render json: PerformanceRecords.efforts_for(current_user, source: 'imported', external_id: activity.id) || {}
   end
 
+  # GET /api/imported_activities/:id/swim — CSS et rang des meilleurs temps.
+  def swim
+    activity = current_user.imported_activities.find_by(id: params[:id])
+    return head :not_found unless activity && SwimMetrics.swim?(activity.activity_type)
+
+    render json: SwimMetrics.report(current_user, activity, 'imported')
+  end
+
   # GET /api/imported_activities/:id/ski — voir `StravaController#ski`.
   def ski
     activity = current_user.imported_activities.find_by(id: params[:id])
@@ -163,7 +173,7 @@ class ImportedActivitiesController < ApplicationController
 
   private
 
-  # `with_laps` seulement sur le détail : la liste ramène 100 activités, inutile d'y
+  # `with_laps` (tours et longueurs) seulement sur le détail : la liste ramène 100 activités, inutile d'y
   # traîner les tours que seule la page d'analyse consomme.
   def summary_json(a, tss: nil, with_laps: false)
     {
@@ -203,7 +213,12 @@ class ImportedActivitiesController < ApplicationController
       strava_activity_id: a.strava_activity_id&.to_s, # chaîne : id Strava 64 bits, cf. StravaController#summary_json
       strava_can_upload: current_user.strava_can_upload?,
       strava_linked: current_user.strava_linked?
-    }.merge(a.excluded_summary_overrides).tap { |h| h[:laps] = a.laps if with_laps }
+    }.merge(a.excluded_summary_overrides).tap do |h|
+      next unless with_laps
+
+      h[:laps] = a.laps
+      h[:swim] = a.swim
+    end
   end
 
   def sanitize_attrs(p)
@@ -229,7 +244,8 @@ class ImportedActivitiesController < ApplicationController
       start_latlng: latlng_or_nil(p[:start_latlng]),
       end_latlng: latlng_or_nil(p[:end_latlng]),
       streams: clean_streams(p[:streams]),
-      laps: clean_laps(p[:laps])
+      laps: clean_laps(p[:laps]),
+      swim: clean_swim(p[:swim])
     }
   end
 
@@ -275,6 +291,30 @@ class ImportedActivitiesController < ApplicationController
         'distance' => numeric_or_nil(h['distance'])
       }
     end.first(MAX_LAPS)
+  end
+
+  # Détail par longueur d'un .fit de bassin (cf. `fitImport.ts`), champs connus seulement.
+  def clean_swim(raw)
+    h = raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : raw
+    return nil unless h.is_a?(Hash)
+
+    lengths = Array(h['lengths']).first(MAX_LENGTHS).filter_map do |length|
+      l = length.respond_to?(:to_unsafe_h) ? length.to_unsafe_h : length
+      next unless l.is_a?(Hash)
+
+      start = numeric_or_nil(l['start'])
+      duration = numeric_or_nil(l['duration'])
+      next unless start && duration&.positive?
+
+      { 'start' => start, 'duration' => duration, 'active' => l['active'] != false,
+        'strokes' => integer_or_nil(l['strokes']),
+        'stroke' => (l['stroke'] if STROKES.include?(l['stroke'])),
+        'lap' => integer_or_nil(l['lap']) }
+    end
+    pool = numeric_or_nil(h['pool_length'])
+    return nil if lengths.empty? || !pool&.positive?
+
+    { 'pool_length' => pool, 'lengths' => lengths }
   end
 
   def parse_time(v)

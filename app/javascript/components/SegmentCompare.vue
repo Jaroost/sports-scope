@@ -13,6 +13,7 @@
 import { ref, computed, watch } from 'vue'
 import type { PropType } from 'vue'
 import { t } from '../i18n'
+import { formatPace100 } from '../swim'
 import { formatChrono, formatPace, paceMinPerKm } from '../activityHelpers'
 import SegmentEfforts from './SegmentEfforts.vue'
 import type { Segment, SegmentEffort } from '../segmentTypes'
@@ -24,6 +25,7 @@ const props = defineProps({
   activityId: { type: [String, Number], required: true },
   source: { type: String, default: 'strava' }, // 'strava' | 'imported'
   isRun: { type: Boolean, default: false },
+  isSwim: { type: Boolean, default: false },
   selection: { type: Object as PropType<Selection | null>, default: null },
   activityDate: { type: String, default: '' },
 })
@@ -133,6 +135,7 @@ function speed(seconds: number): string {
   const seg = segment.value
   if (!seg || !seconds) return '–'
   const mps = seg.distance_m / seconds
+  if (props.isSwim) return `${formatPace100(mps > 0 ? 100 / mps : null)} /100 m`
   if (props.isRun) return `${formatPace(paceMinPerKm(mps))} /km`
   return `${(mps * 3.6).toFixed(1)} km/h`
 }
@@ -288,6 +291,7 @@ function bestDate(effort: SegmentEffort): string {
             :count="segment.count"
             :distance-m="segment.distance_m"
             :is-run="isRun"
+              :is-swim="isSwim"
           />
         </div>
       </template>

@@ -3,6 +3,8 @@
 // formatting + climb-detection + route-geometry logic without duplication.
 // No Vue / no DOM / no module-level state — easy to test and tree-shake.
 
+import { isSwim } from './swim'
+
 export interface ChartDef {
   key: string
   color: string
@@ -112,9 +114,25 @@ const VELOCITY_PACE_DEF: ChartDef = {
   labelKey: 'pace',
 }
 
+// Natation : allure aux 100 m (en minutes décimales, comme l'allure de course, pour
+// partager `formatPace`), cadence en coups de bras.
+const VELOCITY_SWIM_DEF: ChartDef = {
+  ...VELOCITY_PACE_DEF,
+  unit: '/100 m',
+  transform: (v) => (Number.isFinite(v) && v >= 0.3 ? 100 / v / 60 : NaN),
+}
+const CADENCE_SWIM_DEF: ChartDef = { key: 'cadence', color: '#6f42c1', unit: '/min', transform: (v) => v, digits: 0 }
+
+// Sans objet dans l'eau : le baromètre et le GPS n'y mesurent que du bruit.
+const SWIM_HIDDEN_STREAMS = new Set(['altitude', 'grade_smooth', 'watts'])
+
 // `activity` optionnel : sans lui, on garde les défauts (vélo → km/h). Fourni, il permet
 // de basculer la vitesse en allure sur les courses. Les autres flux ne dépendent pas du sport.
 export function defByKey(key: string, activity?: Record<string, unknown> | null): ChartDef | undefined {
+  if (isSwim(activity)) {
+    if (key === 'velocity_smooth') return VELOCITY_SWIM_DEF
+    if (key === 'cadence') return CADENCE_SWIM_DEF
+  }
   if (key === 'velocity_smooth' && isRun(activity)) return VELOCITY_PACE_DEF
   return chartDefs.find((d) => d.key === key)
 }
@@ -177,6 +195,7 @@ export function streamIsMeaningful(
 ): boolean {
   if (!streamHasData(stream)) return false
   if (key === 'cadence' && RACKET_SPORTS.has(sportType(activity))) return false
+  if (SWIM_HIDDEN_STREAMS.has(key) && isSwim(activity)) return false
   return true
 }
 
@@ -1141,6 +1160,7 @@ export interface SegmentStats {
   startIdx: number
   endIdx: number
   isRun: boolean
+  isSwim: boolean
   duration: number | null   // s (temps écoulé de la tranche)
   distance: number | null   // m
   avgSpeed: number | null   // m/s
@@ -1200,6 +1220,7 @@ export function segmentStats(
     startIdx: s,
     endIdx: e,
     isRun: run,
+    isSwim: isSwim(activity),
     duration,
     distance,
     avgSpeed,

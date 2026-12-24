@@ -190,6 +190,13 @@ class StravaController < ApplicationController
     render json: PerformanceRecords.efforts_for(current_user, source: 'strava', external_id: params[:id]) || {}
   end
 
+  # GET /strava/activities/:id/ski — descentes, remontées, saisons (ski alpin / snowboard).
+  def ski
+    activity = current_user.strava_activities.find_by(strava_id: params[:id])
+    report = activity && SkiReport.new(current_user).for(activity, 'strava')
+    report ? render(json: report) : head(:not_found)
+  end
+
   # GET /strava/activities/:id/zones
   # Répartition du temps par zone d'intensité (FC + puissance) pour CETTE sortie,
   # avec les seuils courants — même modèle que la page performance. On garantit au

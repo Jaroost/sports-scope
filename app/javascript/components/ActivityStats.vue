@@ -8,7 +8,8 @@ import {
   type ClimbSegment, type Efficiency, type SegmentStats, type SplitRow, type LapRow,
   type IntervalSegment, type CurvePoint, type CurveSeries,
 } from '../activityHelpers'
-import type { SkiRun } from '../skiRuns'
+import { kmh, type SkiReport } from '../skiRuns'
+import SkiRunsSection from './SkiRunsSection.vue'
 import PowerCurveChart from './PowerCurveChart.vue'
 import {
   userPreferences, persistActivityStatsSections, normalizeActivityStatsSections,
@@ -47,7 +48,7 @@ const props = defineProps({
   // Splits automatiques par km.
   splits: { type: Array as PropType<SplitRow[]>, default: () => [] },
   // Descentes (ski alpin / snowboard) — vide pour les autres sports.
-  skiRuns: { type: Array as PropType<SkiRun[]>, default: () => [] },
+  skiReport: { type: Object as PropType<SkiReport | null>, default: null },
   // Tours enregistrés par l'appareil (bouton « lap » / auto-lap) — vide si l'activité
   // n'en porte pas.
   laps: { type: Array as PropType<LapRow[]>, default: () => [] },
@@ -92,7 +93,7 @@ const emit = defineEmits([
 // Classement de la sortie sur distance / dénivelé / durée, en absolu et sur son
 // année. Le tableau s'affiche dès qu'on a le classement ; les médailles (or /
 // argent / bronze) ne décorent que le top 3, les autres rangs restent en gris.
-const EFFORT_ORDER = ['distance', 'elevation', 'duration'] as const
+const EFFORT_ORDER = ['descent', 'runs', 'max_speed', 'distance', 'elevation', 'duration'] as const
 const MEDAL_COLORS: Record<number, string> = { 1: '#f5b301', 2: '#9aa4b0', 3: '#cd7f32' }
 
 function medalColor(rank: number | null | undefined): string | null {
@@ -113,11 +114,14 @@ const effortRows = computed(() => {
 // Le classement est-il disponible pour au moins une métrique ?
 const hasEfforts = computed(() => effortRows.value.length > 0)
 // La colonne « année » n'a de sens que si la sortie porte une date.
-const effortYear = computed<number | null>(() => props.bestEfforts?.year ?? null)
+const effortYear = computed<number | string | null>(() => props.bestEfforts?.year ?? null)
 
 function effortValue(key: string, value: number): string {
   if (key === 'distance') return formatKm(value)
   if (key === 'duration') return formatHMS(value)
+  if (key === 'descent') return `−${Math.round(value)} m`
+  if (key === 'runs') return String(value)
+  if (key === 'max_speed') return `${kmh(value)} km/h`
   return `+${Math.round(value)} m`
 }
 
@@ -127,7 +131,7 @@ const hasContent = computed(() =>
   || props.efficiency != null || props.gradeAdjusted != null
   || props.segmentSummary != null || props.splits.length > 0
   || props.laps.length > 0
-  || props.skiRuns.length > 0
+  || !!props.skiReport?.analysis.runs.length
   || props.climbsWithVam.length > 0
   || props.intervals.length > 0
   || props.peakPowers.length > 0
@@ -315,21 +319,6 @@ function formatWPerKg(value: number | null | undefined): string {
   return Number.isFinite(value as number) ? `${(value as number).toFixed(1)} W/kg` : '–'
 }
 
-// ─── Descentes (ski) ─────────────────────────────────────────────────────────
-const skiSummary = computed(() => {
-  const runs = props.skiRuns
-  const sum = (f: (r: SkiRun) => number) => runs.reduce((acc, r) => acc + f(r), 0)
-  return {
-    count: runs.length,
-    drop: sum((r) => r.drop),
-    distance: sum((r) => r.distance),
-    duration: sum((r) => r.duration),
-    maxSpeed: Math.max(0, ...runs.map((r) => r.maxSpeed ?? 0)),
-  }
-})
-const skiHasTurns = computed(() => props.skiRuns.some((r) => r.turns != null))
-function kmh(v: number | null): string { return v == null ? '–' : (v * 3.6).toFixed(0) }
-
 // ─── Courbes de puissance (le graphique au-dessus du tableau) ───────────────
 // 1. La sortie : grille dense si le parent l'a calculée, sinon les 11 durées.
 const activityCurve = computed<CurvePoint[]>(() => {
@@ -404,12 +393,6 @@ const powerCurveSeries = computed<CurveSeries[]>(() => {
 function selectClimb(c) { emit('select-segment', c.startIdx, c.endIdx) }
 function selectPeak(pp) { emit('select-segment', pp.startIdx, pp.endIdx) }
 
-function isRunSelected(r: SkiRun): boolean {
-  const s = props.selection as { startIdx: number; endIdx: number } | null
-  return !!s && s.startIdx === r.startIdx && s.endIdx === r.endIdx
-}
-function selectRun(r: SkiRun) { emit('select-segment', r.startIdx, r.endIdx) }
-
 // ─── Intervalles détectés ────────────────────────────────────────────────────
 function isIntervalSelected(iv: IntervalSegment): boolean {
   const s = props.selection as { startIdx: number; endIdx: number } | null
@@ -460,7 +443,7 @@ const sectionAvailable = computed<Record<ActivityStatsSectionKey, boolean>>(() =
   segment: props.segmentSummary != null,
   training: !!(props.trainingMetrics || props.decoupling),
   overview: !!(props.movingStats || props.globalVam != null || props.explored),
-  runs: props.skiRuns.length > 0,
+  runs: !!props.skiReport?.analysis.runs.length,
   laps: props.laps.length > 0,
   climbs: props.climbsWithVam.length > 0,
   thresholds: hasThresholds.value,
@@ -546,7 +529,7 @@ watch(
   () => [
     props.trainingMetrics, props.decoupling, props.efficiency, props.gradeAdjusted,
     props.globalVam, props.segmentSummary, props.collapsed, hasEfforts.value,
-    props.intervals.length, props.skiRuns.length, editing.value, sections.value,
+    props.intervals.length, props.skiReport, editing.value, sections.value,
   ],
   () => nextTick(initTooltips),
 )
@@ -671,7 +654,7 @@ watch(
                       <th></th>
                       <th></th>
                       <th>{{ t('strava.stats.effort_overall') }}</th>
-                      <th v-if="effortYear != null">{{ t('strava.stats.effort_year', { year: effortYear }) }}</th>
+                      <th v-if="effortYear != null">{{ t(typeof effortYear === 'string' ? 'strava.stats.effort_season' : 'strava.stats.effort_year', { year: effortYear }) }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -997,80 +980,12 @@ watch(
               </div>
             </div>
 
-            <!-- Descentes (ski alpin / snowboard), une ligne cliquable chacune. -->
-            <div v-if="sec.key === 'runs' && sectionAvailable.runs" class="stats-section stats-block">
-              <h4 class="h6 mb-2 d-flex align-items-center gap-2">
-                <i class="fa-solid fa-person-skiing text-primary" aria-hidden="true"></i>
-                <span>{{ t('strava.stats.runs_title') }}</span>
-                <i
-                  class="fa-regular fa-circle-question text-muted"
-                  data-bs-toggle="tooltip"
-                  :data-bs-title="t('strava.stats.runs_hint')"
-                  aria-hidden="true"
-                ></i>
-              </h4>
-              <p class="small text-muted mb-2">
-                {{ t('strava.stats.runs_count') }} : <strong>{{ skiSummary.count }}</strong>
-                · D− {{ Math.round(skiSummary.drop) }} m
-                · {{ formatKm(skiSummary.distance) }}
-                · {{ formatHMS(skiSummary.duration) }}
-                · max {{ kmh(skiSummary.maxSpeed) }} km/h
-              </p>
-              <div class="table-responsive stats-table-scroll">
-                <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th :title="t('strava.stats.col_time')">
-                        <i class="fa-regular fa-clock text-secondary" aria-hidden="true"></i>
-                        <span class="visually-hidden">{{ t('strava.stats.col_time') }}</span>
-                      </th>
-                      <th :title="t('strava.stats.runs_col_drop')">
-                        <i class="fa-solid fa-arrow-trend-down text-success" aria-hidden="true"></i>
-                        <span class="visually-hidden">{{ t('strava.stats.runs_col_drop') }}</span>
-                      </th>
-                      <th :title="t('strava.stats.seg_distance')">
-                        <i class="fa-solid fa-ruler-horizontal text-secondary" aria-hidden="true"></i>
-                        <span class="visually-hidden">{{ t('strava.stats.seg_distance') }}</span>
-                      </th>
-                      <th>{{ t('strava.stats.runs_col_avg') }}</th>
-                      <th>{{ t('strava.stats.runs_col_max') }}</th>
-                      <th>{{ t('strava.stats.runs_col_min') }}</th>
-                      <th v-if="skiHasTurns">{{ t('strava.stats.runs_col_turns') }}</th>
-                      <th :title="t('strava.stats.runs_col_pauses')">
-                        <i class="fa-solid fa-pause text-secondary" aria-hidden="true"></i>
-                        <span class="visually-hidden">{{ t('strava.stats.runs_col_pauses') }}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="r in skiRuns"
-                      :key="`run-${r.index}`"
-                      class="climb-row"
-                      :class="{ 'climb-row-active': isRunSelected(r) }"
-                      role="button"
-                      tabindex="0"
-                      :title="t('strava.stats.runs_click')"
-                      :aria-pressed="isRunSelected(r)"
-                      @click="selectRun(r)"
-                      @keydown.enter.prevent="selectRun(r)"
-                      @keydown.space.prevent="selectRun(r)"
-                    >
-                      <td>{{ r.index }}</td>
-                      <td>{{ formatHMS(r.duration) }}</td>
-                      <td>{{ Math.round(r.drop) }} m</td>
-                      <td>{{ formatKm(r.distance) }}</td>
-                      <td>{{ kmh(r.avgSpeed) }}</td>
-                      <td>{{ kmh(r.maxSpeed) }}</td>
-                      <td>{{ kmh(r.minSpeed) }}</td>
-                      <td v-if="skiHasTurns">{{ r.turns != null ? `≈ ${r.turns}` : '–' }}</td>
-                      <td>{{ r.pauses }}<span v-if="r.pauses" class="text-muted small"> ({{ formatHMS(r.pausedSeconds) }})</span></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <SkiRunsSection
+              v-if="sec.key === 'runs' && sectionAvailable.runs && skiReport"
+              :report="skiReport"
+              :selection="selection"
+              @select-segment="(s: number, e: number) => emit('select-segment', s, e)"
+            />
 
             <!-- Tours enregistrés par l'appareil (bouton « lap » ou auto-lap). Placés avant
                  les splits : ce sont les coupures voulues par l'athlète, les splits n'étant

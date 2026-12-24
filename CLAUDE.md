@@ -404,6 +404,21 @@ Réseau : `deploy/osm-pois/ski.sh` (appelé par `sync.sh`) → table `ski_segmen
 `osm` → `SkiSegment` → `GET /api/ski_network?bbox=sud,ouest,nord,est`. Forcer :
 `docker compose exec poi-sync /ski.sh` (image à rebuilder si `ogr2ogr` manque).
 
+## Ski alpin / snowboard : analyse par descente
+
+`SkiAnalysis` (Ruby, pur) découpe une sortie en descentes et remontées (zigzag sur l'altitude,
+coupure aux arrêts > 5 min), nomme pistes et remontées d'après `ski_ways` (OSM) et écarte les
+descentes en cabine. Stocké dans `ski_analysis` (les deux tables d'activités), remis à NULL
+quand les streams changent ; bumper `SkiAnalysis::VERSION` après un changement d'algorithme,
+ou `bin/rails ski:recompute` après une resynchro des pistes. `SkiReport` ajoute le bilan par
+saison (1er novembre) et les mêmes descentes (départ et arrivée à 150 m) :
+`GET …/activities/:id/ski`. Les médailles d'une sortie de ski portent sur D−, descentes et
+vitesse max. Côté front : `SkiRunsSection.vue`, mode de carte `runs` (par défaut en ski, sans
+toucher à la préférence mémorisée). Virages : seuls les larges sont détectables à 1 Hz.
+
+Pistes et remontées : `ski.sh` (`pistes_network`, `ski_ways.py`) → table `ski_ways` de la base
+`osm`. Image `poi-sync` à rebuilder après une modification de ces scripts.
+
 ## Envoi d'une activité importée vers Strava
 
 `POST /api/imported_activities/:id/strava_upload` → `StravaUploadJob` → `StravaUploader`

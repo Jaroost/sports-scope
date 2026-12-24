@@ -23,7 +23,7 @@ import {
 // Même détection de cols et même pente lissée (fenêtre du profil) que le créateur
 // d'itinéraire, pour que carte, graphique et tableau de cols soient cohérents.
 import { detectClimbs, gradeForIndex } from '../routeHelpers'
-import { detectSkiRuns, isDownhillSnow } from '../skiRuns'
+import { isDownhillSnow, type SkiReport } from '../skiRuns'
 import PhotoGallery from './PhotoGallery.vue'
 import ActivityStats from './ActivityStats.vue'
 import ActivityMapCard from './ActivityMapCard.vue'
@@ -196,7 +196,20 @@ const hasGps = computed(() => {
 // Ski alpin / snowboard : l'analyse porte sur les descentes. Cols (qui seraient les
 // remontées), VAM, splits, intervalles et efficience aérobie n'y ont pas de sens.
 const downhill = computed(() => isDownhillSnow(activity.value))
-const skiRuns = computed(() => (downhill.value ? detectSkiRuns(streams.value) : []))
+// Analyse calculée côté serveur : elle sert aussi au bilan de saison et aux médailles.
+const skiReport = shallowRef<SkiReport | null>(null)
+async function fetchSki() {
+  if (!downhill.value) return
+  try {
+    const res = await fetch(`${streamsUrl.value.replace(/\/streams$/, '')}/ski`, {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+    })
+    skiReport.value = res.ok ? await res.json() : null
+  } catch {
+    skiReport.value = null
+  }
+}
 
 // Global VAM (m/h). Falls back to elapsed_time when moving_time is missing.
 const globalVam = computed(() => {
@@ -451,6 +464,7 @@ async function onExclusionsUpdated(payload) {
   await fetchActivity()
   fetchPeakPowerRanks()
   fetchBestEfforts()
+  fetchSki()
 }
 
 async function fetchPhotos() {
@@ -550,6 +564,8 @@ onMounted(async () => {
   // Fire-and-forget — le bandeau conditions se remplit dès que la météo arrive.
   fetchWeather()
   await streamsDone
+  // Après les streams : c'est leur première récupération qui les enregistre côté serveur.
+  await fetchSki()
   // Fire-and-forget — the table renders fine without ranks.
   fetchPeakPowerRanks()
   // Fire-and-forget — the medals section stays hidden until it arrives.
@@ -578,6 +594,7 @@ onMounted(async () => {
         :source="props.source"
         :streams="streams"
         :climbs="climbs"
+        :ski="skiReport?.analysis ?? null"
         :photos="photos"
         :selection="selection"
         :preview-range="hoveredSegmentRange"
@@ -701,7 +718,7 @@ onMounted(async () => {
       <ActivityStats
         v-if="effectiveTab === 'power'"
         class="mb-3"
-        :moving-stats="movingStats"
+        :moving-stats="downhill ? null : movingStats"
         :explored="explored"
         :explored-active="showExplored"
         @toggle-explored="showExplored = !showExplored"
@@ -712,7 +729,7 @@ onMounted(async () => {
         :grade-adjusted="gradeAdjusted"
         :segment-summary="segmentSummary"
         :splits="splits"
-        :ski-runs="skiRuns"
+        :ski-report="skiReport"
         :laps="laps"
         :climbs-with-vam="climbsWithVam"
         :intervals="intervals"

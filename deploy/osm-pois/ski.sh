@@ -7,6 +7,7 @@
 #   snowshoe   itinéraires en raquettes de swisstopo (ch.swisstopo-karto.schneeschuhrouten)
 #   nordic     pistes de ski de fond d'OpenStreetMap (piste:type=nordic), sur les extraits de sync.sh
 #
+# dans la table `ski_ways`, les pistes de descente et les remontées (analyse des sorties de ski),
 # et, dans la table `road_closures`, les fermetures saisonnières des voies OSM (cf. closures_network).
 #
 # Chaque `kind` est rechargé séparément : l'échec de l'un laisse intact ce qui est déjà en base
@@ -163,6 +164,51 @@ SQL
   rm -f "$csv"
 }
 
+# Pistes de descente et remontées mécaniques (table `ski_ways`, lue par SkiWay).
+pistes_network() {
+  local csv="$DIR/pistes.csv" url name src part n=0
+  : > "$csv"
+  psql -q -v ON_ERROR_STOP=1 -d "$DB" <<-SQL || return 1
+	CREATE TABLE IF NOT EXISTS ski_ways (
+	  min_lat  double precision NOT NULL,
+	  max_lat  double precision NOT NULL,
+	  min_lng  double precision NOT NULL,
+	  max_lng  double precision NOT NULL,
+	  category text NOT NULL,
+	  kind     text,
+	  name     text,
+	  ref      text,
+	  coords   text NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS ski_ways_bbox_idx ON ski_ways (min_lat);
+SQL
+  for url in ${REGIONS//,/ }; do
+    name=$(basename "$url" .osm.pbf)
+    src="$PBF_DIR/$name.osm.pbf"
+    [ -f "$src" ] || continue
+    part="$DIR/$name.pistes"
+    if osmium tags-filter --overwrite -o "$part.pbf" "$src" w/piste:type=downhill w/aerialway w/railway=funicular \
+       && osmium export --overwrite -f geojsonseq --geometry-types=linestring -o "$part.geojsonseq" "$part.pbf" \
+       && python3 /ski_ways.py < "$part.geojsonseq" >> "$csv"; then
+      n=$(( n + 1 ))
+    else
+      log "ECHEC pistes $name"; failed=1
+    fi
+    rm -f "$part.pbf" "$part.geojsonseq"
+  done
+  [ "$n" -gt 0 ] && [ -s "$csv" ] || { log "ECHEC pistes : aucune donnée — lignes existantes conservées"; rm -f "$csv"; return 1; }
+  # Une voie à cheval sur deux extraits frontaliers est présente deux fois.
+  sort -u "$csv" -o "$csv"
+  psql -q -v ON_ERROR_STOP=1 -d "$DB" <<-SQL || { rm -f "$csv"; return 1; }
+	BEGIN;
+	DELETE FROM ski_ways;
+	\\copy ski_ways (min_lat, max_lat, min_lng, max_lng, category, kind, name, ref, coords) FROM '$csv' WITH (FORMAT csv)
+	COMMIT;
+SQL
+  log "pistes : $(wc -l < "$csv") pistes et remontées chargées dans $DB"
+  rm -f "$csv"
+}
+
 # Exécute « $2… » en le reportant comme étape $1 de la page d'administration.
 tracked() {
   local step=$1; shift
@@ -177,6 +223,7 @@ tracked snowshoe swisstopo_network snowshoe https://data.geo.admin.ch/ch.swissto
 tracked ski swisstopo_network ski https://data.geo.admin.ch/ch.swisstopo-karto.skitouren/skitouren/skitouren_2056.gpkg.zip \
   ski_network_2056.gpkg ski
 if [ -n "$REGIONS" ]; then tracked nordic nordic_network; else ss_step nordic skipped "aucun extrait"; fi
+if [ -n "$REGIONS" ]; then tracked pistes pistes_network; else ss_step pistes skipped "aucun extrait"; fi
 if [ -n "$REGIONS" ]; then tracked closures closures_network; else ss_step closures skipped "aucun extrait"; fi
 
 exit "$failed"

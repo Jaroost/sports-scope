@@ -309,7 +309,7 @@ mkdir -p "$DATA_DIR"
 ss_run_start "$SCOPE"
 ss_plan download
 # Du plus rapide au plus lent (voir l'ordre d'exécution plus bas).
-want winter && ss_plan snowshoe ski nordic closures
+want winter && ss_plan snowshoe ski nordic pistes closures
 want forest && ss_plan forest
 want pois && ss_plan pois
 

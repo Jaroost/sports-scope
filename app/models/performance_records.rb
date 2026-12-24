@@ -131,6 +131,7 @@ module PerformanceRecords
       r['source'] == source.to_s && r['external_id'].to_s == external_id.to_s
     end
     return nil unless current
+    return ski_efforts_for(user, current) if SkiAnalysis.downhill?(current['activity_type'])
 
     sport = effort_sport_category(current['activity_type'])
     peers = rows.select { |r| effort_sport_category(r['activity_type']) == sport }
@@ -147,6 +148,35 @@ module PerformanceRecords
     end.to_h
 
     { sport: sport, year: year, metrics: metrics }
+  end
+
+  # En ski, c'est la descente qui compte (le D+ y mesure les remontées) : dénivelé négatif,
+  # nombre de descentes et vitesse max, classés sur tout l'historique et sur la saison.
+  SKI_EFFORT_METRICS = [
+    { key: 'descent',   total: 'drop',     unit: 'elevation' },
+    { key: 'runs',      total: 'runs',     unit: 'count' },
+    { key: 'max_speed', total: 'maxSpeed', unit: 'speed' }
+  ].freeze
+
+  def ski_efforts_for(user, current)
+    entries = SkiReport.new(user).entries
+    entry = entries.find { |e| e.source == current['source'] && e.external_id == current['external_id'].to_s }
+    return nil unless entry
+
+    rows = entries.map { |e| e.analysis['totals'].merge('season' => e.started_at && SkiReport.season_of(e.started_at)) }
+    season = entry.started_at && SkiReport.season_of(entry.started_at)
+    season_rows = rows.select { |r| r['season'] == season }
+
+    metrics = SKI_EFFORT_METRICS.filter_map do |metric|
+      value = numeric(entry.analysis['totals'][metric[:total]])
+      next if value.nil? || value <= 0
+
+      result = { unit: metric[:unit], value: value, overall: rank_in(rows, metric[:total], value) }
+      result[:year] = rank_in(season_rows, metric[:total], value).merge(year: season) if season
+      [metric[:key], result]
+    end.to_h
+
+    { sport: 'ski', year: season, metrics: metrics }
   end
 
   # Rang (1 = meilleur) de `value` dans `rows` sur `column`, + taille du groupe.

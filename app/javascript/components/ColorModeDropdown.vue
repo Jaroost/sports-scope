@@ -13,6 +13,8 @@ const props = defineProps({
   hasPower: { type: Boolean, default: false },
   // L'activité porte des tronçons sur de nouvelles routes (`new_ranges`).
   hasExplored: { type: Boolean, default: false },
+  // Ski alpin / snowboard : descentes et remontées.
+  hasRuns: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -22,6 +24,7 @@ const MODE_ICON: Record<ActivityColorMode, string> = {
   hr: 'fa-heart-pulse',
   power: 'fa-bolt',
   explored: 'fa-compass',
+  runs: 'fa-person-skiing',
   none: 'fa-ban',
 }
 
@@ -86,6 +89,17 @@ useDismissOnOutside(() => rootEl.value, () => { internalOpen.value = false })
         >
           <i class="fa-solid fa-bolt" aria-hidden="true"></i>
           {{ t('strava.color_mode_power') }}
+        </button>
+      </li>
+      <li v-if="hasRuns">
+        <button
+          type="button"
+          class="dropdown-item d-flex align-items-center gap-2"
+          :class="{ active: modelValue === 'runs' }"
+          @click="select('runs')"
+        >
+          <i class="fa-solid fa-person-skiing" aria-hidden="true"></i>
+          {{ t('strava.color_mode_runs') }}
         </button>
       </li>
       <li v-if="hasExplored">

@@ -92,6 +92,13 @@ class ImportedActivitiesController < ApplicationController
     render json: PerformanceRecords.efforts_for(current_user, source: 'imported', external_id: activity.id) || {}
   end
 
+  # GET /api/imported_activities/:id/ski — voir `StravaController#ski`.
+  def ski
+    activity = current_user.imported_activities.find_by(id: params[:id])
+    report = activity && SkiReport.new(current_user).for(activity, "imported")
+    report ? render(json: report) : head(:not_found)
+  end
+
   # GET /api/imported_activities/:id/zones
   # Répartition du temps par zone d'intensité (FC + puissance) pour cette sortie,
   # avec les seuils courants — même modèle que la page performance.

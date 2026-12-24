@@ -131,6 +131,14 @@ class FriendsController < ApplicationController
                    ignored_streams: record.ignored_streams }
   end
 
+  # GET /api/friends/:id/activities/:source/:activity_id/ski — l'analyse de cette sortie
+  # seulement : ni bilan ni historique de l'ami.
+  def activity_ski
+    record = visible_activity
+    analysis = record && SkiReport.analysis_for(record)
+    analysis ? render(json: { analysis: analysis, seasons: [], history: {}, missing: 0 }) : head(:not_found)
+  end
+
   # PATCH /api/activities/:source/:id/friend_visibility { visibility: shared|private|default }
   def activity_visibility
     # Côté propriétaire, la page d'une sortie Strava est adressée par `strava_id`

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -101,6 +101,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
     t.string "strava_upload_error"
     t.datetime "strava_uploaded_at"
     t.boolean "friends_visible"
+    t.jsonb "ski_analysis"
     t.index "((track_cells -> 'coarse'::text))", name: "index_imported_activities_on_track_coarse_cells", using: :gin
     t.index ["strava_activity_id"], name: "index_imported_activities_on_strava_activity_id", where: "(strava_activity_id IS NOT NULL)"
     t.index ["user_id", "started_at"], name: "index_imported_activities_on_user_id_and_started_at"
@@ -320,6 +321,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
     t.float "new_distance_m"
     t.jsonb "new_ranges"
     t.boolean "friends_visible"
+    t.jsonb "ski_analysis"
     t.index "((localities)::text) gin_trgm_ops", name: "index_strava_activities_on_localities_trgm", using: :gin
     t.index "((track_cells -> 'coarse'::text))", name: "index_strava_activities_on_track_coarse_cells", using: :gin
     t.index ["name"], name: "index_strava_activities_on_name_trgm", opclass: :gin_trgm_ops, using: :gin

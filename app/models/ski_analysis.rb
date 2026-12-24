@@ -1,0 +1,413 @@
+# Ski alpin / snowboard : la sortie lue descente par descente, les montées n'étant que des
+# remontées mécaniques. Calcul pur sur les streams (~1 point / s) + les pistes et remontées
+# OSM (`SkiWay`) pour les nommer. Le résultat est stocké tel quel dans `ski_analysis` (clés
+# en camelCase, lues par le front) ; bumper VERSION après un changement de l'algorithme.
+module SkiAnalysis
+  module_function
+
+  VERSION = 1
+  SPORTS = /alpine_?ski|downhill_?ski|snowboard/i
+
+  MIN_DROP_M = 50          # en deçà, ce n'est pas une descente
+  MIN_LIFT_M = 30
+  REVERSAL_M = 20          # on repart d'autant dans l'autre sens : la pente est finie
+  EXTREME_TIMEOUT_S = 600
+  TRIM_ALT_M = 5           # attente en haut / en bas, rognée
+  STOP_SPEED = 1.0         # m/s
+  PAUSE_MIN_S = 10
+  SPLIT_STOP_S = 300       # arrêt plus long : la descente est coupée en deux
+  SPLIT_STOP_MOVE_M = 30   # quelques pas pendant l'arrêt ne l'interrompent pas
+  MIN_PEAK_SPEED = 4.0     # m/s — écarte une descente faite à pied
+  MIN_SPEED_WINDOW_S = 10
+  GRADE_WINDOW_M = 50
+  TURN_SWING_DEG = 30
+  TURN_MIN_SPEED = 2.5
+  TURN_MIN_STEP_M = 3
+
+  PISTE_DIST_M = 30
+  LIFT_DIST_M = 40
+  GONDOLA_DIST_M = 30
+  GONDOLA_SHARE = 0.7      # part des points sur un même câble
+  GONDOLA_MAX_SPEED = 12.5 # m/s — une cabine ne va pas plus vite
+  GONDOLA_MAX_TURNS = 2
+  CELL_DEG = 0.001
+
+  def downhill?(activity_type)
+    activity_type.to_s.match?(SPORTS)
+  end
+
+  def compute(streams)
+    s = Track.new(streams)
+    return empty_result unless s.valid?
+
+    index = way_index(s)
+    lifts_by_cable = []
+    runs = ranges(s, descending: true)
+           .flat_map { |r| split_at_long_stops(s, r) }
+           .filter_map { |top, bottom| run(s, top, bottom) }
+    runs.reject! do |r|
+      cable = gondola(s, r, index)
+      lifts_by_cable << lift(s, r["startIdx"], r["endIdx"], index) if cable
+      cable
+    end
+    runs.each_with_index do |r, i|
+      r["index"] = i + 1
+      r["pistes"] = pistes(s, r, index)
+    end
+
+    lifts = (lifts(s, runs, index) + lifts_by_cable).sort_by { |l| l["startIdx"] }
+    elapsed = s.time.last - s.time.first
+    skiing = runs.sum { |r| r["duration"] - r["pausedSeconds"] }
+    riding = lifts.sum { |l| l["duration"] }
+
+    {
+      "version" => VERSION,
+      "catalog" => !index.nil?,
+      "runs" => runs,
+      "lifts" => lifts,
+      "totals" => {
+        "elapsed" => elapsed, "skiing" => skiing, "lift" => riding,
+        "other" => [ elapsed - skiing - riding, 0 ].max,
+        "drop" => runs.sum { |r| r["drop"] }, "distance" => runs.sum { |r| r["distance"] },
+        "maxSpeed" => runs.filter_map { |r| r["maxSpeed"] }.max, "runs" => runs.size
+      }
+    }
+  end
+
+  def empty_result
+    { "version" => VERSION, "catalog" => true, "runs" => [], "lifts" => [],
+      "totals" => { "elapsed" => 0, "skiing" => 0, "lift" => 0, "other" => 0, "drop" => 0,
+                    "distance" => 0, "maxSpeed" => nil, "runs" => 0 } }
+  end
+
+  # Flux à la forme Strava, trous comblés.
+  class Track
+    attr_reader :time, :alt, :dist, :latlng, :size
+
+    def initialize(streams)
+      data = ->(key) { PeakPowerCurve.stream_values(streams || {}, key) }
+      @time = data.call("time")
+      alt = data.call("altitude")
+      dist = data.call("distance")
+      @speed = data.call("velocity_smooth")
+      @moving = data.call("moving")
+      @latlng = data.call("latlng")
+      @valid = [ @time, alt, dist ].all? { |a| a.is_a?(Array) && a.size >= 3 }
+      return unless @valid
+
+      @size = [ @time.size, alt.size, dist.size ].min
+      @time = @time.first(@size)
+      @alt = fill(alt.first(@size))
+      @dist = fill(dist.first(@size))
+    end
+
+    def valid? = @valid
+
+    def speed(i)
+      v = @speed && @speed[i]
+      return v if v
+      return 0 if i.zero?
+
+      (dist[i] - dist[i - 1]).to_f / [ time[i] - time[i - 1], 1 ].max
+    end
+
+    # L'intervalle i-1 → i est-il à l'arrêt (vitesse nulle, ou trou d'enregistrement) ?
+    def stopped?(i)
+      @moving&.[](i) == false || time[i] - time[i - 1] >= PAUSE_MIN_S || speed(i) < STOP_SPEED
+    end
+
+    def point(i)
+      p = @latlng && @latlng[i]
+      p.is_a?(Array) && p.size == 2 && p[0] && p[1] ? p : nil
+    end
+
+    private
+
+    def fill(values)
+      last = values.find { |v| !v.nil? } || 0
+      values.map { |v| v.nil? ? last : (last = v) }
+    end
+  end
+
+  # Zigzag sur l'altitude : [début, fin] de chaque pente (descente, ou montée en miroir).
+  def ranges(s, descending:, from: 0, to: s.size - 1)
+    sign = descending ? 1 : -1
+    min = descending ? MIN_DROP_M : MIN_LIFT_M
+    h = ->(i) { s.alt[i] * sign }
+    out = []
+    hi = lo = from
+    ((from + 1)..to).each do |i|
+      lo = i if h.call(i) < h.call(lo)
+      if h.call(hi) - h.call(lo) >= min
+        if h.call(i) - h.call(lo) > REVERSAL_M || s.time[i] - s.time[lo] > EXTREME_TIMEOUT_S
+          out << [ hi, lo ]
+          hi = lo = i
+        end
+      elsif h.call(i) > h.call(hi)
+        hi = lo = i
+      end
+    end
+    out << [ hi, lo ] if h.call(hi) - h.call(lo) >= min
+    out
+  end
+
+  def split_at_long_stops(s, range)
+    top, bottom = range
+    out = []
+    from = top
+    stop_start = nil
+    stop_end = top
+    close = lambda do
+      if stop_start && s.time[stop_end] - s.time[stop_start] > SPLIT_STOP_S
+        out << [ from, stop_start ]
+        from = stop_end
+      end
+      stop_start = nil
+    end
+    ((top + 1)..bottom).each do |i|
+      next unless s.stopped?(i)
+
+      close.call if stop_start && s.dist[i - 1] - s.dist[stop_end] > SPLIT_STOP_MOVE_M
+      stop_start ||= i - 1
+      stop_end = i
+    end
+    close.call
+    out << [ from, bottom ]
+  end
+
+  # Rogne l'attente aux deux bouts.
+  def trim(s, first, last, descending:)
+    sign = descending ? 1 : -1
+    h = ->(i) { s.alt[i] * sign }
+    start = first
+    finish = last
+    (first..last).each { |i| start = i if h.call(i) >= h.call(first) - TRIM_ALT_M }
+    finish = (start..last).find { |i| h.call(i) <= h.call(last) + TRIM_ALT_M } || last
+    start += 1 while start < finish && s.speed(start + 1) < STOP_SPEED
+    finish -= 1 while finish > start && s.speed(finish) < STOP_SPEED
+    [ start, finish ]
+  end
+
+  def run(s, top, bottom)
+    start, finish = trim(s, top, bottom, descending: true)
+    drop = s.alt[start] - s.alt[finish]
+    return nil if drop < MIN_DROP_M / 2
+
+    pauses = paused = paused_m = stop_s = stop_m = 0
+    max = 0
+    min = nil
+    window = start
+    ((start + 1)..finish).each do |i|
+      stopped = s.stopped?(i)
+      if stopped
+        stop_s += s.time[i] - s.time[i - 1]
+        stop_m += s.dist[i] - s.dist[i - 1]
+        window = i
+      end
+      if !stopped || i == finish
+        if stop_s >= PAUSE_MIN_S
+          pauses += 1
+          paused += stop_s
+          paused_m += stop_m
+        end
+        stop_s = stop_m = 0
+      end
+      max = [ max, s.speed(i) ].max
+      window += 1 while s.time[i] - s.time[window + 1].to_i >= MIN_SPEED_WINDOW_S && window + 1 < i
+      span = s.time[i] - s.time[window]
+      next if span < MIN_SPEED_WINDOW_S
+
+      v = (s.dist[i] - s.dist[window]).to_f / span
+      min = v if min.nil? || v < min
+    end
+    return nil if max < MIN_PEAK_SPEED
+
+    duration = s.time[finish] - s.time[start]
+    distance = s.dist[finish] - s.dist[start]
+    skiing = duration - paused
+    {
+      "startIdx" => start, "endIdx" => finish, "duration" => duration, "distance" => distance.round,
+      "drop" => drop.round, "avgSpeed" => skiing.positive? ? ((distance - paused_m).to_f / skiing).round(2) : nil,
+      "maxSpeed" => max.round(2), "minSpeed" => min&.round(2), "turns" => turns(s, start, finish),
+      "pauses" => pauses, "pausedSeconds" => paused,
+      "avgGrade" => distance.positive? ? (drop.to_f / distance * 100).round(1) : nil,
+      "maxGrade" => max_grade(s, start, finish),
+      "start" => s.point(start), "end" => s.point(finish)
+    }
+  end
+
+  # Passage le plus raide, mesuré sur au moins GRADE_WINDOW_M.
+  def max_grade(s, start, finish)
+    best = nil
+    j = start
+    (start..finish).each do |i|
+      j += 1 while j < finish && s.dist[j] - s.dist[i] < GRADE_WINDOW_M
+      length = s.dist[j] - s.dist[i]
+      break if length < GRADE_WINDOW_M
+
+      grade = (s.alt[i] - s.alt[j]).to_f / length * 100
+      best = grade if best.nil? || grade > best
+    end
+    best&.round(1)
+  end
+
+  # Changements de direction d'au moins TURN_SWING_DEG : avec un point GPS par seconde, seuls
+  # les virages larges se voient, la godille serrée passe inaperçue.
+  def turns(s, start, finish)
+    anchor = s.point(start)
+    return nil unless anchor
+
+    heading = nil
+    total = extreme = 0.0
+    direction = count = 0
+    ((start + 1)..finish).each do |i|
+      p = s.point(i)
+      next unless p
+      next (anchor = p) if s.speed(i) < TURN_MIN_SPEED
+
+      dx, dy = offset(anchor, p)
+      next if Math.hypot(dx, dy) < TURN_MIN_STEP_M
+
+      anchor = p
+      bearing = Math.atan2(dx, dy) * 180 / Math::PI
+      next (heading = bearing) unless heading
+
+      total += ((bearing - heading + 540) % 360) - 180
+      heading = bearing
+      if direction.zero?
+        next if total.abs < TURN_SWING_DEG
+
+        direction = total <=> 0
+        extreme = total
+        count = 1
+      elsif (total - extreme) * direction > 0
+        extreme = total
+      elsif (extreme - total) * direction >= TURN_SWING_DEG
+        direction = -direction
+        extreme = total
+        count += 1
+      end
+    end
+    count
+  end
+
+  # Remontées : les montées des intervalles entre deux descentes.
+  def lifts(s, runs, index)
+    gaps = []
+    from = 0
+    runs.each do |r|
+      gaps << [ from, r["startIdx"] ]
+      from = r["endIdx"]
+    end
+    gaps << [ from, s.size - 1 ]
+
+    gaps.flat_map do |a, b|
+      next [] if b - a < 2
+
+      ranges(s, descending: false, from: a, to: b).filter_map do |bottom, top|
+        start, finish = trim(s, bottom, top, descending: false)
+        lift(s, start, finish, index) if s.alt[finish] - s.alt[start] >= MIN_LIFT_M / 2
+      end
+    end
+  end
+
+  def lift(s, start, finish, index)
+    matched = matches(s, start, finish, index, "lift", LIFT_DIST_M)
+    {
+      "startIdx" => start, "endIdx" => finish, "duration" => s.time[finish] - s.time[start],
+      "gain" => (s.alt[finish] - s.alt[start]).round,
+      "ways" => keep_significant(matched).map { |w| { "name" => w["name"], "type" => w["kind"] } }
+    }
+  end
+
+  # Descente en cabine : presque tout le temps sur un même câble, sans virer ni aller vite.
+  def gondola(s, run, index)
+    return false unless index
+    return false if run["maxSpeed"] > GONDOLA_MAX_SPEED || run["turns"].to_i > GONDOLA_MAX_TURNS
+
+    matched = matches(s, run["startIdx"], run["endIdx"], index, "lift", GONDOLA_DIST_M)
+    top = matched.compact.tally.values.max.to_i
+    matched.any? && top >= matched.size * GONDOLA_SHARE
+  end
+
+  def pistes(s, run, index)
+    matched = matches(s, run["startIdx"], run["endIdx"], index, "piste", PISTE_DIST_M)
+    found = keep_significant(matched)
+            .map { |w| { "name" => w["name"], "ref" => w["ref"], "difficulty" => w["kind"] } }
+            .uniq
+    # Un tronçon sans nom n'apporte rien à côté d'une piste nommée de même couleur.
+    named = found.select { |p| p["name"] || p["ref"] }.map { |p| p["difficulty"] }
+    found.reject { |p| !p["name"] && !p["ref"] && named.include?(p["difficulty"]) }
+  end
+
+  # Voies qui couvrent une part notable du tronçon, dans l'ordre où on les rencontre.
+  def keep_significant(matched)
+    counts = matched.compact.tally
+    total = counts.values.sum
+    counts.keys.select { |w| counts[w] >= [ 4, total * 0.15 ].max }
+  end
+
+  # Voie la plus proche de chaque point (un sur deux), nil hors de portée.
+  def matches(s, start, finish, index, category, max_m)
+    return [] unless index
+
+    start.step(finish, 2).filter_map { |i| s.point(i) }.map do |p|
+      cell = [ (p[0] / CELL_DEG).floor, (p[1] / CELL_DEG).floor ]
+      best = nil
+      best_d = max_m
+      (-1..1).each do |dy|
+        (-1..1).each do |dx|
+          index[[ category, cell[0] + dy, cell[1] + dx ]]&.each do |way, a, b|
+            d = segment_distance(p, a, b)
+            next if d > best_d
+
+            best = way
+            best_d = d
+          end
+        end
+      end
+      best
+    end
+  end
+
+  # Grille des segments de voies autour de la sortie. nil sans catalogue (pas encore importé).
+  def way_index(s)
+    points = (0...s.size).filter_map { |i| s.point(i) }
+    return nil if points.empty?
+
+    lats, lngs = points.transpose
+    rows = SkiWay.overlapping(lats.min, lngs.min, lats.max, lngs.max)
+                 .pluck(:category, :kind, :name, :ref, :coords)
+    return nil if rows.empty? && !SkiWay.exists?
+
+    rows.each_with_object({}) do |(category, kind, name, ref, coords), index|
+      way = { "kind" => kind, "name" => name.presence, "ref" => ref.presence }
+      JSON.parse(coords).each_cons(2) do |(alng, alat), (blng, blat)|
+        a = [ alat, alng ]
+        b = [ blat, blng ]
+        rows_range = Range.new(*[ alat, blat ].minmax.map { |v| (v / CELL_DEG).floor })
+        cols_range = Range.new(*[ alng, blng ].minmax.map { |v| (v / CELL_DEG).floor })
+        rows_range.each do |y|
+          cols_range.each { |x| (index[[ category, y, x ]] ||= []) << [ way, a, b ] }
+        end
+      end
+    end
+  rescue ActiveRecord::StatementInvalid, ActiveRecord::ConnectionNotEstablished
+    nil
+  end
+
+  # Écart en mètres (est, nord) de `a` à `b`, points [lat, lng].
+  def offset(a, b)
+    [ (b[1] - a[1]) * 111_320 * Math.cos(a[0] * Math::PI / 180), (b[0] - a[0]) * 111_320 ]
+  end
+
+  def segment_distance(p, a, b)
+    ax, ay = offset(p, a)
+    bx, by = offset(p, b)
+    dx = bx - ax
+    dy = by - ay
+    length = dx * dx + dy * dy
+    t = length.zero? ? 0 : (-(ax * dx + ay * dy) / length).clamp(0, 1)
+    Math.hypot(ax + t * dx, ay + t * dy)
+  end
+end

@@ -31,6 +31,7 @@ import type { LngLat, Climb } from '../routeHelpers'
 import { sportPreferences, userPreferences, routeProfileForSport, turnAnomalyDiameterForSport, mapStyleChain, persistAutoSwitch } from '../userPreferences'
 import { repairAgainstTrack } from '../routeRepair'
 import { buildTooltipHtml } from '../activityTooltip'
+import type { SkiReport } from '../skiRuns'
 import { overlayTrackStore, OVERLAY_TRACK_COLOR } from '../stores/overlayTrackStore'
 
 const props = defineProps({
@@ -45,6 +46,8 @@ const props = defineProps({
   // plutôt que redétectées à chaque réinstallation des marqueurs.
   climbs: { type: Array as PropType<Climb[]>, default: () => [] },
   photos: { type: Array as PropType<PhotoLike[]>, default: () => [] },
+  // Descentes et remontées d'une sortie de ski alpin / snowboard (sinon null).
+  ski: { type: Object as PropType<SkiReport['analysis'] | null>, default: null },
   // Current cross-component selection — { startIdx, endIdx } | null.
   selection: { type: Object, default: null },
   // Prévisualisation venue d'un panneau frère (survol d'une ligne de l'onglet
@@ -463,6 +466,71 @@ function buildZonedSegments(
   return features
 }
 
+// ─── Ski : descentes en couleur, remontées en gris, départs numérotés ───────
+// Une sortie de ski s'ouvre sur ce mode sans toucher à la préférence mémorisée des
+// autres activités : un choix fait ici ne vaut que pour la page.
+const skiColorMode = ref<ActivityColorMode>('runs')
+const hasRuns = computed(() => !!props.ski?.runs.length && hasLatLngStream.value)
+const colorMode = computed<ActivityColorMode>(() => (hasRuns.value ? skiColorMode.value : state.colorMode))
+
+const SKI_RUN_COLOR = '#d6336c'
+const SKI_LIFT_COLOR = '#6c757d'
+const SKI_OTHER_COLOR = '#ced4da'
+
+function buildSkiSegments(coords: LngLat[], streamIdx: number[]): any[] {
+  const ski = props.ski
+  if (!ski || coords.length < 2 || streamIdx.length !== coords.length) return []
+  const kindAt = (i: number) => (ski.runs.some((r) => i >= r.startIdx && i < r.endIdx) ? 'run'
+    : ski.lifts.some((l) => i >= l.startIdx && i < l.endIdx) ? 'lift' : 'other')
+  const features: any[] = []
+  const push = (line: LngLat[], kind: string) => features.push({
+    type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind },
+  })
+  let line = [coords[0]]
+  let kind = kindAt(streamIdx[0])
+  for (let k = 1; k < coords.length; k++) {
+    line.push(coords[k])
+    const next = k < coords.length - 1 ? kindAt(streamIdx[k]) : kind
+    if (next !== kind) {
+      push(line, kind)
+      line = [coords[k]]
+      kind = next
+    }
+  }
+  if (line.length >= 2) push(line, kind)
+  return features
+}
+
+const runMarkers: any[] = []
+function installRunMarkers() {
+  runMarkers.splice(0).forEach((m) => m.remove())
+  const latlng = props.streams?.latlng?.data
+  if (!mapInstance || !_maplibregl || colorMode.value !== 'runs' || !latlng) return
+  for (const run of props.ski?.runs ?? []) {
+    const pt = latlng[run.startIdx]
+    if (!pt) continue
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'activity-run-marker'
+    el.textContent = String(run.index)
+    el.title = `${t('strava.stats.runs_title')} ${run.index} · −${run.drop} m`
+    el.addEventListener('mousedown', (ev) => ev.stopPropagation())
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      suppressSelectionFit = true
+      emit('select-segment', run.startIdx, run.endIdx)
+      fitMapToSegment(run.startIdx, run.endIdx)
+    })
+    runMarkers.push(new _maplibregl.Marker({ element: el }).setLngLat([pt[1], pt[0]]).addTo(mapInstance))
+  }
+}
+
+watch(() => props.ski, () => {
+  if (!mapInstance) return
+  reinstallRouteColorLayers()
+  installRunMarkers()
+})
+
 // Adds the route geometry / arrows / selection overlay to the current style.
 // Safe to call after a setStyle() swap because all layers/sources belong to
 // the style and are wiped when the style changes.
@@ -487,7 +555,7 @@ function installRouteLayers() {
   // buildGradedSegments / buildZonedSegments.
   let coloredSegments: any[] = []
   let colorExpression: any = ROUTE_COLOR
-  if (state.colorMode === 'grade') {
+  if (colorMode.value === 'grade') {
     // Pente lissée depuis l'altitude (fenêtre du profil), comme le créateur d'itinéraire —
     // le stream `grade_smooth` de Strava (lissage maison) n'est volontairement pas utilisé.
     const segments = buildGradedSegments(dispCoords, altitudes, distances)
@@ -495,23 +563,29 @@ function installRouteLayers() {
       coloredSegments = segments
       colorExpression = gradePaintExpression()
     }
-  } else if (state.colorMode === 'hr') {
+  } else if (colorMode.value === 'hr') {
     const segments = buildZonedSegments(dispCoords, heartrates, distances, zonesData.value?.lthr, HR_ZONES)
     if (segments.length > 0) {
       coloredSegments = segments
       colorExpression = intensityPaintExpression(HR_ZONES)
     }
-  } else if (state.colorMode === 'power') {
+  } else if (colorMode.value === 'power') {
     const segments = buildZonedSegments(dispCoords, watts, distances, zonesData.value?.ftp, POWER_ZONES)
     if (segments.length > 0) {
       coloredSegments = segments
       colorExpression = intensityPaintExpression(POWER_ZONES)
     }
-  } else if (state.colorMode === 'explored' && hasLatLngStream.value) {
+  } else if (colorMode.value === 'explored' && hasLatLngStream.value) {
     const segments = buildExploredSegments(dispCoords, streamIdx, props.newRanges as [number, number][])
     if (segments.length > 0) {
       coloredSegments = segments
       colorExpression = exploredPaintExpression()
+    }
+  } else if (colorMode.value === 'runs') {
+    const segments = buildSkiSegments(dispCoords, streamIdx)
+    if (segments.length > 0) {
+      coloredSegments = segments
+      colorExpression = ['match', ['get', 'kind'], 'run', SKI_RUN_COLOR, 'lift', SKI_LIFT_COLOR, SKI_OTHER_COLOR]
     }
   }
   const hasColoredSegments = coloredSegments.length > 0
@@ -1239,9 +1313,11 @@ function showCoordPopup(lng: number, lat: number, onRoute: boolean) {
 // d'un flux différent (heartrate/watts) — la source géométrique elle-même change selon
 // le mode. On reconstruit donc route/route-graded plutôt que de changer juste la couleur.
 function setColorMode(mode: ActivityColorMode) {
-  if (state.colorMode === mode) return
-  state.colorMode = mode
+  if (colorMode.value === mode) return
+  if (hasRuns.value) skiColorMode.value = mode
+  else state.colorMode = mode
   reinstallRouteColorLayers()
+  installRunMarkers()
 }
 
 function toggleMap3D() {
@@ -1307,6 +1383,7 @@ async function renderMap() {
     installRouteLayers()
     if (hasLatLngStream.value) installMapHandles(maplibregl)
     installClimbMarkers(maplibregl)
+    installRunMarkers()
     installPhotoMarkers(maplibregl)
     installMapHoverTooltip()
     mapInstance.on('moveend', scheduleCoverageProbe)
@@ -1341,6 +1418,7 @@ function redrawRouteWithStreams() {
     reinstallRouteColorLayers()
     if (hasLatLngStream.value && !markerA) installMapHandles(_maplibregl)
     installClimbMarkers(_maplibregl)
+    installRunMarkers()
   }
   if (map.isStyleLoaded()) reinstall()
   else map.once('style.load', reinstall)
@@ -1463,7 +1541,7 @@ watch(state, () => state.save(), { deep: true })
 // ActivityCharts colore le profil d'altitude par pente en même temps que la carte. Le
 // graphique ne sait colorer que par pente : les modes zone FC/puissance équivalent pour
 // lui à « désactivé ».
-watch(() => state.colorMode, (v) => emit('update:showGrade', v === 'grade'), { immediate: true })
+watch(colorMode, (v) => emit('update:showGrade', v === 'grade'), { immediate: true })
 
 // Les zones FC/puissance arrivent après coup (fetch indépendant, cf. fetchZones) : si le
 // mode choisi en dépend, on redessine dès qu'elles atterrissent (avant ça, la carte
@@ -1620,7 +1698,8 @@ onBeforeUnmount(() => {
           <!-- Groupe 2 : coloration du tracé -->
           <ColorModeDropdown
             class="map-dropdown-btn"
-            :model-value="state.colorMode"
+            :model-value="colorMode"
+            :has-runs="hasRuns"
             :has-hr="hasHrZones"
             :has-power="hasPowerZones"
             :has-explored="hasLatLngStream && newRanges.length > 0"
@@ -1865,6 +1944,19 @@ onBeforeUnmount(() => {
 <style>
 /* DOM markers + the route hover cursor are created via document.createElement,
    so they live outside Vue's scoped CSS. Keep these rules global. */
+.activity-run-marker {
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.3rem;
+  border-radius: 0.75rem;
+  border: 2px solid #fff;
+  background: #d6336c;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
 .activity-climb-marker {
   display: inline-flex;
   align-items: center;

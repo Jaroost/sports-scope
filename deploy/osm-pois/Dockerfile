@@ -23,8 +23,9 @@ COPY forest_classes.py /forest_classes.py
 COPY sync_status.sh /sync_status.sh
 COPY ski.sh /ski.sh
 COPY ski_segments.py /ski_segments.py
+COPY ski_ways.py /ski_ways.py
 COPY closures_segments.py /closures_segments.py
-RUN chmod +x /sync.sh /extract.py /forest.sh /forest_classes.py /ski.sh /ski_segments.py /closures_segments.py /sync_status.sh && mkdir -p /data /forest
+RUN chmod +x /sync.sh /extract.py /forest.sh /forest_classes.py /ski.sh /ski_segments.py /ski_ways.py /closures_segments.py /sync_status.sh && mkdir -p /data /forest
 
 ENV OSM_POI_SYNC_INTERVAL=604800
 

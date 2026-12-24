@@ -1,0 +1,202 @@
+<script setup lang="ts">
+// Section « Descentes » d'une sortie de ski alpin / snowboard : répartition de la journée,
+// une ligne par descente, la même descente les autres fois, et le bilan par saison.
+import { computed, type PropType } from 'vue'
+import { t } from '../i18n'
+import { formatHMS, formatKm } from '../activityHelpers'
+import { kmh, pisteColor, pisteLabel, type SkiPass, type SkiReport, type SkiRun } from '../skiRuns'
+
+const props = defineProps({
+  report: { type: Object as PropType<SkiReport>, required: true },
+  selection: { type: Object, default: null },
+})
+const emit = defineEmits(['select-segment'])
+
+const lang = (typeof document !== 'undefined' && document.documentElement.lang) || ''
+const localePrefix = lang ? `/${lang}` : ''
+
+const runs = computed(() => props.report.analysis.runs)
+const totals = computed(() => props.report.analysis.totals)
+const hasTurns = computed(() => runs.value.some((r) => r.turns != null))
+const hasPistes = computed(() => runs.value.some((r) => r.pistes.length > 0))
+
+const shares = computed(() => {
+  const { elapsed, skiing, lift, other } = totals.value
+  return [
+    { key: 'skiing', value: skiing, color: 'bg-primary' },
+    { key: 'lift', value: lift, color: 'bg-secondary' },
+    { key: 'other', value: other, color: 'bg-warning' },
+  ].map((s) => ({ ...s, pct: elapsed > 0 ? (s.value / elapsed) * 100 : 0 }))
+})
+
+function isSelected(r: SkiRun): boolean {
+  const s = props.selection as { startIdx: number; endIdx: number } | null
+  return !!s && s.startIdx === r.startIdx && s.endIdx === r.endIdx
+}
+function select(r: SkiRun) { emit('select-segment', r.startIdx, r.endIdx) }
+
+// La descente sélectionnée, comparée à ses autres passages (même départ, même arrivée).
+const compared = computed(() => {
+  const run = runs.value.find(isSelected)
+  const passes = run ? props.report.history[String(run.index)] : null
+  return run && passes ? { run, passes } : null
+})
+
+function activityHref(a: { source: string; id: string }): string {
+  return `${localePrefix}${a.source === 'imported' ? '/imported_activities' : '/activities'}/${a.id}`
+}
+function passDate(p: SkiPass): string {
+  return p.date ? new Date(p.date).toLocaleDateString(lang || undefined) : '–'
+}
+</script>
+
+<template>
+  <div class="stats-section stats-block">
+    <h4 class="h6 mb-2 d-flex align-items-center gap-2">
+      <i class="fa-solid fa-person-skiing text-primary" aria-hidden="true"></i>
+      <span>{{ t('strava.stats.runs_title') }}</span>
+      <i class="fa-regular fa-circle-question text-muted" :title="t('strava.stats.runs_hint')" aria-hidden="true"></i>
+    </h4>
+
+    <div class="progress-stacked mb-1" style="height: 0.6rem;">
+      <div v-for="s in shares" :key="s.key" class="progress" :style="{ width: `${s.pct}%`, height: '0.6rem' }">
+        <div class="progress-bar" :class="s.color"></div>
+      </div>
+    </div>
+    <p class="small mb-2">
+      <span v-for="s in shares" :key="s.key" class="me-3 text-nowrap">
+        <span class="d-inline-block rounded-circle me-1" :class="s.color" style="width: 0.6rem; height: 0.6rem;"></span>
+        {{ t(`strava.stats.runs_share_${s.key}`) }} <strong>{{ formatHMS(s.value) }}</strong>
+        <span class="text-muted">({{ Math.round(s.pct) }} %)</span>
+      </span>
+    </p>
+    <p class="small text-muted mb-2">
+      {{ t('strava.stats.runs_count') }} : <strong>{{ totals.runs }}</strong>
+      · D− {{ Math.round(totals.drop) }} m
+      · {{ formatKm(totals.distance) }}
+      · max {{ kmh(totals.maxSpeed) }} km/h
+    </p>
+
+    <div class="table-responsive stats-table-scroll">
+      <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th v-if="hasPistes">{{ t('strava.stats.runs_col_piste') }}</th>
+            <th>{{ t('strava.stats.col_time') }}</th>
+            <th>{{ t('strava.stats.runs_col_drop') }}</th>
+            <th>{{ t('strava.stats.seg_distance') }}</th>
+            <th>{{ t('strava.stats.runs_col_avg') }}</th>
+            <th>{{ t('strava.stats.runs_col_max') }}</th>
+            <th>{{ t('strava.stats.runs_col_min') }}</th>
+            <th>{{ t('strava.stats.runs_col_grade') }}</th>
+            <th v-if="hasTurns">{{ t('strava.stats.runs_col_turns') }}</th>
+            <th>{{ t('strava.stats.runs_col_pauses') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="r in runs"
+            :key="r.index"
+            class="climb-row"
+            :class="{ 'climb-row-active': isSelected(r) }"
+            role="button"
+            tabindex="0"
+            :title="t('strava.stats.runs_click')"
+            :aria-pressed="isSelected(r)"
+            @click="select(r)"
+            @keydown.enter.prevent="select(r)"
+            @keydown.space.prevent="select(r)"
+          >
+            <td>{{ r.index }}</td>
+            <td v-if="hasPistes">
+              <span v-for="(p, i) in r.pistes" :key="i" class="me-2">
+                <span
+                  class="d-inline-block rounded-circle border me-1"
+                  :style="{ background: pisteColor(p.difficulty), width: '0.65rem', height: '0.65rem' }"
+                  :title="p.difficulty ? t(`strava.stats.piste_${p.difficulty}`) : ''"
+                ></span>{{ pisteLabel(p) }}
+              </span>
+            </td>
+            <td>{{ formatHMS(r.duration) }}</td>
+            <td>{{ r.drop }} m</td>
+            <td>{{ formatKm(r.distance) }}</td>
+            <td>{{ kmh(r.avgSpeed) }}</td>
+            <td>{{ kmh(r.maxSpeed) }}</td>
+            <td>{{ kmh(r.minSpeed) }}</td>
+            <td>
+              {{ r.avgGrade != null ? `${Math.round(r.avgGrade)} %` : '–' }}
+              <span v-if="r.maxGrade != null" class="text-muted small">(max {{ Math.round(r.maxGrade) }} %)</span>
+            </td>
+            <td v-if="hasTurns">{{ r.turns != null ? `≈ ${r.turns}` : '–' }}</td>
+            <td>{{ r.pauses }}<span v-if="r.pauses" class="text-muted small"> ({{ formatHMS(r.pausedSeconds) }})</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <template v-if="compared">
+      <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.runs_compare', { index: compared.run.index }) }}</h5>
+      <div class="table-responsive stats-table-scroll">
+        <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
+          <thead>
+            <tr>
+              <th>{{ t('strava.stats.runs_col_date') }}</th>
+              <th>#</th>
+              <th>{{ t('strava.stats.col_time') }}</th>
+              <th>{{ t('strava.stats.runs_col_avg') }}</th>
+              <th>{{ t('strava.stats.runs_col_max') }}</th>
+              <th>{{ t('strava.stats.runs_col_pauses') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in compared.passes" :key="`${p.source}-${p.id}-${p.index}`" :class="{ 'table-active': p.current }">
+              <td>
+                <a v-if="!p.current" :href="activityHref(p)">{{ passDate(p) }}</a>
+                <strong v-else>{{ passDate(p) }}</strong>
+              </td>
+              <td>{{ p.index }}</td>
+              <td>{{ formatHMS(p.duration) }}</td>
+              <td>{{ kmh(p.avgSpeed) }}</td>
+              <td>{{ kmh(p.maxSpeed) }}</td>
+              <td>{{ p.pausedSeconds ? formatHMS(p.pausedSeconds) : '–' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <template v-if="report.seasons.length">
+      <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.season_title') }}</h5>
+      <div class="table-responsive">
+        <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
+          <thead>
+            <tr>
+              <th>{{ t('strava.stats.season_col') }}</th>
+              <th>{{ t('strava.stats.season_days') }}</th>
+              <th>{{ t('strava.stats.runs_title') }}</th>
+              <th>{{ t('strava.stats.runs_col_drop') }}</th>
+              <th>{{ t('strava.stats.seg_distance') }}</th>
+              <th>{{ t('strava.stats.runs_share_skiing') }}</th>
+              <th>{{ t('strava.stats.runs_col_max') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in report.seasons" :key="s.season" :class="{ 'table-active': s.season === report.season }">
+              <td>{{ s.season }}</td>
+              <td>{{ s.days }}</td>
+              <td>{{ s.runs }}</td>
+              <td>{{ Math.round(s.drop) }} m</td>
+              <td>{{ formatKm(s.distance) }}</td>
+              <td>{{ formatHMS(s.skiing) }}</td>
+              <td><a :href="activityHref(s.maxSpeedActivity)">{{ kmh(s.maxSpeed) }}</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="report.missing" class="small text-muted mt-1 mb-0">
+        {{ t('strava.stats.season_missing', { count: report.missing }) }}
+      </p>
+    </template>
+  </div>
+</template>

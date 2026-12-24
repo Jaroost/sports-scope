@@ -116,6 +116,9 @@ en:
       axis: "Power (W)"
       duration: "Duration"
       click_hint: "Click a point to open the activity"
+    run_bests:
+      title: "Best times"
+      hint: "Fastest stretch within an outing, stops included. Only outings whose detailed data has been fetched count (open a Strava activity to add it)."
     downhill:
       title: "Alpine skiing and snowboarding"
       day_drop: "Biggest day (vertical skied)"

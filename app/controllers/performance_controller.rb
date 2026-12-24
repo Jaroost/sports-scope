@@ -6,8 +6,9 @@ class PerformanceController < ApplicationController
 
   # GET /api/performance
   def show
-    # Meilleurs temps des sorties antérieures à leur calcul (quelques natations au plus).
+    # Meilleurs temps des sorties antérieures à leur calcul (lourd la première fois seulement).
     SwimMetrics.backfill(current_user)
+    RunMetrics.backfill(current_user)
     render json: PerformanceRecords.for_user(current_user, performance_filters)
   end
 

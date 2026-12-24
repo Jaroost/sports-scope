@@ -8,7 +8,7 @@ import FtpPanel from './FtpPanel.vue'
 import SwimPerformance, { type SwimGroup } from './SwimPerformance.vue'
 import { formatPace100 } from '../swim'
 import SkiPerformance, { type DownhillGroup } from './SkiPerformance.vue'
-import { formatPace } from '../activityHelpers'
+import { formatHMS, formatPace } from '../activityHelpers'
 import LthrPanel from './LthrPanel.vue'
 import TrainingLoadPanel from './TrainingLoadPanel.vue'
 
@@ -68,6 +68,7 @@ interface SportGroup {
   peak_power: Record<string, PeakEntry>
   swim?: SwimGroup
   downhill?: DownhillGroup | null
+  run_bests?: { distance: number; seconds: number; activity: ActivityRef }[]
 }
 interface Payload {
   sports: { key: string; count: number }[]
@@ -924,7 +925,7 @@ onBeforeUnmount(() => {
                 </td>
                 <td class="text-end">{{ row.count }}</td>
                 <td class="text-end">{{ formatDistanceKm(row.distance_m) }}</td>
-                <td class="text-end">{{ Math.round(row.elevation).toLocaleString() }} m</td>
+                <td class="text-end">{{ row.key === 'swimming' ? '–' : `${Math.round(row.elevation).toLocaleString()} m` }}</td>
                 <td class="text-end">{{ formatDuration(row.moving_time_s) }}</td>
               </tr>
             </tbody>
@@ -958,6 +959,29 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <p v-else class="text-muted">{{ t('performance.no_records') }}</p>
+
+      <!-- Course : meilleurs temps par distance -->
+      <template v-if="selectedSport === 'running' && group.run_bests">
+        <h2 class="h5 d-flex align-items-center gap-2 mb-3">
+          <i class="fa-solid fa-stopwatch text-warning" aria-hidden="true"></i>
+          <span>{{ t('performance.run_bests.title') }}</span>
+        </h2>
+        <div class="card shadow-sm border-0 mb-4">
+          <div class="card-body">
+            <table v-if="group.run_bests.length" class="table table-sm mb-2 align-middle">
+              <tbody>
+                <tr v-for="b in group.run_bests" :key="b.distance">
+                  <td>{{ b.distance / 1000 }} km</td>
+                  <td class="fw-semibold"><a :href="activityHref(b.activity)">{{ formatHMS(b.seconds) }}</a></td>
+                  <td>{{ formatValue('pace', b.distance / b.seconds) }}</td>
+                  <td class="text-muted small text-end">{{ formatDate(b.activity.started_at) }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="text-muted small mb-0">{{ t('performance.run_bests.hint') }}</p>
+          </div>
+        </div>
+      </template>
 
       <SwimPerformance v-if="selectedSport === 'swimming' && group.swim" :swim="group.swim" @css-saved="fetchData" />
       <SkiPerformance v-if="selectedSport === 'ski' && group.downhill" :downhill="group.downhill" />

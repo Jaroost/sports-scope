@@ -43,7 +43,7 @@ module SwimMetrics
   # Plus court temps pour couvrir `target` mètres (deux pointeurs). Le départ est pris
   # sur le dernier échantillon encore à `target` de l'arrivée, puis interpolé : sans ça
   # un échantillonnage espacé (Strava) rallongerait le temps.
-  def fastest(points, target)
+  def fastest(points, target, min_s_per_100 = MIN_S_PER_100)
     best = nil
     i = 0
     need = target - DISTANCE_SLACK_M
@@ -56,7 +56,7 @@ module SwimMetrics
       excess = d1 - d0 - target
       t0 += (nxt_t - t0) * excess.fdiv(nxt_d - d0) if excess.positive? && nxt_d > d0
       seconds = (t1 - t0).to_f
-      next if seconds < target * MIN_S_PER_100 / 100
+      next if seconds < target * min_s_per_100 / 100
 
       best = seconds if best.nil? || seconds < best
     end

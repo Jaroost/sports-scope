@@ -19,7 +19,7 @@ module PerformanceRecords
   SUMMARY_COLUMNS = %w[
     name started_at activity_type distance_m moving_time_s elapsed_time_s
     total_elevation_gain max_speed average_speed max_heartrate max_watts
-    average_watts max_cadence peak_powers new_distance_m swim_bests
+    average_watts max_cadence peak_powers new_distance_m swim_bests run_bests
   ].freeze
 
   # Regroupement des `activity_type` Strava/FIT hétérogènes en catégories de sport
@@ -86,7 +86,7 @@ module PerformanceRecords
     normalized = normalize_filters(filters)
     return compute_for_user(user, normalized) if normalized.any?
 
-    key = ['performance_records/v2', SkiAnalysis::VERSION, user.id,
+    key = ['performance_records/v3', SkiAnalysis::VERSION, user.id,
            UserActivities.data_version(user.id)].join('/')
     Rails.cache.fetch(key, expires_in: CACHE_TTL) { compute_for_user(user, {}) }
   end
@@ -105,6 +105,7 @@ module PerformanceRecords
 
     by_sport = { 'all' => compute_group(rows, 'all') }
     groups.each { |key, rs| by_sport[key] = compute_group(rs, key) }
+    by_sport['running'][:run_bests] = run_bests(groups['running']) if groups['running']
     by_sport['swimming'] = swim_group(user, groups['swimming']) if groups['swimming']
     by_sport['ski'][:downhill] = downhill_group(user, groups['ski']) if groups['ski']
 
@@ -283,15 +284,23 @@ module PerformanceRecords
     }
   end
 
+  def run_bests(rows)
+    RunMetrics::DISTANCES.filter_map do |distance|
+      seconds, row = RunMetrics.best_in(rows, distance)
+      { distance: distance, seconds: seconds, activity: activity_ref(row) } if row
+    end
+  end
+
   # Ligne complétée des valeurs dérivées. En ski de piste le D+ est celui des
-  # remontées mécaniques : il ne compte ni dans les records ni dans les cumuls.
+  # remontées mécaniques et en natation il n'a pas de sens : il ne compte
+  # alors ni dans les records ni dans les cumuls.
   def sport_row(row)
     distance = numeric(row['distance_m']).to_f
     gain = numeric(row['total_elevation_gain']).to_f
     time = numeric(row['moving_time_s']).to_f
     downhill = SkiAnalysis.downhill?(row['activity_type'])
     row.merge(
-      'total_elevation_gain' => downhill ? nil : row['total_elevation_gain'],
+      'total_elevation_gain' => downhill || SwimMetrics.swim?(row['activity_type']) ? nil : row['total_elevation_gain'],
       'pace_speed' => (row['average_speed'] if distance >= PACE_MIN_DISTANCE_M),
       'ascent_rate' => (gain / time * 3600 if !downhill && gain >= ASCENT_MIN_GAIN_M && time >= ASCENT_MIN_TIME_S)
     )

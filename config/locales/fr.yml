@@ -116,6 +116,9 @@ fr:
       axis: "Puissance (W)"
       duration: "Durée"
       click_hint: "Cliquez un point pour ouvrir l'activité"
+    run_bests:
+      title: "Meilleurs temps"
+      hint: "Meilleur passage à l'intérieur d'une sortie, arrêts compris. Seules les sorties dont le détail a été récupéré comptent (ouvrez une sortie Strava pour l'ajouter)."
     downhill:
       title: "Ski de piste et snowboard"
       day_drop: "Plus grosse journée (dénivelé descendu)"

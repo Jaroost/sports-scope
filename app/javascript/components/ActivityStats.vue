@@ -35,6 +35,8 @@ const props = defineProps({
   globalVam: { type: Number, default: null },
   // Distance sur de nouvelles routes (jamais faites avant dans ce sport) : { newM, totalM }.
   explored: { type: Object as PropType<{ newM: number; totalM: number | null; hasRanges: boolean } | null>, default: null },
+  // Nom du terrain nouveau selon le sport (`newGround.ts`).
+  groundKind: { type: String, default: 'route' },
   // Surbrillance des nouvelles routes active sur la carte (état tenu par le parent).
   exploredActive: { type: Boolean, default: false },
   // Métriques d'entraînement de la sortie : NP / IF / TSS / VI (serveur + dérivé).
@@ -961,7 +963,7 @@ watch(
                     :tabindex="explored.hasRanges ? 0 : undefined"
                     :aria-pressed="explored.hasRanges ? exploredActive : undefined"
                     data-bs-toggle="tooltip" data-bs-html="true" data-bs-custom-class="stat-tooltip"
-                    :data-bs-title="t('strava.stats.new_roads_hint')"
+                    :data-bs-title="t('strava.stats.new_ground_hint', { title: t(`new_ground.${groundKind}.title`) })"
                     @click="explored.hasRanges && emit('toggle-explored')"
                     @keydown.enter.prevent="explored.hasRanges && emit('toggle-explored')"
                     @keydown.space.prevent="explored.hasRanges && emit('toggle-explored')"
@@ -969,7 +971,7 @@ watch(
                     <span class="stat-icon"><i class="fa-solid fa-compass" :class="exploredActive ? 'text-danger' : 'text-info'" aria-hidden="true"></i></span>
                     <div>
                       <div class="text-muted small">
-                        {{ t('strava.stats.new_roads') }}
+                        {{ t(`new_ground.${groundKind}.title`) }}
                         <span v-if="explored.totalM > 0" class="text-muted">· {{ Math.min(100, (explored.newM / explored.totalM) * 100).toFixed(0) }} %</span>
                       </div>
                       <strong>{{ formatKm(explored.newM) }}</strong>

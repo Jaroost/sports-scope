@@ -393,8 +393,14 @@ class StravaController < ApplicationController
   # NULL tombe donc dans « other », comme côté Ruby.
   def filter_by_sport_category(scope, category)
     if (keywords = SPORT_CATEGORY_KEYWORDS[category])
-      clauses = keywords.map { "COALESCE(strava_activities.activity_type, '') ILIKE ?" }
-      scope.where(clauses.join(' OR '), *keywords.map { |kw| "%#{kw}%" })
+      # Comme en Ruby, la première catégorie qui matche l'emporte : on écarte celles
+      # qui précèdent (« BackcountrySki » n'est pas dans « ski »).
+      earlier = SPORT_CATEGORY_KEYWORDS.keys.take_while { |key| key != category }
+                                       .flat_map { |key| SPORT_CATEGORY_KEYWORDS[key] }
+      matches = keywords.map { "COALESCE(strava_activities.activity_type, '') ILIKE ?" }
+      excluded = earlier.map { "COALESCE(strava_activities.activity_type, '') NOT ILIKE ?" }
+      clauses = [ "(#{matches.join(' OR ')})", *excluded ]
+      scope.where(clauses.join(' AND '), *(keywords + earlier).map { |kw| "%#{kw}%" })
     elsif category == 'other'
       all = SPORT_CATEGORY_KEYWORDS.values.flatten
       clauses = all.map { "COALESCE(strava_activities.activity_type, '') NOT ILIKE ?" }
@@ -569,6 +575,8 @@ class StravaController < ApplicationController
     extra = {}
     # Même raison que `summary_json` : l'id Strava voyage en chaîne (voir là-bas).
     extra['id'] = external_id.to_s if source == 'strava'
+    # Écartée des calculs : colonne, hors cache (bouton de la page d'activité).
+    extra['ignored'] = record.ignored if source == 'strava' && record
     # Distance sur de nouvelles routes (`ExploredDistance`) : colonne, hors cache.
     extra['new_distance_m'] = record.new_distance_m if record&.new_distance_m
     # Visibilité auprès des amis (null = défaut du compte) : colonne, hors cache.

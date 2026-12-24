@@ -31,6 +31,7 @@ module TrainingLoad
   # TSS/h ≈ IF² × 100 : vélo≈49, course≈56, ski≈30, rando≈25.
   ESTIMATED_IF = {
     'cycling' => 0.70, 'running' => 0.75, 'ski' => 0.55,
+    'skitour' => 0.55, 'nordic' => 0.55,
     'hiking' => 0.50, 'swimming' => 0.70, 'other' => 0.60
   }.freeze
 

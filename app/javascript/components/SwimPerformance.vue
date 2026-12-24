@@ -2,15 +2,13 @@
 export interface SwimGroup {
   bests: { distance: number; seconds: number; activity: { source: string; external_id: string; started_at: string | null } }[]
   css: { s_per_100: number; source: 'manual' | 'recent' | 'alltime' } | null
-  weekly: { start: string; distance_m: number; count: number }[]
-  monthly: { start: string; distance_m: number; count: number }[]
 }
 </script>
 
 <script setup lang="ts">
 // Onglet « Natation » de la page Performances : CSS (estimée ou saisie), meilleurs temps
-// en bassin et volume nagé.
-import { computed, ref, type PropType } from 'vue'
+// en bassin.
+import { ref, type PropType } from 'vue'
 import { t } from '../i18n'
 import { csrfToken } from '../csrf'
 import { formatHMS } from '../activityHelpers'
@@ -49,28 +47,6 @@ function submit() {
     return
   }
   void save(seconds)
-}
-
-const charts = computed(() => (['weekly', 'monthly'] as const).map((key) => {
-  const rows = props.swim[key]
-  const max = Math.max(1, ...rows.map((r) => r.distance_m))
-  return {
-    key,
-    max,
-    bars: rows.map((r) => ({
-      start: r.start,
-      height: (r.distance_m / max) * 100,
-      title: `${periodLabel(r.start, key)} · ${(r.distance_m / 1000).toFixed(1)} km · ${t('swim.perf.sessions', { count: r.count })}`,
-    })),
-    first: periodLabel(rows[0]?.start, key),
-    last: periodLabel(rows[rows.length - 1]?.start, key),
-  }
-}))
-
-function periodLabel(iso: string | undefined, key: 'weekly' | 'monthly'): string {
-  if (!iso) return ''
-  const date = new Date(`${iso}T00:00:00`)
-  return date.toLocaleDateString(lang || undefined, key === 'weekly' ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' })
 }
 
 function href(a: { source: string; external_id: string }): string {
@@ -119,33 +95,5 @@ function href(a: { source: string; external_id: string }): string {
       </div>
     </div>
 
-    <div v-for="chart in charts" :key="chart.key" class="col-12 col-lg-6">
-      <div class="card shadow-sm border-0 h-100">
-        <div class="card-body">
-          <h2 class="h5">{{ t(`swim.perf.${chart.key}_title`) }}</h2>
-          <div class="small text-muted">max {{ (chart.max / 1000).toFixed(1) }} km</div>
-          <div class="swim-volume">
-            <div v-for="b in chart.bars" :key="b.start" class="swim-volume-col" :title="b.title">
-              <div class="bg-primary rounded-top" :style="{ height: `${b.height}%` }"></div>
-            </div>
-          </div>
-          <div class="d-flex justify-content-between small text-muted"><span>{{ chart.first }}</span><span>{{ chart.last }}</span></div>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
-
-<style scoped>
-.swim-volume {
-  display: flex;
-  gap: 2px;
-  height: 7rem;
-}
-.swim-volume-col {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-</style>

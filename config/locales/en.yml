@@ -22,6 +22,27 @@ en:
     theme_light: "Light"
     theme_dark: "Dark"
     theme_auto: "Automatic (system)"
+  new_ground:
+    road:
+      title: "New roads"
+      record: "Most new roads in one outing"
+      color_mode: "Based on new roads"
+    path:
+      title: "New paths"
+      record: "Most new paths in one outing"
+      color_mode: "Based on new paths"
+    piste:
+      title: "New pistes"
+      record: "Most new pistes in one outing"
+      color_mode: "Based on new pistes"
+    tour:
+      title: "New tours"
+      record: "Most new terrain in one tour"
+      color_mode: "Based on new tours"
+    route:
+      title: "New ground"
+      record: "Most new ground in one outing"
+      color_mode: "Based on new ground"
   performance:
     title: "Performance analysis"
     intro: "Your records and totals across all activities (Strava and imported files)."
@@ -81,6 +102,8 @@ en:
       results: "%{count} / %{total}"
       none_match: "No activity matches the filters."
     sports:
+      skitour: "Ski touring"
+      nordic: "Cross-country skiing"
       all: "All"
       cycling: "Cycling"
       mtb: "MTB"
@@ -92,18 +115,15 @@ en:
       other: "Other"
     totals:
       average_pace: "Average pace"
-      climbed: "Elevation climbed"
       count: "Rides"
       distance: "Total distance"
       elevation: "Total elevation"
       time: "Total time"
-      new_roads: "New roads"
     records:
       best_pace: "Best average pace (3 km and up)"
       best_ascent_rate: "Best elevation gain per hour (whole outing)"
       title: "All-time records"
       longest_distance: "Longest ride"
-      most_new_distance: "Most new roads in one ride"
       longest_duration: "Longest duration"
       biggest_elevation: "Biggest climb"
       max_speed: "Top speed"
@@ -119,6 +139,14 @@ en:
     run_bests:
       title: "Best times"
       hint: "Fastest stretch within an outing, stops included. Only outings whose detailed data has been fetched count (open a Strava activity to add it)."
+    volume:
+      weekly_title: "Distance per week"
+      monthly_title: "Distance per month"
+      sessions: "%{count} outing(s)"
+    calendar:
+      title: "Activity calendar"
+      previous: "Previous month"
+      next: "Next month"
     downhill:
       title: "Alpine skiing and snowboarding"
       day_drop: "Biggest day (vertical skied)"
@@ -648,8 +676,7 @@ en:
       device: "Recording device"
       all_devices: "All devices"
       distance: "Distance (km)"
-      new_distance: "New roads (km)"
-      new_distance_hint: "Kilometres ridden on roads not covered by any earlier activity of the same sport."
+      new_distance_hint: "Kilometres where no earlier outing of the same sport had been."
       elevation: "Elevation (m)"
       duration: "Duration (min)"
       date: "Date"
@@ -763,7 +790,6 @@ en:
     color_mode_grade: "By grade"
     color_mode_hr: "By heart-rate zone"
     color_mode_power: "By power zone"
-    color_mode_explored: "Based on new roads"
     color_mode_runs: "Runs and lifts"
     color_mode_none: "Don't colour"
     surface_label: "Surface"
@@ -987,6 +1013,8 @@ en:
       elev_loss: "Elev. loss"
       avg_grade: "Avg grade"
     stats:
+      new_ground_hint: "<strong>%{title}</strong> — distance where you had never been in this sport (about 100 m tolerance around an earlier pass). Refreshed by “Recompute stats & thresholds”. Click to highlight it on the map."
+      new_ground_hint_short: "%{title}: distance and share of the outing never covered before in this sport."
       title: "Statistics"
       layout:
         customize: "Customize sections"
@@ -1006,9 +1034,6 @@ en:
       moving: "Moving time"
       elapsed: "Elapsed time"
       stopped: "Stopped"
-      new_roads: "New roads"
-      new_roads_hint: "<strong>New roads</strong> — distance on roads you had never done in this sport (about 100 m tolerance around an earlier pass). Refreshed by “Recompute stats & thresholds”. Click to highlight them on the map."
-      new_roads_hint_short: "New roads: distance and share of the activity on roads never done in this sport."
       stop_percent: "% stopped"
       vam_global: "Vertical ascent rate (global)"
       vam_hint: "<strong>Climbing speed</strong> — how many metres of ascent you gain per hour. The higher the number, the faster you climb."
@@ -3555,9 +3580,6 @@ en:
     perf:
       bests_title: "Best times (pool)"
       bests_empty: "No times yet: they come from pool sessions whose detailed data has been loaded."
-      weekly_title: "Distance per week"
-      monthly_title: "Distance per month"
-      sessions: "%{count} session(s)"
       css_title: "Critical swim speed (CSS)"
       css_help: "The swimming equivalent of FTP: the pace you can hold for a long time. Drives pace zones and training load (TSS). Classic test: an all-out 400 m then 200 m."
       css_label: "Enter my CSS (min:s per 100 m)"

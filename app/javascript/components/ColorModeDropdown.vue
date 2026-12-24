@@ -13,6 +13,7 @@ const props = defineProps({
   hasPower: { type: Boolean, default: false },
   // L'activité porte des tronçons sur de nouvelles routes (`new_ranges`).
   hasExplored: { type: Boolean, default: false },
+  groundKind: { type: String, default: 'route' },
   // Ski alpin / snowboard : descentes et remontées.
   hasRuns: { type: Boolean, default: false },
 })
@@ -110,7 +111,7 @@ useDismissOnOutside(() => rootEl.value, () => { internalOpen.value = false })
           @click="select('explored')"
         >
           <i class="fa-solid fa-compass" aria-hidden="true"></i>
-          {{ t('strava.color_mode_explored') }}
+          {{ t(`new_ground.${groundKind}.color_mode`) }}
         </button>
       </li>
       <li>

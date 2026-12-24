@@ -8,6 +8,9 @@ import FtpPanel from './FtpPanel.vue'
 import SwimPerformance, { type SwimGroup } from './SwimPerformance.vue'
 import { formatPace100 } from '../swim'
 import SkiPerformance, { type DownhillGroup } from './SkiPerformance.vue'
+import { newGroundKind } from '../newGround'
+import VolumeCharts, { type Volume } from './VolumeCharts.vue'
+import OutingCalendar, { type Outing } from './OutingCalendar.vue'
 import { formatHMS, formatPace } from '../activityHelpers'
 import LthrPanel from './LthrPanel.vue'
 import TrainingLoadPanel from './TrainingLoadPanel.vue'
@@ -68,11 +71,13 @@ interface SportGroup {
   peak_power: Record<string, PeakEntry>
   swim?: SwimGroup
   downhill?: DownhillGroup | null
+  volume?: Volume
   run_bests?: { distance: number; seconds: number; activity: ActivityRef }[]
 }
 interface Payload {
   sports: { key: string; count: number }[]
   by_sport: Record<string, SportGroup>
+  outings: Outing[]
   count: number
   total_count: number
   sport_types: string[]
@@ -369,6 +374,8 @@ const SPORT_ICONS: Record<string, string> = {
   cycling: 'fa-person-biking',
   running: 'fa-person-running',
   ski: 'fa-person-skiing',
+  skitour: 'fa-mountain-sun',
+  nordic: 'fa-person-skiing-nordic',
   hiking: 'fa-person-hiking',
   swimming: 'fa-person-swimming',
   other: 'fa-bolt',
@@ -464,14 +471,26 @@ function recordIcon(key: string): string {
   return RECORD_ICONS[key] ?? 'fa-trophy'
 }
 
-// En ski, le D+ ne compte que la montée à la force des jambes (cf. `sport_row`).
-const elevationLabel = computed(() =>
-  t(selectedSport.value === 'ski' ? 'performance.totals.climbed' : 'performance.totals.elevation'))
+// Sans objet à ski de piste et en natation (cf. `sport_row`).
+const NO_ELEVATION = ['ski', 'swimming']
+const hasElevation = computed(() => !NO_ELEVATION.includes(selectedSport.value))
+const newGroundTitle = computed(() => t(`new_ground.${newGroundKind(selectedSport.value)}.title`))
+
+function recordLabel(key: string): string {
+  return key === 'most_new_distance'
+    ? t(`new_ground.${newGroundKind(selectedSport.value)}.record`)
+    : t(`performance.records.${key}`)
+}
 
 // Onglet « Tout » : ce que pèse chaque sport.
 const breakdown = computed(() => {
   if (selectedSport.value !== 'all' || !data.value) return []
   return data.value.sports.map((s) => ({ key: s.key, ...data.value!.by_sport[s.key].totals }))
+})
+
+const calendarOutings = computed(() => {
+  const list = data.value?.outings ?? []
+  return selectedSport.value === 'all' ? list : list.filter((o) => o.sport === selectedSport.value)
 })
 
 const totalsCards = computed(() => {
@@ -480,9 +499,9 @@ const totalsCards = computed(() => {
   return [
     { icon: 'fa-list-check', label: t('performance.totals.count'), value: tot.count.toLocaleString() },
     { icon: 'fa-route', label: t('performance.totals.distance'), value: formatDistanceKm(tot.distance_m) },
-    ...(selectedSport.value === 'swimming'
+    ...(!hasElevation.value
       ? []
-      : [{ icon: 'fa-mountain', label: elevationLabel.value, value: `${Math.round(tot.elevation).toLocaleString()} m` }]),
+      : [{ icon: 'fa-mountain', label: t('performance.totals.elevation'), value: `${Math.round(tot.elevation).toLocaleString()} m` }]),
     { icon: 'fa-clock', label: t('performance.totals.time'), value: formatDuration(tot.moving_time_s) },
     ...(selectedSport.value === 'running' && tot.distance_m > 0 && tot.moving_time_s > 0
       ? [{
@@ -494,7 +513,7 @@ const totalsCards = computed(() => {
     ...(tot.new_distance_m != null
       ? [{
           icon: 'fa-compass',
-          label: t('performance.totals.new_roads'),
+          label: newGroundTitle.value,
           value: tot.new_share != null
             ? `${formatDistanceKm(tot.new_distance_m)} · ${tot.new_share.toLocaleString(undefined, { maximumFractionDigits: 1 })} %`
             : formatDistanceKm(tot.new_distance_m),
@@ -925,7 +944,7 @@ onBeforeUnmount(() => {
                 </td>
                 <td class="text-end">{{ row.count }}</td>
                 <td class="text-end">{{ formatDistanceKm(row.distance_m) }}</td>
-                <td class="text-end">{{ row.key === 'swimming' ? '–' : `${Math.round(row.elevation).toLocaleString()} m` }}</td>
+                <td class="text-end">{{ NO_ELEVATION.includes(row.key) ? '–' : `${Math.round(row.elevation).toLocaleString()} m` }}</td>
                 <td class="text-end">{{ formatDuration(row.moving_time_s) }}</td>
               </tr>
             </tbody>
@@ -946,7 +965,7 @@ onBeforeUnmount(() => {
                 <i :class="`fa-solid ${recordIcon(rec.key)}`" aria-hidden="true"></i>
               </span>
               <div class="flex-grow-1 min-w-0">
-                <div class="text-muted small">{{ t(`performance.records.${rec.key}`) }}</div>
+                <div class="text-muted small">{{ recordLabel(rec.key) }}</div>
                 <div class="fs-4 fw-bold">{{ formatValue(rec.unit, rec.value) }}</div>
                 <div class="small text-truncate">
                   {{ rec.activity.name }}
@@ -1005,6 +1024,10 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
+      <VolumeCharts v-if="group.volume" :volume="group.volume" />
+
+      <OutingCalendar :outings="calendarOutings" />
+
       <!-- Meilleures périodes -->
       <template v-if="periodCards.length">
         <h2 class="h5 d-flex align-items-center gap-2 mb-3">
@@ -1051,9 +1074,9 @@ onBeforeUnmount(() => {
                   <th>{{ t('performance.by_year.year') }}</th>
                   <th class="text-end">{{ t('performance.by_year.count') }}</th>
                   <th class="text-end">{{ t('performance.totals.distance') }}</th>
-                  <th v-if="selectedSport !== 'swimming'" class="text-end">{{ elevationLabel }}</th>
+                  <th v-if="hasElevation" class="text-end">{{ t('performance.totals.elevation') }}</th>
                   <th class="text-end">{{ t('performance.totals.time') }}</th>
-                  <th class="text-end">{{ t('performance.totals.new_roads') }}</th>
+                  <th class="text-end">{{ newGroundTitle }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1079,7 +1102,7 @@ onBeforeUnmount(() => {
                   </td>
                   <td class="text-end">{{ row.count }}</td>
                   <td class="text-end">{{ formatDistanceKm(row.distance_m) }}</td>
-                  <td v-if="selectedSport !== 'swimming'" class="text-end">{{ Math.round(row.elevation).toLocaleString() }} m</td>
+                  <td v-if="hasElevation" class="text-end">{{ Math.round(row.elevation).toLocaleString() }} m</td>
                   <td class="text-end">{{ formatDuration(row.moving_time_s) }}</td>
                   <td class="text-end">
                     <template v-if="row.new_distance_m != null">

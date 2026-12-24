@@ -27,6 +27,8 @@ import { isDownhillSnow, type SkiReport } from '../skiRuns'
 import { isSwim, smoothSpeed, type SwimReport } from '../swim'
 import PhotoGallery from './PhotoGallery.vue'
 import ActivityStats from './ActivityStats.vue'
+import { newGroundKind } from '../newGround'
+import { sportType } from '../activityHelpers'
 import ActivityMapCard from './ActivityMapCard.vue'
 import ActivityCharts from './ActivityCharts.vue'
 import ActivityConditions from './ActivityConditions.vue'
@@ -427,6 +429,27 @@ async function saveVisibility() {
   }
 }
 
+// ─── Prise en compte de la sortie (Strava) ──────────────────────────────
+// Ignorée, elle sort de la charge, des seuils et des records. La page est rechargée :
+// TSS, médailles et forme du jour en dépendent tous.
+const ignoreError = ref(false)
+
+async function toggleIgnored() {
+  ignoreError.value = false
+  try {
+    const res = await fetch(`/strava/activities/${props.activityId}/ignore`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken() },
+      credentials: 'same-origin',
+      body: JSON.stringify({ ignored: !activity.value.ignored }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    window.location.reload()
+  } catch {
+    ignoreError.value = true
+  }
+}
+
 // ─── Fetches ─────────────────────────────────────────────────────────────
 async function fetchActivity() {
   try {
@@ -664,6 +687,16 @@ onMounted(async () => {
         <span v-if="visibilityError" class="text-danger small">{{ t('friends.error') }}</span>
       </div>
 
+      <!-- Écarter la sortie des calculs, ou la reprendre en compte. -->
+      <div v-if="!friendMode && typeof activity.ignored === 'boolean'" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span v-if="activity.ignored" class="badge text-bg-secondary">{{ t('strava.ignored_badge') }}</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @click="toggleIgnored">
+          <i :class="`fa-solid ${activity.ignored ? 'fa-eye' : 'fa-eye-slash'} me-1`" aria-hidden="true"></i>
+          {{ activity.ignored ? t('strava.unignore_hint') : t('strava.ignore_hint') }}
+        </button>
+        <span v-if="ignoreError" class="text-danger small">{{ t('friends.error') }}</span>
+      </div>
+
       <!-- Envoi de la sortie importée vers Strava (TCX reconstruit côté serveur). -->
       <StravaUploadButton
         v-if="props.source === 'imported' && !friendMode"
@@ -756,6 +789,7 @@ onMounted(async () => {
         class="mb-3"
         :moving-stats="downhill ? null : movingStats"
         :explored="explored"
+        :ground-kind="newGroundKind(sportType(activity))"
         :explored-active="showExplored"
         @toggle-explored="showExplored = !showExplored"
         :global-vam="globalVam"

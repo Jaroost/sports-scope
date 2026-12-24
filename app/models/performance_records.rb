@@ -27,7 +27,10 @@ module PerformanceRecords
   SPORT_MATCHERS = [
     ['cycling',  %w[ride cycl bike velo vtt mtb]],
     ['running',  %w[run trail]],
-    ['ski',      %w[ski snowboard splitboard]],
+    # L'ordre compte : « BackcountrySki » et « NordicSki » contiennent aussi « ski ».
+    ['skitour',  %w[backcountryski backcountry_ski skitour splitboard]],
+    ['nordic',   %w[nordicski nordic_ski cross_country_ski crosscountryski rollerski]],
+    ['ski',      %w[ski snowboard]],
     ['hiking',   %w[hike walk hik marche rando]],
     ['swimming', %w[swim nage]]
   ].freeze
@@ -55,7 +58,9 @@ module PerformanceRecords
     'cycling'  => [*COMMON_RECORDS, 'biggest_elevation', 'max_speed', 'max_heartrate', 'max_power', 'max_cadence'],
     'running'  => [*COMMON_RECORDS, 'biggest_elevation', 'best_pace', 'max_heartrate'],
     'hiking'   => [*COMMON_RECORDS, 'biggest_elevation', 'best_ascent_rate', 'max_heartrate'],
-    'ski'      => [*COMMON_RECORDS, 'biggest_elevation', 'max_speed', 'max_heartrate'],
+    'skitour'  => [*COMMON_RECORDS, 'biggest_elevation', 'best_ascent_rate', 'max_speed', 'max_heartrate'],
+    'nordic'   => [*COMMON_RECORDS, 'biggest_elevation', 'max_speed', 'max_heartrate'],
+    'ski'      => [*COMMON_RECORDS, 'max_speed', 'max_heartrate'],
     'swimming' => ['longest_distance', 'longest_duration', 'max_speed', 'max_heartrate', 'max_cadence'],
     'other'    => [*COMMON_RECORDS, 'biggest_elevation', 'max_heartrate']
   }.freeze
@@ -86,7 +91,7 @@ module PerformanceRecords
     normalized = normalize_filters(filters)
     return compute_for_user(user, normalized) if normalized.any?
 
-    key = ['performance_records/v3', SkiAnalysis::VERSION, user.id,
+    key = ['performance_records/v5', SkiAnalysis::VERSION, user.id,
            UserActivities.data_version(user.id)].join('/')
     Rails.cache.fetch(key, expires_in: CACHE_TTL) { compute_for_user(user, {}) }
   end
@@ -108,10 +113,18 @@ module PerformanceRecords
     by_sport['running'][:run_bests] = run_bests(groups['running']) if groups['running']
     by_sport['swimming'] = swim_group(user, groups['swimming']) if groups['swimming']
     by_sport['ski'][:downhill] = downhill_group(user, groups['ski']) if groups['ski']
+    by_sport.each do |key, group|
+      next unless group[:totals][:distance_m].positive?
+
+      sport_rows = key == 'all' ? rows : groups[key]
+      group[:volume] = { weekly: volume(sport_rows, VOLUME_WEEKS, :week),
+                         monthly: volume(sport_rows, VOLUME_MONTHS, :month) }
+    end
 
     {
       sports: sports,
       by_sport: by_sport,
+      outings: outings(rows),
       count: rows.length,
       total_count: all_rows.length,
       sport_types: sport_types
@@ -284,6 +297,20 @@ module PerformanceRecords
     }
   end
 
+  # Toutes les sorties, pour le calendrier.
+  def outings(rows)
+    rows.map do |row|
+      activity_ref(row).merge(
+        sport: sport_category(row['activity_type']),
+        distance_m: numeric(row['distance_m']),
+        moving_time_s: numeric(row['moving_time_s'])
+      )
+    end
+  end
+
+  VOLUME_WEEKS = 26
+  VOLUME_MONTHS = 12
+
   def run_bests(rows)
     RunMetrics::DISTANCES.filter_map do |distance|
       seconds, row = RunMetrics.best_in(rows, distance)
@@ -291,18 +318,18 @@ module PerformanceRecords
     end
   end
 
-  # Ligne complétée des valeurs dérivées. En ski de piste le D+ est celui des
-  # remontées mécaniques et en natation il n'a pas de sens : il ne compte
-  # alors ni dans les records ni dans les cumuls.
+  # Ligne complétée des valeurs dérivées. Le D+ n'a pas de sens en ski de piste et
+  # snowboard (ce sont les remontées mécaniques) ni en natation : il n'y compte ni
+  # dans les records ni dans les cumuls.
   def sport_row(row)
     distance = numeric(row['distance_m']).to_f
     gain = numeric(row['total_elevation_gain']).to_f
     time = numeric(row['moving_time_s']).to_f
-    downhill = SkiAnalysis.downhill?(row['activity_type'])
+    flat = %w[ski swimming].include?(sport_category(row['activity_type']))
     row.merge(
-      'total_elevation_gain' => downhill || SwimMetrics.swim?(row['activity_type']) ? nil : row['total_elevation_gain'],
+      'total_elevation_gain' => flat ? nil : row['total_elevation_gain'],
       'pace_speed' => (row['average_speed'] if distance >= PACE_MIN_DISTANCE_M),
-      'ascent_rate' => (gain / time * 3600 if !downhill && gain >= ASCENT_MIN_GAIN_M && time >= ASCENT_MIN_TIME_S)
+      'ascent_rate' => (gain / time * 3600 if !flat && gain >= ASCENT_MIN_GAIN_M && time >= ASCENT_MIN_TIME_S)
     )
   end
 
@@ -336,9 +363,6 @@ module PerformanceRecords
 
   # Unités propres à la natation.
   SWIM_UNITS = { 'max_speed' => 'pace100', 'max_cadence' => 'spm' }.freeze
-  SWIM_WEEKS = 26
-  SWIM_MONTHS = 12
-
   def swim_group(user, rows)
     group = compute_group(rows, 'swimming')
     group[:records] = group[:records].map { |r| r.merge(unit: SWIM_UNITS.fetch(r[:key], r[:unit])) }
@@ -348,13 +372,11 @@ module PerformanceRecords
     end
     group.merge(swim: {
       bests: bests,
-      css: SwimMetrics.css(user),
-      weekly: volume(rows, SWIM_WEEKS, :week),
-      monthly: volume(rows, SWIM_MONTHS, :month)
+      css: SwimMetrics.css(user)
     })
   end
 
-  # Distance nagée par semaine (lundi) ou par mois, les périodes vides comprises.
+  # Distance par semaine (lundi) ou par mois, les périodes vides comprises.
   def volume(rows, count, grain)
     start = ->(date) { grain == :week ? date.beginning_of_week : date.beginning_of_month }
     step = grain == :week ? 1.week : 1.month

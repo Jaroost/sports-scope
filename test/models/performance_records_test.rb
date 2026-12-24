@@ -20,7 +20,9 @@ class PerformanceRecordsTest < ActiveSupport::TestCase
     assert_equal "cycling", PerformanceRecords.sport_category("MountainBikeRide")
     assert_equal "cycling", PerformanceRecords.sport_category("VTT")
     assert_equal "running", PerformanceRecords.sport_category("TrailRun")
-    assert_equal "ski", PerformanceRecords.sport_category("BackcountrySki")
+    assert_equal "skitour", PerformanceRecords.sport_category("BackcountrySki")
+    assert_equal "nordic", PerformanceRecords.sport_category("NordicSki")
+    assert_equal "ski", PerformanceRecords.sport_category("alpine_skiing")
     assert_equal "hiking", PerformanceRecords.sport_category("Hike")
     assert_equal "swimming", PerformanceRecords.sport_category("Swim")
   end
@@ -295,13 +297,11 @@ class PerformanceRecordsTest < ActiveSupport::TestCase
   end
 
   test "le D+ des remontées mécaniques ne compte pas" do
-    rows = [row("activity_type" => "AlpineSki", "total_elevation_gain" => 4000),
-            row("activity_type" => "BackcountrySki", "total_elevation_gain" => 1200)]
-    group = PerformanceRecords.compute_group(rows, "ski")
+    group = PerformanceRecords.compute_group([row("activity_type" => "AlpineSki", "total_elevation_gain" => 4000)], "ski")
 
-    assert_equal 1200.0, group[:totals][:elevation]
-    records = group[:records].index_by { |r| r[:key] }
-    assert_equal 1200.0, records["biggest_elevation"][:value]
+    assert_equal 0, group[:totals][:elevation]
+    refute_includes group[:records].map { |r| r[:key] }, "biggest_elevation"
+    assert_nil group[:best_periods][:best_year_elevation]
   end
 
   # ── Helpers ────────────────────────────────────────────────────────────────

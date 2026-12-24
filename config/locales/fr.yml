@@ -22,6 +22,27 @@ fr:
     theme_light: "Clair"
     theme_dark: "Sombre"
     theme_auto: "Automatique (système)"
+  new_ground:
+    road:
+      title: "Routes nouvelles"
+      record: "Plus grande distance sur des routes nouvelles"
+      color_mode: "Selon les routes nouvelles"
+    path:
+      title: "Chemins nouveaux"
+      record: "Plus grande distance sur des chemins nouveaux"
+      color_mode: "Selon les chemins nouveaux"
+    piste:
+      title: "Pistes nouvelles"
+      record: "Plus grande distance sur des pistes nouvelles"
+      color_mode: "Selon les pistes nouvelles"
+    tour:
+      title: "Itinéraires nouveaux"
+      record: "Plus grande distance sur des itinéraires nouveaux"
+      color_mode: "Selon les itinéraires nouveaux"
+    route:
+      title: "Parcours nouveaux"
+      record: "Plus grande distance sur des parcours nouveaux"
+      color_mode: "Selon les parcours nouveaux"
   performance:
     title: "Analyse des performances"
     intro: "Vos records et cumuls, toutes activités confondues (Strava et fichiers importés)."
@@ -81,6 +102,8 @@ fr:
       results: "%{count} / %{total}"
       none_match: "Aucune activité ne correspond aux filtres."
     sports:
+      skitour: "Ski de rando"
+      nordic: "Ski de fond"
       all: "Tout"
       cycling: "Vélo"
       mtb: "VTT"
@@ -92,18 +115,15 @@ fr:
       other: "Autre"
     totals:
       average_pace: "Allure moyenne"
-      climbed: "Dénivelé à la montée"
       count: "Sorties"
       distance: "Distance totale"
       elevation: "Dénivelé total"
       time: "Temps total"
-      new_roads: "Routes nouvelles"
     records:
       best_pace: "Meilleure allure moyenne (3 km et plus)"
       best_ascent_rate: "Meilleur D+ par heure (sortie entière)"
       title: "Records absolus"
       longest_distance: "Plus longue sortie"
-      most_new_distance: "Plus grande distance découverte"
       longest_duration: "Plus longue durée"
       biggest_elevation: "Plus grande ascension"
       max_speed: "Vitesse maximale"
@@ -119,6 +139,14 @@ fr:
     run_bests:
       title: "Meilleurs temps"
       hint: "Meilleur passage à l'intérieur d'une sortie, arrêts compris. Seules les sorties dont le détail a été récupéré comptent (ouvrez une sortie Strava pour l'ajouter)."
+    volume:
+      weekly_title: "Distance par semaine"
+      monthly_title: "Distance par mois"
+      sessions: "%{count} sortie(s)"
+    calendar:
+      title: "Calendrier des sorties"
+      previous: "Mois précédent"
+      next: "Mois suivant"
     downhill:
       title: "Ski de piste et snowboard"
       day_drop: "Plus grosse journée (dénivelé descendu)"
@@ -648,8 +676,7 @@ fr:
       device: "Appareil d'enregistrement"
       all_devices: "Tous les appareils"
       distance: "Distance (km)"
-      new_distance: "Nouvelles routes (km)"
-      new_distance_hint: "Kilomètres parcourus sur des routes jamais empruntées lors d'une sortie précédente du même sport."
+      new_distance_hint: "Kilomètres parcourus là où aucune sortie précédente du même sport n'était passée."
       elevation: "Dénivelé (m)"
       duration: "Durée (min)"
       date: "Date"
@@ -763,7 +790,6 @@ fr:
     color_mode_grade: "En fonction de la pente"
     color_mode_hr: "En fonction des zones de fréquence cardiaque"
     color_mode_power: "En fonction des zones de puissance"
-    color_mode_explored: "En fonction des nouvelles routes"
     color_mode_runs: "Descentes et remontées"
     color_mode_none: "Ne pas colorier"
     surface_label: "Revêtement"
@@ -987,6 +1013,8 @@ fr:
       elev_loss: "D-"
       avg_grade: "Pente moy."
     stats:
+      new_ground_hint: "<strong>%{title}</strong> — distance parcourue là où tu n'étais jamais passé dans ce sport (tolérance d'environ 100 m autour d'un ancien passage). Recalculée via « Recalculer les stats & seuils ». Clique pour la surligner sur la carte."
+      new_ground_hint_short: "%{title} : distance et part de la sortie jamais parcourues dans ce sport."
       title: "Statistiques"
       layout:
         customize: "Personnaliser les sections"
@@ -1006,9 +1034,6 @@ fr:
       moving: "Temps actif"
       elapsed: "Temps total"
       stopped: "Arrêts"
-      new_roads: "Nouvelles routes"
-      new_roads_hint: "<strong>Nouvelles routes</strong> — distance sur des routes que tu n'avais jamais faites dans ce sport (tolérance d'environ 100 m autour d'un ancien passage). Recalculée via « Recalculer les stats & seuils ». Clique pour les surligner sur la carte."
-      new_roads_hint_short: "Nouvelles routes : distance et part de la sortie sur des routes jamais faites dans ce sport."
       stop_percent: "% arrêts"
       vam_global: "Vitesse ascensionnelle (globale)"
       vam_hint: "<strong>Vitesse de montée</strong> — combien de mètres de dénivelé tu grimpes par heure. Plus le chiffre est haut, plus tu montes vite."
@@ -3555,9 +3580,6 @@ fr:
     perf:
       bests_title: "Meilleurs temps (bassin)"
       bests_empty: "Pas encore de temps : ils viennent des sorties en bassin dont les données détaillées ont été chargées."
-      weekly_title: "Distance par semaine"
-      monthly_title: "Distance par mois"
-      sessions: "%{count} séance(s)"
       css_title: "Vitesse critique (CSS)"
       css_help: "L'équivalent de la FTP en natation : l'allure tenable longtemps. Sert aux zones d'allure et à la charge (TSS). Test classique : un 400 m puis un 200 m à fond."
       css_label: "Saisir ma CSS (min:s aux 100 m)"

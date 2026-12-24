@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { newGroundKind } from '../newGround'
 import { ref, onMounted, computed, watch } from 'vue'
 import { t } from '../i18n'
 import { csrfToken } from '../csrf'
@@ -69,6 +70,11 @@ const shoeGears = computed(() => gearOptions.value.filter((g) => g.type === 'sho
 // Une catégorie est portée par le même `sportFilter` qu'un type brut, préfixée pour
 // les distinguer : un seul état à mémoriser, réinitialiser et compter.
 const SPORT_CATEGORY_PREFIX = 'cat:'
+// Le terrain nouveau prend le nom du sport filtré, ou de celui de la sortie.
+const filterGround = computed(() => newGroundKind(sportFilter.value.replace(SPORT_CATEGORY_PREFIX, '')))
+function newGroundHint(sport) {
+  return t('strava.stats.new_ground_hint_short', { title: t(`new_ground.${newGroundKind(sport)}.title`) })
+}
 function sportCategoryLabel(key) {
   return t(`performance.sports.${key}`)
 }
@@ -626,7 +632,7 @@ function hasThumb(activity) {
             </div>
           </div>
           <div class="col-6 col-md-4">
-            <label class="form-label small mb-1" :title="t('strava.filters.new_distance_hint')">{{ t('strava.filters.new_distance') }}</label>
+            <label class="form-label small mb-1" :title="t('strava.filters.new_distance_hint')">{{ t(`new_ground.${filterGround}.title`) }} (km)</label>
             <div class="d-flex align-items-center gap-1">
               <input v-model="minNewDistance" type="number" min="0" step="1" class="form-control form-control-sm" :placeholder="t('strava.filters.min')" />
               <span class="text-muted">–</span>
@@ -791,7 +797,7 @@ function hasThumb(activity) {
                 </small>
                 <!-- Distance sur de nouvelles routes + part de la sortie. Absente tant que
                      la valeur n'est pas calculée (sans tracé, ou avant le recalcul). -->
-                <small v-if="activity.new_distance_m != null && activity.distance" class="text-muted activity-new-roads" :title="t('strava.stats.new_roads_hint_short')">
+                <small v-if="activity.new_distance_m != null && activity.distance" class="text-muted activity-new-roads" :title="newGroundHint(activity.sport_type || activity.type)">
                   <i class="fa-solid fa-compass me-1" aria-hidden="true"></i>{{ formatDistance(activity.new_distance_m) }}
                   <span>· {{ newRoadsPercent(activity) }} %</span>
                 </small>

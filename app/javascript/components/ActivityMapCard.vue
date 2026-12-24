@@ -8,6 +8,7 @@ import { ActivityMapState, type ActivityColorMode } from '../pageState'
 import { HR_ZONES, POWER_ZONES, intensityZoneColor, zoneKeyForValue, type ZoneBound } from '../composables/useTrainingPlan'
 import MapStyleDropdown from './MapStyleDropdown.vue'
 import ColorModeDropdown from './ColorModeDropdown.vue'
+import { newGroundKind } from '../newGround'
 import RouteFromActivityModal from './RouteFromActivityModal.vue'
 import {
   activityIcon,
@@ -1728,6 +1729,7 @@ onBeforeUnmount(() => {
             class="map-dropdown-btn"
             :model-value="colorMode"
             :has-runs="hasRuns"
+            :ground-kind="newGroundKind(sportType(activity))"
             :has-hr="hasHrZones"
             :has-power="hasPowerZones"
             :has-explored="hasLatLngStream && newRanges.length > 0"

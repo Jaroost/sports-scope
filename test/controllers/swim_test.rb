@@ -37,8 +37,8 @@ class SwimApiTest < ActionDispatch::IntegrationTest
     get "/api/performance"
     group = response.parsed_body.dig("by_sport", "swimming")
     assert_equal 4, group.dig("swim", "bests").size
-    assert_equal 26, group.dig("swim", "weekly").size
-    assert_equal 400, group.dig("swim", "weekly").sum { |w| w["distance_m"] }
+    assert_equal 26, group.dig("volume", "weekly").size
+    assert_equal 400, group.dig("volume", "weekly").sum { |w| w["distance_m"] }
     assert_not_includes group["records"].pluck("key"), "biggest_elevation"
 
     patch "/api/athlete", as: :json, params: { athlete: { css_manual: 95 } }

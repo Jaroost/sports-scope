@@ -508,6 +508,13 @@ Classement : distance, D+, recouvrement, routes nouvelles (`POST /api/explored_s
 `ExploredShare`, connectés) et vent. Les poids du score sont estimés.
 Sous les boucles, les itinéraires enregistrés qui répondent à la demande (`ownRoutes.ts`).
 
+## Variantes de tronçon
+
+Menu du créateur ou profil d'altitude → `RouteAlternativesDialog.vue`, à tout moment : on y
+choisit départ et arrivée (aimantés au tracé s'il y en a un, libres sinon ; une sélection du
+profil les préremplit et lance la recherche). Sans tracé, la première proposition sert d'axe aux
+blocages et la variante retenue devient l'itinéraire.
+
 ## Base de données
 
 PostgreSQL. Credentials par défaut en dev : `postgres/postgres` sur `localhost:5432`, base `sports_scope_development`.

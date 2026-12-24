@@ -1081,7 +1081,16 @@ function applyAlternative(lo: number, hi: number, altCoords: Coord[]) {
   recomputeWaypointGeomIndices()
   const wps = routeStore.waypoints.value
   const geom = routeStore.geometry.value
-  if (waypointGeomIndices.length !== wps.length || geom.length < 2 || altCoords.length < 2) return
+  if (altCoords.length < 2) return
+  // Sans tracé, la variante devient l'itinéraire : les deux bouts et ses virages.
+  if (geom.length < 2) {
+    routeStore.waypoints.value = simplifyTrack(altCoords, 25, MAX_WAYPOINTS).map((c) => ({ lng: c[0], lat: c[1] }))
+    deselectAll()
+    refreshWaypointMarkers()
+    emit('waypoints-changed')
+    return
+  }
+  if (waypointGeomIndices.length !== wps.length) return
 
   // Waypoints à conserver : ceux avant/au niveau de lo, et ceux après/au niveau de hi.
   const before = wps.filter((_, i) => waypointGeomIndices[i] <= lo)

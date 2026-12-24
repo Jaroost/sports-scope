@@ -10,7 +10,7 @@ import { t } from '../i18n'
 import { mapStyleFor } from '../mapStyles'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
 import { computeGainLoss, formatDistancePrecise, formatDistanceShort, formatDuration, haversine } from '../routeHelpers'
-import type { Coord } from '../routeHelpers'
+import type { Coord, LngLat } from '../routeHelpers'
 import { speedForSport } from '../userPreferences'
 import type { Sport } from '../userPreferences'
 import type { EdgeClass } from '../surfaces'
@@ -35,6 +35,12 @@ interface AltView {
 const props = defineProps<{
   alternatives: AltView[]
   currentCoords: Coord[]
+  // Tracé complet en cours (vide s'il n'y en a pas) et choix des deux points.
+  routeCoords: Coord[]
+  picking: boolean
+  startPoint: LngLat | null
+  endPoint: LngLat | null
+  initialView: { center: LngLat; zoom: number } | null
   // Revêtement et type de voie du tronçon actuel (surfaceStore), pour le comparer aux variantes.
   currentClasses: EdgeClass[] | null
   mapStyleId: string
@@ -63,6 +69,10 @@ const emit = defineEmits<{
   'update:sport': [sport: Sport]
   'update:profile': [profile: string]
   widen: []
+  pick: [which: 'start' | 'end', at: LngLat]
+  'clear-points': []
+  search: []
+  'edit-points': []
 }>()
 
 const SPORTS: Sport[] = ['cycling', 'mtb', 'hiking']
@@ -130,8 +140,8 @@ async function initMap() {
   mapInstance = new maplibregl.Map({
     container: mapEl.value,
     style: mapStyleFor(props.mapStyleId) as any,
-    center: [8.23, 46.8],
-    zoom: 7,
+    center: props.initialView?.center ?? [8.23, 46.8],
+    zoom: props.initialView?.zoom ?? 7,
     attributionControl: false,
   })
   mapInstance.addControl(new maplibregl.NavigationControl({ visualizePitch: false, showZoom: false }), 'top-right')
@@ -142,8 +152,8 @@ async function initMap() {
   mapInstance.on('load', () => {
     installLayers()
     mapReady = true
-    renderAlternatives()
     mapInstance.resize()
+    renderAlternatives()
   })
 }
 
@@ -151,6 +161,13 @@ function installLayers() {
   // Tronçon actuel : trait pointillé neutre, sous les variantes (référence visuelle). Il
   // se survole et se sélectionne comme une variante, d'où le calque de saisie invisible :
   // un pointillé de 4 px est trop fin pour être visé au doigt ou à la souris.
+  // Tracé en cours, en fond : il situe le tronçon et porte les points à choisir.
+  mapInstance.addSource('alt-route', { type: 'geojson', data: emptyFeature() })
+  mapInstance.addLayer({
+    id: 'alt-route-line', type: 'line', source: 'alt-route',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#2563eb', 'line-width': 4, 'line-opacity': 0.45 },
+  })
   mapInstance.addSource('alt-current', { type: 'geojson', data: emptyFeature() })
   mapInstance.addLayer({
     id: 'alt-current-line', type: 'line', source: 'alt-current',
@@ -235,8 +252,23 @@ function renderAlternatives() {
   // Les états de feature survivent au setData : on les remet à plat sur la nouvelle liste.
   paintHighlight(null)
 
+  mapInstance.getSource('alt-route')?.setData({
+    type: 'Feature', properties: {},
+    geometry: { type: 'LineString', coordinates: props.routeCoords.map(([lng, lat]) => [lng, lat]) },
+  })
+
   renderEndpoints()
   fitToAll()
+}
+
+// Pendant le choix des points, la carte ne se recadre pas sous le doigt.
+function renderPoints() {
+  if (!mapReady || !mapInstance) return
+  mapInstance.getSource('alt-current')?.setData({
+    type: 'Feature', properties: {},
+    geometry: { type: 'LineString', coordinates: props.currentCoords.map(([lng, lat]) => [lng, lat]) },
+  })
+  renderEndpoints()
 }
 
 // Repose les deux marqueurs d'extrémité. Le sens est celui du tronçon dans l'itinéraire
@@ -244,22 +276,28 @@ function renderAlternatives() {
 // de parcours.
 function renderEndpoints() {
   clearEndpoints()
-  const coords = props.currentCoords
-  if (!mapInstance || !_maplibregl || coords.length < 2) return
+  if (!mapInstance || !_maplibregl) return
 
-  const ends: Array<{ at: Coord; cls: string; icon: string; label: string }> = [
-    { at: coords[0], cls: 'raltd-end-marker raltd-end-marker--start', icon: 'fa-flag', label: t('routes.alternatives_start') },
-    { at: coords[coords.length - 1], cls: 'raltd-end-marker raltd-end-marker--finish', icon: 'fa-flag-checkered', label: t('routes.alternatives_end') },
+  const ends = [
+    { which: 'start' as const, at: props.startPoint, cls: 'raltd-end-marker raltd-end-marker--start', icon: 'fa-flag', label: t('routes.alternatives_start') },
+    { which: 'end' as const, at: props.endPoint, cls: 'raltd-end-marker raltd-end-marker--finish', icon: 'fa-flag-checkered', label: t('routes.alternatives_end') },
   ]
   for (const e of ends) {
+    if (!e.at) continue
     const el = document.createElement('div')
     el.className = e.cls
     el.title = e.label
     el.setAttribute('aria-label', e.label)
     el.innerHTML = `<i class="fa-solid ${e.icon}" aria-hidden="true"></i>`
-    endpointMarkers.push(
-      new _maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([e.at[0], e.at[1]]).addTo(mapInstance),
-    )
+    // Un clic sur un repère ne doit pas poser un point sur la carte.
+    el.addEventListener('click', (ev) => ev.stopPropagation())
+    const marker = new _maplibregl.Marker({ element: el, anchor: 'center', draggable: props.picking })
+      .setLngLat(e.at).addTo(mapInstance)
+    marker.on('dragend', () => {
+      const { lng, lat } = marker.getLngLat()
+      emit('pick', e.which, [lng, lat])
+    })
+    endpointMarkers.push(marker)
   }
 }
 
@@ -270,6 +308,8 @@ function clearEndpoints() {
 
 function fitToAll() {
   const all: [number, number][] = []
+  // Au choix des points : tout le tracé ; sans tracé, on garde la vue de la carte.
+  if (props.picking) for (const [lng, lat] of props.routeCoords) all.push([lng, lat])
   for (const [lng, lat] of props.currentCoords) all.push([lng, lat])
   for (const alt of props.alternatives) for (const [lng, lat] of alt.coords) all.push([lng, lat])
   if (all.length < 2) return
@@ -309,6 +349,7 @@ function overVariant(point: any): boolean {
 // répondre à la souris. On ne vise pas ce qu'on ne voit pas, et un clic dans ce qui est
 // devenu du vide doit désélectionner, pas attraper un tracé invisible.
 function isInteractive(id: number): boolean {
+  if (props.picking) return false
   return selectedId.value == null || selectedId.value === id
 }
 
@@ -347,6 +388,11 @@ function onCurrentClick(e: any) {
 // Clic à côté de tout tracé visible : on désélectionne (les handlers de calque ci-dessus
 // ont déjà traité le cas « sur un tracé »).
 function onMapClick(e: any) {
+  if (props.picking) {
+    // Premier clic : départ ; les suivants : arrivée (le départ se déplace au glisser).
+    emit('pick', props.startPoint ? 'end' : 'start', [e.lngLat.lng, e.lngLat.lat])
+    return
+  }
   const hits = mapInstance.queryRenderedFeatures(e.point, { layers: ['alt-variants-line', 'alt-current-hit'] })
   const onVisible = hits.some((f: any) =>
     isInteractive(f.layer.id === 'alt-current-hit' ? CURRENT_ID : f.properties?.altId ?? 0),
@@ -387,6 +433,7 @@ function metricsContext(): MetricsContext {
 
 async function computeMetrics() {
   metricsAbort?.abort()
+  if (props.picking) { metrics.value = {}; return }
   const abort = (metricsAbort = new AbortController())
   const ctx = metricsContext()
   const rows: Array<{ id: number; coords: Coord[]; classes: EdgeClass[] | undefined }> = []
@@ -464,14 +511,15 @@ function cell(col: Column, row: CompareRow): string {
 const metricsDone = ref(false)
 
 watch(
-  () => [props.alternatives, props.currentCoords, props.sport, props.currentClasses],
+  () => [props.alternatives, props.currentCoords, props.sport, props.currentClasses, props.picking],
   async () => { metricsDone.value = false; await computeMetrics(); metricsDone.value = true },
   { deep: false, immediate: true },
 )
 
 // Recadre / re-pose dès que les variantes arrivent (la modale s'ouvre pendant le
 // chargement, la carte est déjà montée).
-watch(() => props.alternatives, () => renderAlternatives(), { deep: false })
+watch(() => [props.alternatives, props.picking], () => renderAlternatives(), { deep: false })
+watch(() => [props.startPoint, props.endPoint], () => renderPoints())
 
 onMounted(() => {
   initMap()
@@ -529,7 +577,11 @@ onBeforeUnmount(() => {
         <div class="raltd-map-wrap">
           <div ref="mapEl" class="raltd-map"></div>
 
-          <div v-if="loading || (widening && !alternatives.length)" class="raltd-overlay">
+          <div v-if="picking" class="raltd-pick-hint">
+            {{ t(!startPoint ? 'routes.alternatives_pick_start' : !endPoint ? 'routes.alternatives_pick_end' : 'routes.alternatives_pick_ready') }}
+            <template v-if="routeCoords.length"> {{ t('routes.alternatives_pick_on_route') }}</template>
+          </div>
+          <div v-else-if="loading || (widening && !alternatives.length)" class="raltd-overlay">
             <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
             {{ t('routes.alternatives_loading') }}
           </div>
@@ -544,7 +596,15 @@ onBeforeUnmount(() => {
         <!-- Toujours rendu hors chargement initial : le bouton « chercher plus large »
              doit rester atteignable même quand aucune variante n'a été trouvée, c'est
              justement là qu'il sert. -->
-        <div v-if="!loading" class="raltd-legend">
+        <div v-if="picking" class="raltd-pick-bar">
+          <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!startPoint && !endPoint" @click="emit('clear-points')">
+            {{ t('routes.alternatives_clear_points') }}
+          </button>
+          <button type="button" class="btn btn-sm btn-primary" :disabled="!startPoint || !endPoint" @click="emit('search')">
+            <i class="fa-solid fa-code-branch me-1" aria-hidden="true"></i>{{ t('routes.alternatives_search') }}
+          </button>
+        </div>
+        <div v-else-if="!loading" class="raltd-legend">
           <div class="raltd-legend-main">
             <span v-if="alternatives.length" class="raltd-hint">{{ t('routes.alternatives_hint') }}</span>
             <!-- `div` et non `button` : la pastille sélectionnée contient elle-même le
@@ -553,6 +613,7 @@ onBeforeUnmount(() => {
                  touche Entrée destinée au bouton interne). -->
             <div v-if="alternatives.length" class="raltd-chips">
               <div
+                v-if="currentCoords.length >= 2"
                 class="raltd-chip"
                 role="button"
                 tabindex="0"
@@ -608,6 +669,7 @@ onBeforeUnmount(() => {
                 <span class="raltd-swatch" :style="{ background: alt.color }"></span>
                 {{ t('routes.alternatives_variant', { n: i + 1 }) }}
                 <span
+                  v-if="currentCoords.length >= 2"
                   class="raltd-chip-delta"
                   :class="alt.deltaDistanceM <= 0 ? 'raltd-pos' : 'raltd-neg'"
                   :title="`${t('routes.alternatives_delta_distance')} — ${formatDistancePrecise(alt.distanceM)}`"
@@ -615,6 +677,7 @@ onBeforeUnmount(() => {
                   {{ fmtDelta(alt.deltaDistanceM, 'dist') }}
                 </span>
                 <span
+                  v-if="currentCoords.length >= 2"
                   class="raltd-chip-delta"
                   :class="alt.deltaGainM <= 0 ? 'raltd-pos' : 'raltd-neg'"
                   :title="`${t('routes.alternatives_delta_gain')} — +${Math.round(alt.gainM)} m`"
@@ -664,6 +727,9 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <button type="button" class="btn btn-sm btn-outline-secondary" @click="emit('edit-points')">
+            <i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>{{ t('routes.alternatives_edit_points') }}
+          </button>
           <span v-if="widenNote" class="raltd-widen-note">{{ widenNote }}</span>
           <button
             v-if="canWiden"
@@ -756,6 +822,26 @@ onBeforeUnmount(() => {
   font-size: 0.95rem;
   color: var(--bs-body-color);
   z-index: 1;
+}
+.raltd-pick-hint {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 5rem);
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--bs-border-radius);
+  background: rgba(var(--bs-body-bg-rgb), 0.92);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.raltd-pick-bar {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem 0.9rem;
 }
 .raltd-legend {
   flex: none;

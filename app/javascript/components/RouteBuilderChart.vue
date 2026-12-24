@@ -1139,7 +1139,7 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
         <button
-          v-if="selectionStore.selectionRange.value && !routeStore.readOnly.value"
+          v-if="routeStore.hasGeometry.value && !routeStore.readOnly.value"
           type="button"
           class="btn btn-sm btn-outline-primary"
           :title="t('routes.propose_alternatives')"

@@ -1484,6 +1484,13 @@ const menuGroups = computed<MenuGroup[]>(() => {
     groups.push({ key: 'share', label: t('routes.group_share'), items: shareItems })
   }
 
+  if (!readOnly.value) {
+    groups.push({
+      key: 'alternatives',
+      items: [{ key: 'alternatives', icon: 'fa-solid fa-code-branch', label: t('routes.alternatives_title'), run: proposeAlternatives }],
+    })
+  }
+
   // Le générateur de boucles tire des points au hasard : hors réseau à ski la plupart du temps.
   if (!readOnly.value && !NETWORK_SPORTS.includes(routeStore.sport.value)) {
     groups.push({
@@ -1625,19 +1632,98 @@ let altCurrentGain = 0
 // tronçon (un rayon trop grand pour lui ne peut plus rien rapporter — cf.
 // usableWidenLevels).
 const altWidenStep = ref(0)
-const altWidenLevels = computed(() => usableWidenLevels(altCurrentCoords.value))
+// Axe sur lequel poser les disques interdits : le tronçon actuel, ou sans tracé la
+// première proposition.
+const altBlockCoords = ref<Coord[]>([])
+const altWidenLevels = computed(() => usableWidenLevels(altBlockCoords.value))
 const canWidenAlternatives = computed(() => altWidenStep.value < altWidenLevels.value)
 const nextWidenRadiusM = computed(() => widenRadiusForStep(altWidenStep.value))
 
-// La dialogue s'ouvre dès qu'une proposition est en cours (chargement, erreur ou
-// variantes trouvées) et se referme via cancelAlternatives.
-const showAlternativesDialog = computed(() => alternativesLoading.value || alternativesError.value != null || alternatives.value.length > 0)
+// La dialogue s'ouvre à tout moment, avec ou sans tracé. Elle commence par le choix des
+// deux points (`altPicking`), sauf si une sélection du profil les donne déjà.
+const showAlternativesDialog = ref(false)
+const altPicking = ref(true)
+// Avec un tracé, les points sont des sommets de la géométrie (`index`) ; sans tracé,
+// ils sont libres.
+interface AltPoint { at: LngLat; index: number | null }
+const altStart = ref<AltPoint | null>(null)
+const altEnd = ref<AltPoint | null>(null)
+const altRouteCoords = computed(() => routeStore.geometry.value.length >= 2 ? routeStore.geometry.value : [])
+let altInitialView: { center: LngLat; zoom: number } | null = null
 
-// Entrée depuis la toolbar : (re)part des réglages de l'itinéraire.
+// Entrée depuis le menu ou le profil : (re)part des réglages de l'itinéraire.
 function proposeAlternatives() {
-  altSport.value = routeStore.sport.value
-  altProfile.value = routeStore.profile.value
+  if (routeStore.readOnly.value) return
+  cancelAlternatives()
+  // Les réseaux à ski / raquettes ne sont pas des profils BRouter.
+  const network = NETWORK_SPORTS.includes(routeStore.sport.value)
+  altSport.value = network ? 'hiking' : routeStore.sport.value
+  altProfile.value = network ? routeProfileForSport('hiking') : routeStore.profile.value
+  const map = mapRef.value?.getMapInstance()
+  altInitialView = map ? { center: map.getCenter().toArray() as LngLat, zoom: map.getZoom() } : null
+  showAlternativesDialog.value = true
+
+  const range = selectionStore.selectionRange.value
+  const geom = altRouteCoords.value
+  if (!range || !geom.length || !selectionStore.cumDistKm.length) return
+  const lo = geomIdxForKm(range.startKm, selectionStore.cumDistKm)
+  const hi = geomIdxForKm(range.endKm, selectionStore.cumDistKm)
+  altStart.value = routePoint(Math.min(lo, hi))
+  altEnd.value = routePoint(Math.max(lo, hi))
+  updateAltPreview()
   searchAlternatives()
+}
+
+function routePoint(index: number): AltPoint {
+  const c = routeStore.geometry.value[index]
+  return { at: [c[0], c[1]], index }
+}
+
+// Sommet du tracé le plus proche du clic. Une boucle ou un aller-retour passent deux
+// fois au même endroit : on prend le premier passage, et pour l'arrivée le premier
+// APRÈS le départ.
+function snapToRoute(at: LngLat, after: number | null): number {
+  const dists = routeStore.geometry.value.map((c) => haversine(c, [at[0], at[1], null]))
+  const best = dists.reduce((m, d) => Math.min(m, d), Infinity)
+  const near = dists.flatMap((d, i) => d <= best + 20 ? [i] : [])
+  const pool = after == null ? near : near.filter((i) => i > after)
+  // Parmi les sommets voisins d'un même passage, le plus proche du clic.
+  const candidates = pool.length ? pool : near
+  let choice = candidates[0]
+  for (let k = 1; k < candidates.length && candidates[k] === candidates[k - 1] + 1; k++) {
+    if (dists[candidates[k]] < dists[choice]) choice = candidates[k]
+  }
+  return choice
+}
+
+function onAlternativesPick(which: 'start' | 'end', at: LngLat) {
+  const point = altRouteCoords.value.length
+    ? routePoint(snapToRoute(at, which === 'end' ? altStart.value?.index ?? null : null))
+    : { at, index: null }
+  if (which === 'start') altStart.value = point
+  else altEnd.value = point
+  updateAltPreview()
+}
+
+function clearAlternativesPoints() {
+  altStart.value = null
+  altEnd.value = null
+  updateAltPreview()
+}
+
+// Portion du tracé comprise entre les deux points (remise dans le sens de parcours).
+function updateAltPreview() {
+  const i = altStart.value?.index, j = altEnd.value?.index
+  if (i != null && j != null && i > j) [altStart.value, altEnd.value] = [altEnd.value, altStart.value]
+  altBounds = i != null && j != null && i !== j ? { lo: Math.min(i, j), hi: Math.max(i, j) } : null
+  altBoundsRef.value = altBounds
+  altCurrentCoords.value = altBounds ? routeStore.geometry.value.slice(altBounds.lo, altBounds.hi + 1) : []
+}
+
+// Retour au choix des points, en gardant ceux déjà posés.
+function editAlternativesPoints() {
+  resetAlternativesSearch()
+  altPicking.value = true
 }
 
 // Changement de sport dans la dialogue : le profil retombe sur le défaut du sport
@@ -1646,55 +1732,56 @@ function onAlternativesSport(sport: Sport) {
   if (sport === altSport.value) return
   altSport.value = sport
   altProfile.value = routeProfileForSport(sport)
-  searchAlternatives()
+  if (!altPicking.value) searchAlternatives()
 }
 
 function onAlternativesProfile(profile: string) {
   if (profile === altProfile.value) return
   altProfile.value = profile
-  searchAlternatives()
+  if (!altPicking.value) searchAlternatives()
 }
 
 async function searchAlternatives() {
   if (routeStore.readOnly.value) return
-  const range = selectionStore.selectionRange.value
-  const geom = routeStore.geometry.value
-  if (!range || !selectionStore.cumDistKm.length || geom.length < 2) return
-  const lo = geomIdxForKm(range.startKm, selectionStore.cumDistKm)
-  const hi = geomIdxForKm(range.endKm, selectionStore.cumDistKm)
-  const loI = Math.min(lo, hi), hiI = Math.max(lo, hi)
-  if (hiI - loI < 2) { alternativesError.value = t('routes.alternatives_too_short'); alternatives.value = []; altBounds = null; return }
+  const start = altStart.value, end = altEnd.value
+  if (!start || !end) return
+  const p0 = start.at, p1 = end.at
 
-  const token = ++altToken
-  altBounds = { lo: loI, hi: hiI }
-  altBoundsRef.value = altBounds
-  alternatives.value = []
-  alternativesError.value = null
-  alternativesWidenNote.value = null
+  resetAlternativesSearch()
+  const token = altToken
+  altPicking.value = false
+  // Même point deux fois : rien à comparer.
+  if (haversine([p0[0], p0[1], null], [p1[0], p1[1], null]) < 50 && !altBounds) {
+    alternativesError.value = t('routes.alternatives_too_short')
+    return
+  }
   alternativesLoading.value = true
-  altFound = []
-  altWidenStep.value = 0
+  altEndpoints = { p0, p1 }
 
-  // Tronçon actuel (entre les extrémités) : sert de référence pour les écarts, pour
-  // écarter les variantes identiques au tracé déjà en place, et de tracé de référence
-  // dans la dialogue.
-  const currentCoords = geom.slice(loI, hiI + 1)
-  altCurrentCoords.value = currentCoords
+  // Tronçon actuel (entre les extrémités), s'il y a un tracé : référence pour les écarts,
+  // pour écarter les variantes identiques à ce qui est en place, et tracé de la dialogue.
+  const currentCoords = altCurrentCoords.value
   const currentDists = buildDistancesM(currentCoords)
   altCurrentDist = currentDists[currentDists.length - 1] ?? 0
   altCurrentGain = computeGainLoss(currentCoords).gain
-
-  const p0: LngLat = [geom[loI][0], geom[loI][1]]
-  const p1: LngLat = [geom[hiI][0], geom[hiI][1]]
-  altEndpoints = { p0, p1 }
 
   try {
     // Les deux passes en parallèle : les alternativeidx de BRouter (variantes proches de
     // l'optimum) et le blocage de morceaux du tronçon (vraies bifurcations, souvent bien
     // plus coûteuses — cf. fetchBlockedAlternatives).
+    // Sans tracé, c'est le premier itinéraire trouvé qui sert d'axe aux blocages et de
+    // référence aux écarts : on ne peut alors pas lancer les deux passes ensemble.
+    const indexed = fetchSegmentAlternatives(p0, p1, altProfile.value)
+    altBlockCoords.value = currentCoords.length ? currentCoords : (await indexed)[0]?.coords ?? []
+    if (token !== altToken) return
+    if (!currentCoords.length) {
+      const first = (await indexed)[0]
+      altCurrentDist = first?.distanceM ?? 0
+      altCurrentGain = first?.gainM ?? 0
+    }
     const [byIdx, byBlock] = await Promise.all([
-      fetchSegmentAlternatives(p0, p1, altProfile.value),
-      fetchBlockedAlternatives(p0, p1, altProfile.value, currentCoords, BLOCK_RADIUS_M),
+      indexed,
+      fetchBlockedAlternatives(p0, p1, altProfile.value, altBlockCoords.value, BLOCK_RADIUS_M),
     ])
     if (token !== altToken) return
     mergeAlternatives([...byIdx, ...byBlock])
@@ -1719,7 +1806,7 @@ async function widenAlternatives() {
   alternativesWidening.value = true
   try {
     const more = await fetchBlockedAlternatives(
-      altEndpoints.p0, altEndpoints.p1, altProfile.value, altCurrentCoords.value, radius,
+      altEndpoints.p0, altEndpoints.p1, altProfile.value, altBlockCoords.value, radius,
     )
     if (token !== altToken) return
     const before = altFound.length
@@ -1767,30 +1854,45 @@ function onSelectAlternative(altId: number) {
 }
 
 function applyChosenAlternative(alt: AlternativeView) {
-  if (!altBounds) return
-  mapRef.value?.applyAlternative(altBounds.lo, altBounds.hi, alt.coords)
+  if (altBounds) {
+    mapRef.value?.applyAlternative(altBounds.lo, altBounds.hi, alt.coords)
+  } else if (!altRouteCoords.value.length) {
+    // Pas de tracé : la variante en devient un, avec le sport et le profil de la dialogue.
+    routeStore.setSport(altSport.value)
+    routeStore.profile.value = altProfile.value
+    mapRef.value?.applyAlternative(0, 0, alt.coords)
+    const lngs = alt.coords.map((c) => c[0]), lats = alt.coords.map((c) => c[1])
+    mapRef.value?.fitBounds([Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)], { padding: 60, duration: 600 })
+  }
   cancelAlternatives()
 }
 
 function cancelAlternatives() {
+  showAlternativesDialog.value = false
+  altPicking.value = true
+  resetAlternativesSearch()
+  altStart.value = null
+  altEnd.value = null
+  altCurrentCoords.value = []
+  altBounds = null
+  altBoundsRef.value = null
+}
+
+function resetAlternativesSearch() {
   altToken++
   alternatives.value = []
   alternativesError.value = null
   alternativesWidenNote.value = null
   alternativesLoading.value = false
   alternativesWidening.value = false
-  altCurrentCoords.value = []
-  altBounds = null
-  altBoundsRef.value = null
+  altBlockCoords.value = []
   altFound = []
   altEndpoints = null
   altWidenStep.value = 0
 }
 
-// La sélection disparaît (effacée, ou tracé recalculé) → on ferme la dialogue.
-watch(() => selectionStore.selectionRange.value, (r) => {
-  if (!r && (alternatives.value.length || alternativesLoading.value || alternativesError.value)) cancelAlternatives()
-})
+// Les points visés changent (annulation au clavier…) → les bornes ne valent plus rien.
+watch(() => routeStore.waypoints.value, () => { if (showAlternativesDialog.value) cancelAlternatives() })
 
 // ─── Undo / clear ─────────────────────────────────────────────────────────────
 
@@ -3122,6 +3224,11 @@ onBeforeUnmount(() => {
         v-if="showAlternativesDialog"
         :alternatives="alternatives"
         :current-coords="altCurrentCoords"
+        :route-coords="altRouteCoords"
+        :picking="altPicking"
+        :start-point="altStart?.at ?? null"
+        :end-point="altEnd?.at ?? null"
+        :initial-view="altInitialView"
         :current-classes="altCurrentClasses"
         :map-style-id="state.mapStyleId"
         :sport="altSport"
@@ -3138,6 +3245,10 @@ onBeforeUnmount(() => {
         @update:sport="onAlternativesSport"
         @update:profile="onAlternativesProfile"
         @widen="widenAlternatives"
+        @pick="onAlternativesPick"
+        @clear-points="clearAlternativesPoints"
+        @search="searchAlternatives"
+        @edit-points="editAlternativesPoints"
         @close="cancelAlternatives"
       />
     </Transition>

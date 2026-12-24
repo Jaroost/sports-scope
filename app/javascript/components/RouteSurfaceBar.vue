@@ -6,12 +6,11 @@ import { SURFACE_COLORS, WAY_COLORS } from '../surfaces'
 
 // Répartition du tracé par revêtement, puis (au clic) par type de voie.
 const expanded = ref(false)
-// Réduit à la seule barre (réglage d'appareil).
-const COMPACT_KEY = 'routeSurfaceCompact'
-const compact = ref(localStorage.getItem(COMPACT_KEY) === '1')
+// Trois états : réduit à la seule barre, à moitié ouvert (revêtements, l'état de
+// départ), complet (+ voies). La réduction n'est pas mémorisée.
+const compact = ref(false)
 function toggleCompact() {
   compact.value = !compact.value
-  localStorage.setItem(COMPACT_KEY, compact.value ? '1' : '0')
 }
 
 const groups = computed(() => {
@@ -66,7 +65,6 @@ const km = (m: number) => `${(m / 1000).toFixed(1)} km`
 
 <style scoped>
 .surface-wrap { position: relative; }
-.surface-compact { padding: 0.45rem 1.6rem 0.45rem 0.6rem; }
 .surface-collapse {
   position: absolute; top: 0.15rem; inset-inline-end: 0.2rem; padding: 0.1rem 0.3rem;
   border: 0; background: none; color: var(--bs-secondary-color); font-size: 0.7rem; line-height: 1;
@@ -77,7 +75,8 @@ const km = (m: number) => `${(m / 1000).toFixed(1)} km`
   flex-direction: column;
   gap: 0.5rem;
   width: 100%;
-  padding: 0.5rem 0.6rem;
+  /* marge à droite : le chevron ne doit pas recouvrir la barre */
+  padding: 0.5rem 1.6rem 0.5rem 0.6rem;
   border: 1px solid var(--bs-border-color-translucent);
   border-radius: 0.5rem;
   background: transparent;
@@ -85,6 +84,7 @@ const km = (m: number) => `${(m / 1000).toFixed(1)} km`
   text-align: start;
   font-size: 0.8rem;
 }
+.surface-compact { padding-block: 0.45rem; }
 .surface-group { display: flex; flex-direction: column; gap: 0.3rem; }
 .surface-bar { display: flex; height: 0.5rem; border-radius: 999px; overflow: hidden; gap: 1px; }
 .surface-bar > span { flex-basis: 2px; }

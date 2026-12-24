@@ -2550,8 +2550,25 @@ fr:
     ios_title: "Installer sur iPhone / iPad"
     ios_step_share: "Touchez le bouton Partager"
     ios_step_add: "puis « Sur l'écran d'accueil »."
+  impersonation:
+    viewing_as: "Tu vois le site comme %{name}"
+    readonly: "lecture seule"
+    writable: "modifications activées"
+    enable: "Activer les modifications"
+    disable: "Repasser en lecture seule"
+    stop: "Revenir à mon compte"
+    read_only: "Lecture seule : active les modifications dans le bandeau pour faire ça."
+    not_allowed: "Action indisponible pendant que tu vois le site comme un autre compte."
+    forbidden_target: "Impossible de voir le site comme ce compte."
   admin:
     menu: "Administration"
+    users:
+      title: "Utilisateurs"
+      intro: "Voir le site comme un autre compte, pour comprendre un problème ou corriger un réglage. En lecture seule tant que tu n'actives pas les modifications."
+      search: "Nom ou e-mail"
+      impersonate: "Voir comme"
+      administrator: "Administrateur"
+      none: "Aucun compte trouvé."
     syncs:
       title: "Synchronisation des données"
       intro: "Les données auto-hébergées (points d'intérêt, pistes d'hiver, forêts, routage BRouter) sont rafraîchies chaque semaine. Cette page montre où en est la synchro en cours et permet d'en relancer une."

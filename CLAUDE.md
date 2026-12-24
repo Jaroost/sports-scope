@@ -275,6 +275,17 @@ en relance une. Rails n'a aucun accès aux conteneurs : le lien est le volume `s
   (`docker compose exec poi-sync /sync.sh` marche toujours). `flock` empêche deux passes en parallèle.
 - Ajouter une étape : `ss_plan` + `ss_step` dans le script, puis `admin.syncs.step.<clé>`.
 
+### « Voir comme » (impersonation)
+
+`/admin/users` → `session[:user_id]` passe à la cible, `session[:impersonator_id]` garde
+l'administrateur (concern `Impersonation`, inclus dans `ApplicationController`). **Lecture
+seule** (tout sauf GET/HEAD refusé) tant que « Activer les modifications » n'est pas cliqué
+dans le bandeau ; chaque écriture est alors journalisée (`[impersonation]` dans les logs).
+Toujours refusés : lier Strava (callback en GET), passage de session vers l'appli, visiter un
+autre administrateur. Un nouveau GET qui écrit échappe à la lecture seule : le protéger avec
+`impersonating?`. Côté front, `<meta name="impersonating">` signale de ne rien reprendre du
+`localStorage` vers le compte ; les réponses sont `no-store` (le service worker les ignore).
+
 ## Chemins absents d'OSM : suivi swisstopo
 
 « Suivre le chemin swisstopo » (infobulle d'un point d'étape) relie ce point au précédent le

@@ -1,0 +1,11 @@
+<%# Présent sur toutes les pages, navigation plein écran comprise. %>
+<div class="impersonation-banner alert <%= impersonation_writable? ? "alert-danger" : "alert-warning" %> shadow" role="status">
+  <span>
+    <i class="fa-solid fa-user-secret me-1" aria-hidden="true"></i>
+    <%= t("impersonation.viewing_as", name: current_user.display_name) %> ·
+    <strong><%= t(impersonation_writable? ? "impersonation.writable" : "impersonation.readonly") %></strong>
+  </span>
+  <%= button_to t(impersonation_writable? ? "impersonation.disable" : "impersonation.enable"),
+        impersonation_path(write: !impersonation_writable?), method: :patch, class: "btn btn-sm btn-outline-dark" %>
+  <%= button_to t("impersonation.stop"), impersonation_path, method: :delete, class: "btn btn-sm btn-dark" %>
+</div>

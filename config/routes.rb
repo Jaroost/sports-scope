@@ -171,7 +171,13 @@ Rails.application.routes.draw do
   patch "/api/athlete", to: "profiles#update_athlete"
 
   # Maintenance réservée aux administrateurs (déclenchée depuis l'UI)
+  # « Voir comme » en cours : modifications activées ou non, retour à son compte.
+  patch "/impersonation", to: "impersonations#update", as: :impersonation
+  delete "/impersonation", to: "impersonations#destroy"
+
   namespace :admin do
+    get "/users", to: "users#index", as: :users
+    post "/users/:id/impersonate", to: "users#impersonate", as: :impersonate_user, constraints: { id: /\d+/ }
     get "/maintenance", to: "maintenance#index", as: :maintenance
     post "/maintenance/backfill_derivations", to: "maintenance#backfill_derivations"
     # Suivi et relance des synchros de données (poi-sync, brouter-sync)

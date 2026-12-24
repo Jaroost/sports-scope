@@ -17,6 +17,9 @@
     <% if user_signed_in? %>
       <meta name="user-preferences" content="<%= current_user.preferences_with_defaults.to_json %>">
     <% end %>
+    <% if impersonating? %>
+      <meta name="impersonating" content="true">
+    <% end %>
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
     <% if ENV["THUNDERFOREST_API_KEY"].present? %>
@@ -122,6 +125,11 @@
                     <li><hr class="dropdown-divider"></li>
                     <li><h6 class="dropdown-header"><%= t("admin.menu") %></h6></li>
                     <li>
+                      <%= link_to admin_users_path, class: "dropdown-item" do %>
+                        <i class="fa-solid fa-user-secret me-2" aria-hidden="true"></i><%= t("admin.users.title") %>
+                      <% end %>
+                    </li>
+                    <li>
                       <%= link_to admin_syncs_path, class: "dropdown-item" do %>
                         <i class="fa-solid fa-arrows-rotate me-2" aria-hidden="true"></i><%= t("admin.syncs.title") %>
                       <% end %>
@@ -195,6 +203,8 @@
             hasStravaActivities: current_user.strava_activities.exists?
           }.to_json %>'></div>
     <% end %>
+
+    <%= render "layouts/impersonation_banner" if impersonating? %>
 
     <%# Bannière d'installation PWA (Android : invite native ; iOS : instructions). %>
     <div data-vue-component="PwaInstall"></div>

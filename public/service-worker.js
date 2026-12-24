@@ -34,11 +34,16 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// `no-store` : page à ne pas garder (session « Voir comme » d'un administrateur).
+function isCacheable(res) {
+  return !!res && res.ok && !(res.headers.get('Cache-Control') || '').includes('no-store')
+}
+
 async function networkFirst(request) {
   const cache = await caches.open(CACHE)
   try {
     const res = await fetch(request)
-    if (res && res.ok) cache.put(request, res.clone())
+    if (isCacheable(res)) cache.put(request, res.clone())
     return res
   } catch (e) {
     const cached = await cache.match(request)
@@ -52,7 +57,7 @@ async function staleWhileRevalidate(request) {
   const cached = await cache.match(request)
   const network = fetch(request)
     .then((res) => {
-      if (res && res.ok) cache.put(request, res.clone())
+      if (isCacheable(res)) cache.put(request, res.clone())
       return res
     })
     .catch(() => cached)

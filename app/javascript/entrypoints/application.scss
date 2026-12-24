@@ -543,3 +543,21 @@ li:nth-child(even) > .activity-row,
   }
 }
 
+
+// Bandeau « Voir comme » (administrateurs) : flottant, au-dessus des cartes plein écran.
+.impersonation-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 1080;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+}

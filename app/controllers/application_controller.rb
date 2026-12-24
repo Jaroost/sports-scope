@@ -2,6 +2,7 @@ class ApplicationController < ActionController::Base
   allow_browser versions: :modern
 
   before_action :set_locale
+  include Impersonation
   helper_method :current_user, :user_signed_in?
 
   # Accès refusé par CanCanCan : JSON 403 pour l'API, redirection sinon.

@@ -254,7 +254,10 @@ function initialPlan(): { goal: Goal; event: TargetEvent | null; adopted: boolea
   // Appelé dans tous les cas : même quand le compte gagne, les clés d'avant doivent
   // disparaître, sinon ce navigateur reste porteur d'un objectif périmé qu'on
   // retrouverait un jour dans un journal ou dans un rapport de bug.
-  const legacy = legacyPlan()
+  // Sauf en « Voir comme » : l'objectif resté dans ce navigateur est celui de
+  // l'administrateur, pas du compte affiché.
+  const impersonating = typeof document !== 'undefined' && !!document.querySelector('meta[name="impersonating"]')
+  const legacy = impersonating ? {} : legacyPlan()
   if (!untouched) return { ...account, adopted: false }
 
   return {

@@ -2550,8 +2550,25 @@ en:
     ios_title: "Install on iPhone / iPad"
     ios_step_share: "Tap the Share button"
     ios_step_add: "then \"Add to Home Screen\"."
+  impersonation:
+    viewing_as: "You are viewing the site as %{name}"
+    readonly: "read-only"
+    writable: "changes enabled"
+    enable: "Enable changes"
+    disable: "Back to read-only"
+    stop: "Back to my account"
+    read_only: "Read-only: enable changes in the banner to do this."
+    not_allowed: "Not available while viewing the site as another account."
+    forbidden_target: "You cannot view the site as this account."
   admin:
     menu: "Administration"
+    users:
+      title: "Users"
+      intro: "See the site as another account, to understand a problem or fix a setting. Read-only until you enable changes."
+      search: "Name or email"
+      impersonate: "View as"
+      administrator: "Administrator"
+      none: "No account found."
     syncs:
       title: "Data synchronization"
       intro: "Self-hosted data (points of interest, winter pistes, forests, BRouter routing) is refreshed weekly. This page shows how the current sync is going and lets you start another one."

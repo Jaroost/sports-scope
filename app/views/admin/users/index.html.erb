@@ -1,0 +1,35 @@
+<% content_for :title, t("admin.users.title") %>
+<% content_for :head do %>
+  <meta name="robots" content="noindex, nofollow">
+<% end %>
+
+<div class="mx-auto" style="max-width: 42rem;">
+  <h1 class="h3 mb-3"><%= t("admin.users.title") %></h1>
+  <p class="text-body-secondary"><%= t("admin.users.intro") %></p>
+
+  <%= form_with url: admin_users_path, method: :get, class: "input-group mb-3" do %>
+    <%= search_field_tag :q, @query, class: "form-control", placeholder: t("admin.users.search"), "aria-label": t("admin.users.search") %>
+    <button type="submit" class="btn btn-outline-secondary" aria-label="<%= t("admin.users.search") %>">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    </button>
+  <% end %>
+
+  <ul class="list-group">
+    <% @users.each do |user| %>
+      <li class="list-group-item d-flex align-items-center justify-content-between gap-3">
+        <div class="text-truncate">
+          <div class="fw-semibold"><%= user.display_name %></div>
+          <div class="small text-body-secondary"><%= user.email %></div>
+        </div>
+        <% if Ability.new(user).can?(:manage, :all) %>
+          <span class="badge text-bg-secondary"><%= t("admin.users.administrator") %></span>
+        <% else %>
+          <%= button_to t("admin.users.impersonate"), admin_impersonate_user_path(user), class: "btn btn-sm btn-primary text-nowrap" %>
+        <% end %>
+      </li>
+    <% end %>
+    <% if @users.empty? %>
+      <li class="list-group-item text-body-secondary"><%= t("admin.users.none") %></li>
+    <% end %>
+  </ul>
+</div>

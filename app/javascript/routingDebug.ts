@@ -1,4 +1,5 @@
 import { BROUTER_URL } from './brouter'
+import { nogosParam } from './avoidZones'
 import { brouterProfileQuery, buildSpec, paramDef, paramKeysFor, parseSpec, effectiveValue } from './routingProfile'
 import type { ParamValue } from './routingProfile'
 import { t } from './i18n'
@@ -130,7 +131,7 @@ const lonlat = (p: LngLat): string => `${p[0].toFixed(6)},${p[1].toFixed(6)}`
 // (`datafile E0_N0.rd5 not found`, `no track found`…) : on les rend telles quelles, c'est
 // précisément ce qu'on veut lire.
 export async function fetchDebugLeg(from: LngLat, to: LngLat, spec: string, signal?: AbortSignal): Promise<DebugOutcome> {
-  const url = `${BROUTER_URL}?lonlats=${lonlat(from)}|${lonlat(to)}&${brouterProfileQuery(spec)}&alternativeidx=0&format=geojson`
+  const url = `${BROUTER_URL}?lonlats=${lonlat(from)}|${lonlat(to)}&${brouterProfileQuery(spec)}&alternativeidx=0&format=geojson${await nogosParam()}`
   let res: Response
   try {
     res = await fetch(url, { signal })

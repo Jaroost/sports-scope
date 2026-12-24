@@ -26,12 +26,12 @@ import type { Sport } from './userPreferences'
 
 const G = 9.81
 const AIR_DENSITY = 1.225 // kg/m³, ~niveau de la mer
-const DRIVETRAIN_EFFICIENCY = 0.97
+export const DRIVETRAIN_EFFICIENCY = 0.97
 
 // Coefficients par sport : résistance au roulement, CdA (m², position + gabarit
 // moyens), et masse de l'équipement (vélo + équipement porté), faute de poids de
 // vélo en base.
-const BIKE: Record<string, { crr: number; cda: number; massKg: number }> = {
+export const BIKE: Record<string, { crr: number; cda: number; massKg: number }> = {
   cycling: { crr: 0.005, cda: 0.32, massKg: 9 },
   mtb: { crr: 0.012, cda: 0.45, massKg: 13 },
 }

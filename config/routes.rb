@@ -219,6 +219,8 @@ Rails.application.routes.draw do
   post "/api/explored_share/edges", to: "explored_shares#edges"
 
   # Profils de routage personnalisés (profil BRouter de base + réglages)
+  get "/api/avoid_zones", to: "avoid_zones#show"
+  put "/api/avoid_zones", to: "avoid_zones#update"
   get "/api/routing_profiles", to: "routing_profiles#index"
   post "/api/routing_profiles", to: "routing_profiles#create"
   patch "/api/routing_profiles/:id", to: "routing_profiles#update", constraints: { id: /\d+/ }

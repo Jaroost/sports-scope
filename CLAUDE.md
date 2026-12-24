@@ -1042,3 +1042,18 @@ demande de le faire porter deux couples paquet/empreintes.
   couche `heatmap` MapLibre sous le tracé, à partir du zoom 9.
 - **Export FIT** (`fitCourse.ts`, menu Exporter) : parcours avec cols, ravitaillement à ≤ 150 m et virages
   (`voiceHints`, swisstopo compris), 200 points de course au plus, noms ≤ 15 octets (`routes.fit_cue.*`).
+
+## Créateur : feuille de route, zones à éviter, plan d'effort
+
+- **Feuille de route** (menu du créateur → `RouteRoadbookDialog.vue`, calcul pur `roadbook.ts`) : cols,
+  ravitaillement à ≤ 150 m, trous, fermetures, lever / coucher du soleil et localités, au km et à l'heure
+  de passage, avec la météo. Impression par le navigateur (PDF compris). Sur un lien partagé, pas de lieux
+  (la recherche demande une session).
+- **Zones à éviter** (`users.avoid_zones`, `AvoidZones`, `/api/avoid_zones`, `avoidZones.ts`) : disques passés
+  à BRouter en `nogos`. **Tout nouvel appel à BRouter doit ajouter `await nogosParam()`.** Ajout par clic droit /
+  appui long sur la carte, liste dans le menu. BRouter ignore une zone qui contient un point d'étape ; ski,
+  raquettes et ski de fond ne passent pas par BRouter. La vue partagée n'est pas recalculée ; rouvrir son
+  propre itinéraire le recalcule, zones comprises.
+- **Plan d'effort** (`climbPlan.ts`, `stores/climbPlanStore.ts`, vélo / VTT) : puissance et durée par col selon
+  FTP, poids, durée de la sortie et effort choisi (réglage d'appareil). Repères d'intensité non calibrés.
+  Affiché dans la liste des cols, la feuille de route et l'export FIT (point de course au pied du col).

@@ -2,6 +2,8 @@
 import RouteSurfaceBar from './RouteSurfaceBar.vue'
 import RouteSupply from './RouteSupply.vue'
 import RouteClosures from './RouteClosures.vue'
+import { climbPlanStore } from '../stores/climbPlanStore'
+import { EFFORTS } from '../climbPlan'
 import { speedModelFor } from '../stores/speedModelStore'
 import { ref, computed, nextTick } from 'vue'
 import { t } from '../i18n'
@@ -154,6 +156,12 @@ const routeLoad = computed(() => {
           <i :class="climbsExpanded ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down'" aria-hidden="true"></i>
         </button>
         <template v-if="climbsExpanded">
+          <label v-if="climbPlanStore.targets.value.length" class="d-flex align-items-center gap-2 small text-muted" :title="t('routes.effort.hint')">
+            {{ t('routes.effort.label') }}
+            <select v-model="climbPlanStore.effort.value" class="form-select form-select-sm w-auto">
+              <option v-for="e in EFFORTS" :key="e" :value="e">{{ t(`routes.effort.${e}`) }}</option>
+            </select>
+          </label>
           <div v-for="(climb, idx) in routeStore.detectedClimbs.value" :key="idx" class="climb-item">
             <div
               class="climb-pill"
@@ -175,6 +183,10 @@ const routeLoad = computed(() => {
                 >{{ displayClimbName(climb) }}</span>
                 <span>{{ climb.lengthM >= 1000 ? (climb.lengthM / 1000).toFixed(1) + ' km' : Math.round(climb.lengthM) + ' m' }} · +{{ Math.round(climb.gain) }} m</span>
                 <span class="climb-pill-grade">{{ climb.avgGrade.toFixed(1) }}%</span>
+                <span v-if="climbPlanStore.targets.value[idx]" class="small text-muted d-block" :title="t('routes.effort.hint')">
+                  <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+                  {{ t('routes.effort.short', { watts: climbPlanStore.targets.value[idx].watts, time: formatDuration(climbPlanStore.targets.value[idx].durationS) }) }}
+                </span>
               </span>
               <button
                 v-if="!routeStore.readOnly.value"

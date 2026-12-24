@@ -1,4 +1,5 @@
 import { BROUTER_URL } from './brouter'
+import { nogoEntry, nogosParam } from './avoidZones'
 import { brouterProfileQuery } from './routingProfile'
 import { computeGainLoss, haversine } from './routeHelpers'
 import type { Coord, LngLat } from './routeHelpers'
@@ -93,7 +94,7 @@ async function fetchOne(
   nogo?: { at: LngLat; radiusM: number },
 ): Promise<RouteAlternative | null> {
   const lonlats = `${p0[0]},${p0[1]}|${p1[0]},${p1[1]}`
-  const nogos = nogo ? `&nogos=${nogo.at[0]},${nogo.at[1]},${Math.round(nogo.radiusM)}` : ''
+  const nogos = await nogosParam(nogo ? [nogoEntry({ lng: nogo.at[0], lat: nogo.at[1], radius_m: nogo.radiusM })] : [])
   const url = `${BROUTER_URL}?lonlats=${lonlats}&${brouterProfileQuery(profile)}&alternativeidx=${idx}&format=geojson&timode=2${nogos}`
   const res = await fetch(url)
   if (!res.ok) return null

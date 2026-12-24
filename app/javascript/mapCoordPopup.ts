@@ -48,6 +48,8 @@ export function buildCoordPopupContent(
   // Cap optionnel (degrés, 0 = nord) : quand le point cliqué est sur le tracé, oriente la
   // caméra Street View dans le sens de parcours. Absent (point hors tracé) → vue par défaut.
   heading?: number,
+  // « Éviter ce secteur » / « Ne plus éviter » (zones à éviter du compte, créateur seulement).
+  avoid?: { label: string; icon: string; run: () => void },
 ): HTMLElement {
   const svUrl = streetViewUrl(lat, lng, heading)
   // OpenStreetMap au point cliqué : c'est la source des données de routage, on y va pour
@@ -57,9 +59,13 @@ export function buildCoordPopupContent(
   const addAction = onAddToRoute
     ? popupActionHtml({ className: 'place-popup-link--add-route', icon: 'fa-solid fa-circle-plus', label: t('routes.add_to_route') })
     : ''
+  const avoidAction = avoid
+    ? popupActionHtml({ className: 'place-popup-link--avoid', icon: avoid.icon, label: avoid.label })
+    : ''
   wrap.innerHTML = `
     ${popupHeaderHtml(t('routes.map_point'))}
     ${addAction}
+    ${avoidAction}
     ${popupCoordsRowHtml(lat, lng)}
     ${popupMapLinksHtml(googleMapsUrl(lat, lng), svUrl)}
     ${popupLinkHtml({ href: osmUrl(lat, lng), icon: 'fa-solid fa-map', label: 'OpenStreetMap' })}
@@ -68,6 +74,10 @@ export function buildCoordPopupContent(
   wrap.querySelector('.place-popup-link--add-route')?.addEventListener('click', (ev) => {
     ev.stopPropagation(); ev.preventDefault()
     onAddToRoute?.(lng, lat)
+  })
+  wrap.querySelector('.place-popup-link--avoid')?.addEventListener('click', (ev) => {
+    ev.stopPropagation(); ev.preventDefault()
+    avoid?.run()
   })
   wrap.querySelectorAll<HTMLElement>('.place-popup-link--copy').forEach((btn) => {
     btn.addEventListener('click', (ev) => {

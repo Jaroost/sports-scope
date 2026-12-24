@@ -38,6 +38,11 @@ import RouteBuilderMap from './RouteBuilderMap.vue'
 import MapStyleDropdown from './MapStyleDropdown.vue'
 import RouteAlternativesDialog from './RouteAlternativesDialog.vue'
 import RouteLoopPanel from './RouteLoopPanel.vue'
+import RouteRoadbookDialog from './RouteRoadbookDialog.vue'
+import AvoidZonesDialog from './AvoidZonesDialog.vue'
+import { avoidAvailable } from '../avoidZones'
+import type { AvoidZone } from '../avoidZones'
+import { climbPlanStore } from '../stores/climbPlanStore'
 import RoutingDebugDialog from './RoutingDebugDialog.vue'
 import ShareMapStyleDialog from './ShareMapStyleDialog.vue'
 import { csrfToken } from '../csrf'
@@ -1214,8 +1219,13 @@ function fitCoursePoints(): CoursePointInput[] {
   const turns: CoursePointInput[] = turnsFromVoiceHints(routeStore.voiceHints.value, geom, cum).map((turn) => (
     { distM: turn.distM, lng: geom[turn.idx][0], lat: geom[turn.idx][1], type: fitTurnType(turn), name: fitTurnName(turn) }
   ))
+  // Puissance à tenir et durée, annoncées au pied de chaque col (15 octets au plus).
+  const efforts: CoursePointInput[] = climbPlanStore.targets.value.map((target) => {
+    const i = target.climb.startIdx
+    return { distM: cum[i], lng: geom[i][0], lat: geom[i][1], type: COURSE_POINT.generic, name: `${target.watts}W ${Math.round(target.durationS / 60)}min` }
+  })
   // Les compteurs plafonnent le nombre de points : cols d'abord, puis ravitaillement, puis virages.
-  return [...summits, ...supply, ...turns].slice(0, FIT_MAX_POINTS)
+  return [...summits, ...efforts, ...supply, ...turns].slice(0, FIT_MAX_POINTS)
 }
 
 function exportFit() {
@@ -1382,6 +1392,15 @@ const mobileActionsOpen = ref(false)
 // Dialogue de débogage du profil de routage (RoutingDebugDialog).
 const showRoutingDebug = ref(false)
 const showLoopPanel = ref(false)
+const showRoadbook = ref(false)
+const showAvoidZones = ref(false)
+
+// Cadre la carte sur une zone à éviter choisie dans sa liste.
+function showAvoidZone(z: AvoidZone) {
+  showAvoidZones.value = false
+  const d = (z.radius_m * 3) / 111_320
+  mapRef.value?.fitBounds([z.lng - d, z.lat - d], [z.lng + d, z.lat + d], { padding: 40, duration: 600 })
+}
 const loopPanelRef = useTemplateRef('loopPanelRef')
 
 // Départ d'une boucle : le premier point posé, sinon le centre de la carte.
@@ -1448,6 +1467,9 @@ const menuGroups = computed<MenuGroup[]>(() => {
   if (routeStore.hasGeometry.value) {
     exportItems.push({ key: 'fit', icon: 'fa-solid fa-stopwatch', label: t('routes.export_fit'), hint: t('routes.export_fit_hint'), run: exportFit })
   }
+  if (routeStore.hasGeometry.value) {
+    exportItems.unshift({ key: 'roadbook', icon: 'fa-solid fa-clipboard-list', label: t('routes.roadbook.title'), run: () => { showRoadbook.value = true } })
+  }
   if (routeStore.waypoints.value.length >= 2) {
     exportItems.push({ key: 'komoot', icon: 'fa-solid fa-person-biking', label: t('routes.open_in_komoot'), run: openInKomoot })
   }
@@ -1488,6 +1510,13 @@ const menuGroups = computed<MenuGroup[]>(() => {
     groups.push({
       key: 'alternatives',
       items: [{ key: 'alternatives', icon: 'fa-solid fa-code-branch', label: t('routes.alternatives_title'), run: proposeAlternatives }],
+    })
+  }
+
+  if (!readOnly.value && avoidAvailable.value) {
+    groups.push({
+      key: 'avoid',
+      items: [{ key: 'avoid', icon: 'fa-solid fa-ban', label: t('routes.avoid.title'), run: () => { showAvoidZones.value = true } }],
     })
   }
 
@@ -3278,6 +3307,9 @@ onBeforeUnmount(() => {
     </Transition>
 
     <!-- Fond de carte imposé aux destinataires du lien de partage -->
+    <RouteRoadbookDialog :show="showRoadbook" @close="showRoadbook = false" @need-places="fetchImportantPlaces" />
+    <AvoidZonesDialog :show="showAvoidZones" @close="showAvoidZones = false" @changed="recomputeRoute" @show-zone="showAvoidZone" />
+
     <ShareMapStyleDialog
       :show="showShareMapDialog"
       :route-id="routeStore.currentId.value"

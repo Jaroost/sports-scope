@@ -44,6 +44,7 @@ import {
 } from '../streetView'
 import type { Climb, ClimbLocality, Coord, LngLat } from '../routeHelpers'
 import { buildCoordPopupContent, attachLongPress } from '../mapCoordPopup'
+import { avoidZones, avoidAvailable, loadAvoidZones, saveAvoidZones, newAvoidZone, zoneAt, circleRing } from '../avoidZones'
 import { createScaledMarkerGroup, mergeOverlappingMarkers, MARKER_SCALE_VAR } from '../mapMarkerGroup'
 import {
   escapeHtml, googleMapsUrl, osmEditUrl, osmUrl, popupHeaderHtml, popupLinkHtml, popupMapLinksHtml, popupOpeningHoursHtml,
@@ -730,6 +731,12 @@ function installRouteLayer() {
       },
     })
   }
+  if (!mapInstance.getSource('builder-avoid')) {
+    mapInstance.addSource('builder-avoid', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    mapInstance.addLayer({ id: 'builder-avoid-fill', type: 'fill', source: 'builder-avoid', paint: { 'fill-color': '#d62828', 'fill-opacity': 0.15 } })
+    mapInstance.addLayer({ id: 'builder-avoid-line', type: 'line', source: 'builder-avoid', paint: { 'line-color': '#d62828', 'line-width': 1.5 } })
+    updateAvoidLayer()
+  }
   if (!mapInstance.getSource('builder-route-selected')) {
     mapInstance.addSource('builder-route-selected', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } } })
     mapInstance.addLayer({ id: 'builder-route-selected-line', type: 'line', source: 'builder-route-selected', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00b4d8', 'line-width': 7 } })
@@ -1334,9 +1341,43 @@ function showCoordPopup(lng: number, lat: number, point?: { x: number; y: number
   const heading = onRoute ? bearingAlongRoute(routeStore.geometry.value, lng, lat) : undefined
   coordPopup = new _maplibregl.Popup({ offset: 18, closeButton: false, closeOnClick: false, className: 'place-popup-container' })
     .setLngLat([lng, lat])
-    .setDOMContent(buildCoordPopupContent(lng, lat, closeCoordPopup, onAdd, heading))
+    .setDOMContent(buildCoordPopupContent(lng, lat, closeCoordPopup, onAdd, heading, avoidAction(lng, lat)))
     .addTo(mapInstance)
 }
+
+// ─── Zones à éviter ───────────────────────────────────────────────────────────
+
+function avoidAction(lng: number, lat: number) {
+  if (routeStore.readOnly.value || !avoidAvailable.value) return undefined
+  const zone = zoneAt(avoidZones.value, lng, lat)
+  return {
+    icon: zone ? 'fa-solid fa-circle-check' : 'fa-solid fa-ban',
+    label: t(zone ? 'routes.avoid.remove_here' : 'routes.avoid.add_here'),
+    run: async () => {
+      closeCoordPopup()
+      const next = zone
+        ? avoidZones.value.filter((z) => z.id !== zone.id)
+        : [...avoidZones.value, newAvoidZone(lng, lat)]
+      if (await saveAvoidZones(next)) emit('waypoints-changed')
+      else routeStore.error.value = t('routes.avoid.save_error')
+    },
+  }
+}
+
+function updateAvoidLayer() {
+  const src = mapInstance?.getSource('builder-avoid')
+  if (!src) return
+  // Le destinataire d'un lien partagé n'a que faire de ses propres zones sur ce tracé.
+  const zones = routeStore.shareLocked.value ? [] : avoidZones.value
+  src.setData({
+    type: 'FeatureCollection',
+    features: zones.map((z) => ({
+      type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circleRing(z.lng, z.lat, z.radius_m)] },
+    })),
+  })
+}
+watch(avoidZones, () => updateAvoidLayer())
+loadAvoidZones()
 
 // Popup informatif pour un point quelconque du tracé (lecture seule). Reprend le
 // même contenu que la tooltip d'un point d'itinéraire — coordonnées copiables,

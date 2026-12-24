@@ -1,5 +1,6 @@
 import { haversine } from './routeHelpers'
 import { BROUTER_URL } from './brouter'
+import { nogosParam } from './avoidZones'
 import { brouterProfileQuery, specBase } from './routingProfile'
 import { followSkiPath } from './skiPaths'
 import { parseRuns } from './routingDebug'
@@ -198,7 +199,9 @@ async function fetchLeg(
   const stored = storedLeg(from, to)
   if (stored) return stored
 
-  const key = legKey(from, to, profile, straight)
+  // Un point libre est tracé droit : les zones à éviter n'y peuvent rien.
+  const nogos = straight || NETWORK_KIND[specBase(profile)] ? '' : await nogosParam()
+  const key = legKey(from, to, profile, straight) + nogos
   const cached = legCache.get(key)
   if (cached) return cached
 
@@ -216,7 +219,7 @@ async function fetchLeg(
   // tronçon possible est le 0.
   const straightParam = straight ? '&straight=0' : ''
   // timode=2 fait émettre à BRouter ses voicehints dans les propriétés du GeoJSON.
-  const url = `${BROUTER_URL}?lonlats=${lonlats}&${brouterProfileQuery(profile)}&alternativeidx=0&format=geojson&timode=2${straightParam}`
+  const url = `${BROUTER_URL}?lonlats=${lonlats}&${brouterProfileQuery(profile)}&alternativeidx=0&format=geojson&timode=2${straightParam}${nogos}`
 
   let res: Response
   try {

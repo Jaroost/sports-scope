@@ -23,6 +23,7 @@ import {
 // Même détection de cols et même pente lissée (fenêtre du profil) que le créateur
 // d'itinéraire, pour que carte, graphique et tableau de cols soient cohérents.
 import { detectClimbs, gradeForIndex } from '../routeHelpers'
+import { detectSkiRuns, isDownhillSnow } from '../skiRuns'
 import PhotoGallery from './PhotoGallery.vue'
 import ActivityStats from './ActivityStats.vue'
 import ActivityMapCard from './ActivityMapCard.vue'
@@ -192,11 +193,16 @@ const hasGps = computed(() => {
   return Array.isArray(dist) && dist.length > 0 && dist[dist.length - 1] > 0
 })
 
+// Ski alpin / snowboard : l'analyse porte sur les descentes. Cols (qui seraient les
+// remontées), VAM, splits, intervalles et efficience aérobie n'y ont pas de sens.
+const downhill = computed(() => isDownhillSnow(activity.value))
+const skiRuns = computed(() => (downhill.value ? detectSkiRuns(streams.value) : []))
+
 // Global VAM (m/h). Falls back to elapsed_time when moving_time is missing.
 const globalVam = computed(() => {
   const gain = activity.value?.total_elevation_gain
   const denomS = movingStats.value?.moving ?? activity.value?.elapsed_time
-  if (!hasGps.value) return null
+  if (!hasGps.value || downhill.value) return null
   if (!Number.isFinite(gain) || gain <= 0 || !Number.isFinite(denomS) || denomS <= 0) return null
   return (gain / denomS) * 3600
 })
@@ -237,11 +243,11 @@ const trainingMetrics = computed(() => {
 
 // Découplage aérobie (dérive cardiaque) : efficience 1re vs 2e moitié de la sortie.
 // Best-effort — null si l'effort est trop court ou sans FC + puissance/vitesse.
-const decoupling = computed(() => aerobicDecoupling(streams.value))
+const decoupling = computed(() => (downhill.value ? null : aerobicDecoupling(streams.value)))
 
 // Facteur d'efficience (EF) de la sortie entière : NP÷FC (puissance) ou vitesse÷FC.
 // Complète le découplage — l'un mesure le rendement global, l'autre sa dérive.
-const efficiency = computed(() => efficiencyFactor(streams.value))
+const efficiency = computed(() => (downhill.value ? null : efficiencyFactor(streams.value)))
 
 // Allure ajustée à la pente (GAP) — course uniquement. On expose aussi l'allure
 // réelle moyenne pour afficher l'écart « GAP vs allure vécue ».
@@ -255,7 +261,7 @@ const gradeAdjusted = computed(() => {
 })
 
 // Splits par km — universel (Strava + .fit), dépend seulement du flux `distance`.
-const splits = computed(() => computeSplits(streams.value, activity.value))
+const splits = computed(() => (downhill.value ? [] : computeSplits(streams.value, activity.value)))
 
 // Tours enregistrés par l'appareil (bouton « lap » ou auto-lap). Strava les livre
 // dans le détail de l'activité, les .fit importés les stockent à l'upload — dans
@@ -289,14 +295,14 @@ const qualityFlags = computed(() => dataQualityFlags(streams.value, activity.val
 // Intervalles détectés automatiquement (efforts durs soutenus) — auto-adaptatif à
 // partir du signal de la sortie (puissance → FC → vitesse). Complète la courbe de
 // pics, qui ne donne qu'un meilleur effort par durée sans en révéler la structure.
-const intervals = computed(() => detectIntervals(streams.value, activity.value))
+const intervals = computed(() => (downhill.value ? [] : detectIntervals(streams.value, activity.value)))
 
 // Montées détectées — calculées une fois ici et partagées avec la carte (marqueurs),
 // qui les redessine à chaque changement de style sans avoir à les redétecter.
 const climbs = computed(() => {
   const alt = streams.value?.altitude?.data
   const dist = streams.value?.distance?.data
-  if (!Array.isArray(alt) || !Array.isArray(dist) || alt.length === 0) return []
+  if (downhill.value || !Array.isArray(alt) || !Array.isArray(dist) || alt.length === 0) return []
   return detectClimbs(alt, dist)
 })
 
@@ -706,6 +712,7 @@ onMounted(async () => {
         :grade-adjusted="gradeAdjusted"
         :segment-summary="segmentSummary"
         :splits="splits"
+        :ski-runs="skiRuns"
         :laps="laps"
         :climbs-with-vam="climbsWithVam"
         :intervals="intervals"

@@ -72,7 +72,7 @@ class User < ApplicationRecord
   # Sections réorganisables de l'onglet Statistiques d'une activité, dans leur ordre
   # par défaut. Miroir de ACTIVITY_STATS_SECTION_KEYS (userPreferences.ts).
   ACTIVITY_STATS_SECTION_KEYS = %w[
-    efforts segment training overview laps climbs thresholds power_curve peak_powers splits intervals
+    efforts segment runs training overview laps climbs thresholds power_curve peak_powers splits intervals
   ].freeze
 
   # Blocs de la page d'accueil (connecté), dans leur ordre par défaut : chaque clé est un

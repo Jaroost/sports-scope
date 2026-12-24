@@ -89,7 +89,7 @@ export interface TrainingPreferences {
 // Sections réorganisables de l'onglet Statistiques d'une activité, dans leur ordre par
 // défaut. Miroir de User::ACTIVITY_STATS_SECTION_KEYS (liste blanche côté serveur).
 export const ACTIVITY_STATS_SECTION_KEYS = [
-  'efforts', 'segment', 'training', 'overview', 'laps', 'climbs', 'thresholds',
+  'efforts', 'segment', 'runs', 'training', 'overview', 'laps', 'climbs', 'thresholds',
   'power_curve', 'peak_powers', 'splits', 'intervals',
 ] as const
 export type ActivityStatsSectionKey = typeof ACTIVITY_STATS_SECTION_KEYS[number]

@@ -1097,6 +1097,17 @@ en:
       segment_clear: "Clear selection"
       seg_time: "Time"
       seg_distance: "Distance"
+      # Descentes (ski alpin / snowboard)
+      runs_title: "Runs"
+      runs_hint: "A run starts at the top and ends when you take a lift again, or at a stop longer than 5 minutes. Average and minimum exclude pauses (stops of 10 s or more), minimum smoothed over 10 s. Turns are an estimate: with one GPS point per second only wide turns are detected, not short ones."
+      runs_count: "Runs"
+      runs_col_drop: "Vertical drop"
+      runs_col_avg: "Avg km/h"
+      runs_col_max: "Max km/h"
+      runs_col_min: "Min km/h"
+      runs_col_turns: "Turns"
+      runs_col_pauses: "Pauses"
+      runs_click: "Click to select the run"
       # Kilometre splits
       splits_title: "Kilometre splits"
       split_col_km: "Km"

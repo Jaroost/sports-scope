@@ -8,6 +8,7 @@ import {
   type ClimbSegment, type Efficiency, type SegmentStats, type SplitRow, type LapRow,
   type IntervalSegment, type CurvePoint, type CurveSeries,
 } from '../activityHelpers'
+import type { SkiRun } from '../skiRuns'
 import PowerCurveChart from './PowerCurveChart.vue'
 import {
   userPreferences, persistActivityStatsSections, normalizeActivityStatsSections,
@@ -45,6 +46,8 @@ const props = defineProps({
   segmentSummary: { type: Object as PropType<SegmentStats | null>, default: null },
   // Splits automatiques par km.
   splits: { type: Array as PropType<SplitRow[]>, default: () => [] },
+  // Descentes (ski alpin / snowboard) — vide pour les autres sports.
+  skiRuns: { type: Array as PropType<SkiRun[]>, default: () => [] },
   // Tours enregistrés par l'appareil (bouton « lap » / auto-lap) — vide si l'activité
   // n'en porte pas.
   laps: { type: Array as PropType<LapRow[]>, default: () => [] },
@@ -124,6 +127,7 @@ const hasContent = computed(() =>
   || props.efficiency != null || props.gradeAdjusted != null
   || props.segmentSummary != null || props.splits.length > 0
   || props.laps.length > 0
+  || props.skiRuns.length > 0
   || props.climbsWithVam.length > 0
   || props.intervals.length > 0
   || props.peakPowers.length > 0
@@ -311,6 +315,21 @@ function formatWPerKg(value: number | null | undefined): string {
   return Number.isFinite(value as number) ? `${(value as number).toFixed(1)} W/kg` : '–'
 }
 
+// ─── Descentes (ski) ─────────────────────────────────────────────────────────
+const skiSummary = computed(() => {
+  const runs = props.skiRuns
+  const sum = (f: (r: SkiRun) => number) => runs.reduce((acc, r) => acc + f(r), 0)
+  return {
+    count: runs.length,
+    drop: sum((r) => r.drop),
+    distance: sum((r) => r.distance),
+    duration: sum((r) => r.duration),
+    maxSpeed: Math.max(0, ...runs.map((r) => r.maxSpeed ?? 0)),
+  }
+})
+const skiHasTurns = computed(() => props.skiRuns.some((r) => r.turns != null))
+function kmh(v: number | null): string { return v == null ? '–' : (v * 3.6).toFixed(0) }
+
 // ─── Courbes de puissance (le graphique au-dessus du tableau) ───────────────
 // 1. La sortie : grille dense si le parent l'a calculée, sinon les 11 durées.
 const activityCurve = computed<CurvePoint[]>(() => {
@@ -385,6 +404,12 @@ const powerCurveSeries = computed<CurveSeries[]>(() => {
 function selectClimb(c) { emit('select-segment', c.startIdx, c.endIdx) }
 function selectPeak(pp) { emit('select-segment', pp.startIdx, pp.endIdx) }
 
+function isRunSelected(r: SkiRun): boolean {
+  const s = props.selection as { startIdx: number; endIdx: number } | null
+  return !!s && s.startIdx === r.startIdx && s.endIdx === r.endIdx
+}
+function selectRun(r: SkiRun) { emit('select-segment', r.startIdx, r.endIdx) }
+
 // ─── Intervalles détectés ────────────────────────────────────────────────────
 function isIntervalSelected(iv: IntervalSegment): boolean {
   const s = props.selection as { startIdx: number; endIdx: number } | null
@@ -419,6 +444,7 @@ const SECTION_META: Record<ActivityStatsSectionKey, { icon: string; label: strin
   segment: { icon: 'fa-arrows-left-right-to-line', label: 'strava.stats.segment_title', empty: 'strava.stats.layout.segment_empty' },
   training: { icon: 'fa-gauge-high', label: 'strava.stats.training_title' },
   overview: { icon: 'fa-person-biking', label: 'strava.stats.layout.overview' },
+  runs: { icon: 'fa-person-skiing', label: 'strava.stats.runs_title' },
   laps: { icon: 'fa-flag-checkered', label: 'strava.stats.laps_title' },
   climbs: { icon: 'fa-mountain', label: 'strava.stats.climbs_title' },
   thresholds: { icon: 'fa-gauge-high', label: 'strava.stats.thresholds_title' },
@@ -434,6 +460,7 @@ const sectionAvailable = computed<Record<ActivityStatsSectionKey, boolean>>(() =
   segment: props.segmentSummary != null,
   training: !!(props.trainingMetrics || props.decoupling),
   overview: !!(props.movingStats || props.globalVam != null || props.explored),
+  runs: props.skiRuns.length > 0,
   laps: props.laps.length > 0,
   climbs: props.climbsWithVam.length > 0,
   thresholds: hasThresholds.value,
@@ -519,7 +546,7 @@ watch(
   () => [
     props.trainingMetrics, props.decoupling, props.efficiency, props.gradeAdjusted,
     props.globalVam, props.segmentSummary, props.collapsed, hasEfforts.value,
-    props.intervals.length, editing.value, sections.value,
+    props.intervals.length, props.skiRuns.length, editing.value, sections.value,
   ],
   () => nextTick(initTooltips),
 )
@@ -967,6 +994,81 @@ watch(
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <!-- Descentes (ski alpin / snowboard), une ligne cliquable chacune. -->
+            <div v-if="sec.key === 'runs' && sectionAvailable.runs" class="stats-section stats-block">
+              <h4 class="h6 mb-2 d-flex align-items-center gap-2">
+                <i class="fa-solid fa-person-skiing text-primary" aria-hidden="true"></i>
+                <span>{{ t('strava.stats.runs_title') }}</span>
+                <i
+                  class="fa-regular fa-circle-question text-muted"
+                  data-bs-toggle="tooltip"
+                  :data-bs-title="t('strava.stats.runs_hint')"
+                  aria-hidden="true"
+                ></i>
+              </h4>
+              <p class="small text-muted mb-2">
+                {{ t('strava.stats.runs_count') }} : <strong>{{ skiSummary.count }}</strong>
+                · D− {{ Math.round(skiSummary.drop) }} m
+                · {{ formatKm(skiSummary.distance) }}
+                · {{ formatHMS(skiSummary.duration) }}
+                · max {{ kmh(skiSummary.maxSpeed) }} km/h
+              </p>
+              <div class="table-responsive stats-table-scroll">
+                <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th :title="t('strava.stats.col_time')">
+                        <i class="fa-regular fa-clock text-secondary" aria-hidden="true"></i>
+                        <span class="visually-hidden">{{ t('strava.stats.col_time') }}</span>
+                      </th>
+                      <th :title="t('strava.stats.runs_col_drop')">
+                        <i class="fa-solid fa-arrow-trend-down text-success" aria-hidden="true"></i>
+                        <span class="visually-hidden">{{ t('strava.stats.runs_col_drop') }}</span>
+                      </th>
+                      <th :title="t('strava.stats.seg_distance')">
+                        <i class="fa-solid fa-ruler-horizontal text-secondary" aria-hidden="true"></i>
+                        <span class="visually-hidden">{{ t('strava.stats.seg_distance') }}</span>
+                      </th>
+                      <th>{{ t('strava.stats.runs_col_avg') }}</th>
+                      <th>{{ t('strava.stats.runs_col_max') }}</th>
+                      <th>{{ t('strava.stats.runs_col_min') }}</th>
+                      <th v-if="skiHasTurns">{{ t('strava.stats.runs_col_turns') }}</th>
+                      <th :title="t('strava.stats.runs_col_pauses')">
+                        <i class="fa-solid fa-pause text-secondary" aria-hidden="true"></i>
+                        <span class="visually-hidden">{{ t('strava.stats.runs_col_pauses') }}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="r in skiRuns"
+                      :key="`run-${r.index}`"
+                      class="climb-row"
+                      :class="{ 'climb-row-active': isRunSelected(r) }"
+                      role="button"
+                      tabindex="0"
+                      :title="t('strava.stats.runs_click')"
+                      :aria-pressed="isRunSelected(r)"
+                      @click="selectRun(r)"
+                      @keydown.enter.prevent="selectRun(r)"
+                      @keydown.space.prevent="selectRun(r)"
+                    >
+                      <td>{{ r.index }}</td>
+                      <td>{{ formatHMS(r.duration) }}</td>
+                      <td>{{ Math.round(r.drop) }} m</td>
+                      <td>{{ formatKm(r.distance) }}</td>
+                      <td>{{ kmh(r.avgSpeed) }}</td>
+                      <td>{{ kmh(r.maxSpeed) }}</td>
+                      <td>{{ kmh(r.minSpeed) }}</td>
+                      <td v-if="skiHasTurns">{{ r.turns != null ? `≈ ${r.turns}` : '–' }}</td>
+                      <td>{{ r.pauses }}<span v-if="r.pauses" class="text-muted small"> ({{ formatHMS(r.pausedSeconds) }})</span></td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 

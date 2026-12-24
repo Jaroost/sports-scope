@@ -1097,6 +1097,17 @@ fr:
       segment_clear: "Effacer la sélection"
       seg_time: "Temps"
       seg_distance: "Distance"
+      # Descentes (ski alpin / snowboard)
+      runs_title: "Descentes"
+      runs_hint: "Une descente commence au sommet et s'arrête quand on reprend une remontée, ou à un arrêt de plus de 5 minutes. Moyenne et minimum hors pauses (arrêts d'au moins 10 s), minimum lissé sur 10 s. Les virages sont une estimation : avec un point GPS par seconde, seuls les virages larges sont détectés, pas la godille serrée."
+      runs_count: "Descentes"
+      runs_col_drop: "Dénivelé négatif"
+      runs_col_avg: "Moy. km/h"
+      runs_col_max: "Max km/h"
+      runs_col_min: "Min km/h"
+      runs_col_turns: "Virages"
+      runs_col_pauses: "Pauses"
+      runs_click: "Cliquer pour sélectionner la descente"
       # Splits par km
       splits_title: "Splits par km"
       split_col_km: "Km"

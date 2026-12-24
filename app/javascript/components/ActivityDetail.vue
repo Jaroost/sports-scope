@@ -664,6 +664,9 @@ onMounted(async () => {
         v-model:hovered-climb-start-idx="hoveredClimbStartIdx"
         v-model:lightbox-index="lightboxIndex"
         :locale-prefix="localePrefix"
+        :can-ignore="!friendMode && typeof activity.ignored === 'boolean'"
+        :ignore-error="ignoreError"
+        @toggle-ignored="toggleIgnored"
         @update:show-grade="showGrade = $event"
         @select-segment="(s, e) => setSelection(s, e)"
         @clear-selection="clearSelection"
@@ -685,16 +688,6 @@ onMounted(async () => {
           <option value="private">{{ t('friends.visibility_private') }}</option>
         </select>
         <span v-if="visibilityError" class="text-danger small">{{ t('friends.error') }}</span>
-      </div>
-
-      <!-- Écarter la sortie des calculs, ou la reprendre en compte. -->
-      <div v-if="!friendMode && typeof activity.ignored === 'boolean'" class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <span v-if="activity.ignored" class="badge text-bg-secondary">{{ t('strava.ignored_badge') }}</span>
-        <button type="button" class="btn btn-sm btn-outline-secondary" @click="toggleIgnored">
-          <i :class="`fa-solid ${activity.ignored ? 'fa-eye' : 'fa-eye-slash'} me-1`" aria-hidden="true"></i>
-          {{ activity.ignored ? t('strava.unignore_hint') : t('strava.ignore_hint') }}
-        </button>
-        <span v-if="ignoreError" class="text-danger small">{{ t('friends.error') }}</span>
       </div>
 
       <!-- Envoi de la sortie importée vers Strava (TCX reconstruit côté serveur). -->

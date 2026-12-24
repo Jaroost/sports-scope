@@ -62,6 +62,9 @@ const props = defineProps({
   // Les mêmes plages, toujours fournies : elles alimentent le mode de coloration
   // « nouvelles routes » (le surlignage ci-dessus, lui, se bascule depuis les stats).
   newRanges: { type: Array as PropType<[number, number][]>, default: () => [] },
+  // Affiche dans l'en-tête le bouton ignorer / reprendre (sa propre sortie Strava).
+  canIgnore: { type: Boolean, default: false },
+  ignoreError: { type: Boolean, default: false },
   // v-model:hovered-climb-start-idx — synchronizes hover state with
   // ActivityStats so pointing at a row highlights the corresponding marker
   // and vice versa.
@@ -86,6 +89,7 @@ const props = defineProps({
 const emit = defineEmits([
   'select-segment',
   'clear-selection',
+  'toggle-ignored',
   'update:hoveredClimbStartIdx',
   'update:lightboxIndex',
   // Remonté au parent pour que ActivityCharts colore aussi le profil d'altitude par pente.
@@ -1690,10 +1694,23 @@ onBeforeUnmount(() => {
           </span>
         </div>
       </div>
+      <span v-if="ignoreError" class="text-danger small">{{ t('friends.error') }}</span>
+      <span v-if="canIgnore && activity.ignored" class="badge text-bg-secondary">{{ t('strava.ignored_badge') }}</span>
+      <button
+        v-if="canIgnore"
+        type="button"
+        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+        :title="activity.ignored ? t('strava.unignore_hint') : t('strava.ignore_hint')"
+        :aria-label="activity.ignored ? t('strava.unignore_hint') : t('strava.ignore_hint')"
+        @click="emit('toggle-ignored')"
+      >
+        <i :class="`fa-solid ${activity.ignored ? 'fa-eye' : 'fa-eye-slash'}`" aria-hidden="true"></i>
+        <span class="d-none d-md-inline">{{ activity.ignored ? t('strava.unignore') : t('strava.ignore') }}</span>
+      </button>
       <button
         v-if="hasRoute"
         type="button"
-        class="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-1 ms-auto"
+        class="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-1"
         :title="t('routes.create_from_activity_title')"
         @click="openCreateRouteModal"
       >

@@ -644,6 +644,8 @@ en:
     upload_no_track: "This activity has no usable track data."
     upload_error: "Upload to Strava failed"
     ignored_badge: "Ignored"
+    ignore: "Ignore"
+    unignore: "Restore"
     ignore_hint: "Ignore this activity (load and thresholds)"
     unignore_hint: "Count this activity again"
     np_label: "NP"

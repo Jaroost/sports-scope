@@ -644,6 +644,8 @@ fr:
     upload_no_track: "Cette sortie n'a pas de données de trace exploitables."
     upload_error: "Échec de l'envoi vers Strava"
     ignored_badge: "Ignorée"
+    ignore: "Ignorer"
+    unignore: "Reprendre"
     ignore_hint: "Ignorer cette activité (charge et seuils)"
     unignore_hint: "Reprendre en compte cette activité"
     np_label: "NP"

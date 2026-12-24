@@ -426,7 +426,8 @@ ou `bin/rails ski:recompute` après une resynchro des pistes. `SkiReport` ajoute
 saison (1er novembre) et les mêmes descentes (départ et arrivée à 150 m) :
 `GET …/activities/:id/ski`. Les médailles d'une sortie de ski portent sur D−, descentes et
 vitesse max. Côté front : `SkiRunsSection.vue`, mode de carte `runs` (par défaut en ski, sans
-toucher à la préférence mémorisée). Virages : seuls les larges sont détectables à 1 Hz.
+toucher à la préférence mémorisée) : chaque descente est colorée à la difficulté de la piste
+suivie (`runs[].sections`, `pisteColor`), rose hors piste. Virages : seuls les larges sont détectables à 1 Hz.
 
 Pistes et remontées : `ski.sh` (`pistes_network`, `ski_ways.py`) → table `ski_ways` de la base
 `osm`. Image `poi-sync` à rebuilder après une modification de ces scripts.

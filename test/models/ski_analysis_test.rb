@@ -26,4 +26,23 @@ class SkiAnalysisTest < ActiveSupport::TestCase
     assert_equal %w[run queue top], result["stops"].map { |s| s["place"] }
     assert_equal [ 90, 120, 180 ], result["stops"].map { |s| s["duration"] }
   end
+
+  test "découpe une descente selon la couleur de la piste suivie" do
+    # Plein nord, 1 point ≈ 11 m : piste bleue, puis rouge, puis hors piste.
+    data = streams([ 90, -2, 11 ])
+    data["latlng"] = (0..90).map { |i| [ 46.0 + i * 0.0001, 7.0 ] }
+    index = {}
+    [ [ "easy", 46.0, 46.003 ], [ "intermediate", 46.003, 46.006 ] ].each do |kind, from, to|
+      segment = [ { "kind" => kind }, [ from, 7.0 ], [ to, 7.0 ] ]
+      ((from / SkiAnalysis::CELL_DEG).floor..(to / SkiAnalysis::CELL_DEG).floor).each do |y|
+        (index[[ "piste", y, (7.0 / SkiAnalysis::CELL_DEG).floor ]] ||= []) << segment
+      end
+    end
+
+    sections = SkiAnalysis.sections(SkiAnalysis::Track.new(data), { "startIdx" => 0, "endIdx" => 90 }, index)
+
+    assert_equal [ "easy", "intermediate", nil ], sections.map { |s| s[2] }
+    assert_equal [ 0, 90 ], [ sections.first[0], sections.last[1] ]
+    assert_equal sections[0..-2].map { |s| s[1] }, sections[1..].map { |s| s[0] }
+  end
 end

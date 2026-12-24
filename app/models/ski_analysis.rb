@@ -5,7 +5,7 @@
 module SkiAnalysis
   module_function
 
-  VERSION = 3
+  VERSION = 4
   SPORTS = /alpine_?ski|downhill_?ski|snowboard/i
 
   MIN_DROP_M = 50          # en deçà, ce n'est pas une descente
@@ -29,6 +29,7 @@ module SkiAnalysis
   TURN_MIN_STEP_M = 3
 
   PISTE_DIST_M = 30
+  SECTION_MIN_S = 10       # couleur plus brève : un croisement de pistes, pas un changement
   LIFT_DIST_M = 40
   GONDOLA_DIST_M = 30
   GONDOLA_SHARE = 0.7      # part des points sur un même câble
@@ -57,6 +58,7 @@ module SkiAnalysis
     runs.each_with_index do |r, i|
       r["index"] = i + 1
       r["pistes"] = pistes(s, r, index)
+      r["sections"] = sections(s, r, index)
     end
 
     lifts = (lifts(s, runs, index) + lifts_by_cable).sort_by { |l| l["startIdx"] }
@@ -393,6 +395,42 @@ module SkiAnalysis
     found.reject { |p| !p["name"] && !p["ref"] && named.include?(p["difficulty"]) }
   end
 
+  # Difficulté de la piste suivie le long de la descente, pour colorer le tracé :
+  # [[début, fin, difficulté]], nil hors piste (ou piste sans difficulté dans OSM).
+  def sections(s, run, index)
+    return [] unless index
+
+    out = []
+    (run["startIdx"]...run["endIdx"]).step(2) do |i|
+      p = s.point(i)
+      difficulty = p && nearest_way(p, index, "piste", PISTE_DIST_M)&.dig("kind").presence
+      finish = [ i + 2, run["endIdx"] ].min
+      if out.any? && out.last[2] == difficulty
+        out.last[1] = finish
+      else
+        out << [ i, finish, difficulty ]
+      end
+    end
+    smooth_sections(s, out)
+  end
+
+  # Les sections trop brèves sont rendues à la précédente (la première, à la suivante).
+  def smooth_sections(s, sections)
+    out = []
+    lead = nil
+    sections.each do |from, to, difficulty|
+      if s.time[to] - s.time[from] < SECTION_MIN_S
+        out.any? ? out.last[1] = to : lead ||= from
+      elsif out.any? && out.last[2] == difficulty
+        out.last[1] = to
+      else
+        out << [ lead || from, to, difficulty ]
+        lead = nil
+      end
+    end
+    out.empty? && sections.any? ? [ [ sections.first[0], sections.last[1], sections.first[2] ] ] : out
+  end
+
   # Voies qui couvrent une part notable du tronçon, dans l'ordre où on les rencontre.
   def keep_significant(matched)
     counts = matched.compact.tally
@@ -406,23 +444,25 @@ module SkiAnalysis
 
     points = start.step(finish, 2).filter_map { |i| s.point(i) }
     points += gap_points(s, start, finish) if fill_gaps
-    points.map do |p|
-      cell = [ (p[0] / CELL_DEG).floor, (p[1] / CELL_DEG).floor ]
-      best = nil
-      best_d = max_m
-      (-1..1).each do |dy|
-        (-1..1).each do |dx|
-          index[[ category, cell[0] + dy, cell[1] + dx ]]&.each do |way, a, b|
-            d = segment_distance(p, a, b)
-            next if d > best_d
+    points.map { |p| nearest_way(p, index, category, max_m) }
+  end
 
-            best = way
-            best_d = d
-          end
+  def nearest_way(p, index, category, max_m)
+    cell = [ (p[0] / CELL_DEG).floor, (p[1] / CELL_DEG).floor ]
+    best = nil
+    best_d = max_m
+    (-1..1).each do |dy|
+      (-1..1).each do |dx|
+        index[[ category, cell[0] + dy, cell[1] + dx ]]&.each do |way, a, b|
+          d = segment_distance(p, a, b)
+          next if d > best_d
+
+          best = way
+          best_d = d
         end
       end
-      best
     end
+    best
   end
 
   # Points en ligne droite (un câble l'est) à travers les trous d'enregistrement, sans

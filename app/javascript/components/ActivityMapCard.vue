@@ -32,7 +32,7 @@ import type { LngLat, Climb } from '../routeHelpers'
 import { sportPreferences, userPreferences, routeProfileForSport, turnAnomalyDiameterForSport, mapStyleChain, persistAutoSwitch } from '../userPreferences'
 import { repairAgainstTrack } from '../routeRepair'
 import { buildTooltipHtml } from '../activityTooltip'
-import { pisteLabel, stopLabel, type SkiReport } from '../skiRuns'
+import { pisteColor, pisteLabel, stopLabel, type SkiReport } from '../skiRuns'
 import { overlayTrackStore, OVERLAY_TRACK_COLOR } from '../stores/overlayTrackStore'
 
 const props = defineProps({
@@ -467,7 +467,7 @@ function buildZonedSegments(
   return features
 }
 
-// ─── Ski : descentes en couleur, remontées en gris, départs numérotés ───────
+// ─── Ski : descentes à la couleur des pistes, remontées en gris, départs numérotés ───────
 // Une sortie de ski s'ouvre sur ce mode sans toucher à la préférence mémorisée des
 // autres activités : un choix fait ici ne vaut que pour la page.
 const skiColorMode = ref<ActivityColorMode>('runs')
@@ -481,24 +481,29 @@ const SKI_OTHER_COLOR = '#ced4da'
 function buildSkiSegments(coords: LngLat[], streamIdx: number[]): any[] {
   const ski = props.ski
   if (!ski || coords.length < 2 || streamIdx.length !== coords.length) return []
-  const kindAt = (i: number) => (ski.runs.some((r) => i >= r.startIdx && i < r.endIdx) ? 'run'
-    : ski.lifts.some((l) => i >= l.startIdx && i < l.endIdx) ? 'lift' : 'other')
+  // Couleur d'une descente : celle de la piste suivie, à défaut (hors piste) SKI_RUN_COLOR.
+  const colorAt = (i: number) => {
+    const run = ski.runs.find((r) => i >= r.startIdx && i < r.endIdx)
+    if (!run) return ski.lifts.some((l) => i >= l.startIdx && i < l.endIdx) ? SKI_LIFT_COLOR : SKI_OTHER_COLOR
+    const difficulty = run.sections.find(([from, to]) => i >= from && i < to)?.[2]
+    return difficulty ? pisteColor(difficulty) : SKI_RUN_COLOR
+  }
   const features: any[] = []
-  const push = (line: LngLat[], kind: string) => features.push({
-    type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind },
+  const push = (line: LngLat[], color: string) => features.push({
+    type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { color },
   })
   let line = [coords[0]]
-  let kind = kindAt(streamIdx[0])
+  let color = colorAt(streamIdx[0])
   for (let k = 1; k < coords.length; k++) {
     line.push(coords[k])
-    const next = k < coords.length - 1 ? kindAt(streamIdx[k]) : kind
-    if (next !== kind) {
-      push(line, kind)
+    const next = k < coords.length - 1 ? colorAt(streamIdx[k]) : color
+    if (next !== color) {
+      push(line, color)
       line = [coords[k]]
-      kind = next
+      color = next
     }
   }
-  if (line.length >= 2) push(line, kind)
+  if (line.length >= 2) push(line, color)
   return features
 }
 
@@ -608,7 +613,7 @@ function installRouteLayers() {
     const segments = buildSkiSegments(dispCoords, streamIdx)
     if (segments.length > 0) {
       coloredSegments = segments
-      colorExpression = ['match', ['get', 'kind'], 'run', SKI_RUN_COLOR, 'lift', SKI_LIFT_COLOR, SKI_OTHER_COLOR]
+      colorExpression = ['get', 'color']
     }
   }
   const hasColoredSegments = coloredSegments.length > 0

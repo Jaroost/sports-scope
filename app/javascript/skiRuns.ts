@@ -27,6 +27,7 @@ export interface SkiRun {
   avgGrade: number | null   // %
   maxGrade: number | null   // % sur 50 m
   pistes: SkiPiste[]
+  sections: [number, number, string | null][]  // [début, fin, difficulté] le long du tracé
 }
 
 export interface SkiLift {
@@ -99,10 +100,10 @@ export function kmh(v: number | null | undefined): string {
   return v == null ? '–' : (v * 3.6).toFixed(0)
 }
 
-// Couleurs des pistes (convention suisse : bleu, rouge, noir).
+// Couleurs des pistes (convention suisse : bleu, rouge, noir ; jaune pour les itinéraires).
 const DIFFICULTY_COLORS: Record<string, string> = {
   novice: '#198754', easy: '#0d6efd', intermediate: '#dc3545',
-  advanced: '#212529', expert: '#212529', freeride: '#fd7e14',
+  advanced: '#212529', expert: '#212529', extreme: '#212529', freeride: '#ffc107',
 }
 
 export function pisteColor(difficulty: string | null): string {

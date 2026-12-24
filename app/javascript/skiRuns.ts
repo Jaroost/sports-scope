@@ -2,6 +2,7 @@
 // `SkiReport`) et petits formatages partagés.
 
 import { sportType } from './activityHelpers'
+import { t } from './i18n'
 
 export interface SkiPiste {
   name: string | null
@@ -13,6 +14,7 @@ export interface SkiRun {
   index: number
   startIdx: number
   endIdx: number
+  startedAt?: string        // ISO 8601, absent si la sortie n'a pas d'heure
   duration: number          // s, pauses comprises
   distance: number          // m
   drop: number              // m
@@ -90,5 +92,5 @@ export function pisteColor(difficulty: string | null): string {
 }
 
 export function pisteLabel(p: SkiPiste): string {
-  return [p.ref, p.name].filter(Boolean).join(' · ')
+  return [p.ref, p.name].filter(Boolean).join(' · ') || t('strava.stats.piste_unnamed')
 }

@@ -45,6 +45,9 @@ const compared = computed(() => {
 function activityHref(a: { source: string; id: string }): string {
   return `${localePrefix}${a.source === 'imported' ? '/imported_activities' : '/activities'}/${a.id}`
 }
+function startTime(r: SkiRun): string {
+  return r.startedAt ? new Date(r.startedAt).toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' }) : '–'
+}
 function passDate(p: SkiPass): string {
   return p.date ? new Date(p.date).toLocaleDateString(lang || undefined) : '–'
 }
@@ -82,6 +85,7 @@ function passDate(p: SkiPass): string {
         <thead>
           <tr>
             <th>#</th>
+            <th>{{ t('strava.stats.runs_col_start') }}</th>
             <th v-if="hasPistes">{{ t('strava.stats.runs_col_piste') }}</th>
             <th>{{ t('strava.stats.col_time') }}</th>
             <th>{{ t('strava.stats.runs_col_drop') }}</th>
@@ -109,6 +113,7 @@ function passDate(p: SkiPass): string {
             @keydown.space.prevent="select(r)"
           >
             <td>{{ r.index }}</td>
+            <td>{{ startTime(r) }}</td>
             <td v-if="hasPistes">
               <div v-for="(p, i) in r.pistes" :key="i">
                 <span

@@ -1100,6 +1100,7 @@ fr:
       seg_distance: "Distance"
       # Descentes (ski alpin / snowboard)
       runs_hint: "Une descente commence au sommet et s'arrête quand on reprend une remontée, ou à un arrêt de plus de 5 minutes. Moyenne et minimum hors pauses (arrêts d'au moins 10 s), minimum lissé sur 10 s, pente max mesurée sur 50 m. Les virages sont une estimation : avec un point GPS par seconde, seuls les virages larges sont détectés. Pistes et remontées : OpenStreetMap. Cliquer une descente la compare à ses autres passages."
+      runs_col_start: "Départ"
       runs_col_piste: "Piste"
       runs_col_grade: "Pente"
       runs_col_date: "Date"
@@ -1111,6 +1112,7 @@ fr:
       season_col: "Saison"
       season_days: "Jours"
       season_missing: "Sorties de ski non comptées, faute de données détaillées : %{count}."
+      piste_unnamed: "Piste sans nom"
       piste_novice: "Piste verte"
       piste_easy: "Piste bleue"
       piste_intermediate: "Piste rouge"

@@ -1100,6 +1100,7 @@ en:
       seg_distance: "Distance"
       # Descentes (ski alpin / snowboard)
       runs_hint: "A run starts at the top and ends when you take a lift again, or at a stop longer than 5 minutes. Average and minimum exclude pauses (stops of 10 s or more), minimum smoothed over 10 s, max gradient over 50 m. Turns are an estimate: with one GPS point per second only wide turns are detected. Pistes and lifts: OpenStreetMap. Click a run to compare it with other passes."
+      runs_col_start: "Start"
       runs_col_piste: "Piste"
       runs_col_grade: "Gradient"
       runs_col_date: "Date"
@@ -1111,6 +1112,7 @@ en:
       season_col: "Season"
       season_days: "Days"
       season_missing: "Ski activities not counted for lack of detailed data: %{count}."
+      piste_unnamed: "Unnamed piste"
       piste_novice: "Green piste"
       piste_easy: "Blue piste"
       piste_intermediate: "Red piste"

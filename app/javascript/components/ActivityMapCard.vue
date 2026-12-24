@@ -514,8 +514,12 @@ function installRunMarkers() {
     el.className = 'activity-run-marker'
     el.textContent = String(run.index)
     // Nom des pistes au survol ; à défaut de nom dans OSM, la couleur.
-    const pistes = run.pistes.map((p) => pisteLabel(p) || (p.difficulty ? t(`strava.stats.piste_${p.difficulty}`) : ''))
-    el.title = [`${t('strava.stats.runs_title')} ${run.index} · −${run.drop} m`, ...pistes.filter(Boolean)].join('\n')
+    const pistes = run.pistes.map((p) => {
+      // Sans nom ni numéro, la couleur est la seule chose qui distingue la piste.
+      const difficulty = !p.ref && !p.name && p.difficulty ? ` (${t(`strava.stats.piste_${p.difficulty}`)})` : ''
+      return pisteLabel(p) + difficulty
+    })
+    el.title = [`${t('strava.stats.runs_title')} ${run.index} · −${run.drop} m`, ...pistes].join('\n')
     el.addEventListener('mousedown', (ev) => ev.stopPropagation())
     el.addEventListener('click', (ev) => {
       ev.stopPropagation()

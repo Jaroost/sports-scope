@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="AirSandboxBuildReloadHold"><![CDATA[{}]]></component>
   <component name="AutoImportSettings">
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="65880aa6-7759-49a2-b027-65ef6cfb67dc" name="Changes" comment="" />
+    <list default="true" id="65880aa6-7759-49a2-b027-65ef6cfb67dc" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/sports-scope.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/sports-scope.iml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/javascript/components/ActivityMapCard.vue" beforeDir="false" afterPath="$PROJECT_DIR$/app/javascript/components/ActivityMapCard.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/javascript/components/SkiRunsSection.vue" beforeDir="false" afterPath="$PROJECT_DIR$/app/javascript/components/SkiRunsSection.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/javascript/skiRuns.ts" beforeDir="false" afterPath="$PROJECT_DIR$/app/javascript/skiRuns.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/services/ski_report.rb" beforeDir="false" afterPath="$PROJECT_DIR$/app/services/ski_report.rb" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/config/locales/en.yml" beforeDir="false" afterPath="$PROJECT_DIR$/config/locales/en.yml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/config/locales/fr.yml" beforeDir="false" afterPath="$PROJECT_DIR$/config/locales/fr.yml" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -20,10 +29,10 @@
     <option name="FILTER_DEBUG" value="true" />
     <option name="CUSTOM_FILTER" />
   </component>
-  <component name="ProjectColorInfo"><![CDATA[{
-  "customColor": "",
-  "associatedIndex": 2
-}]]></component>
+  <component name="ProjectColorInfo">{
+  &quot;customColor&quot;: &quot;&quot;,
+  &quot;associatedIndex&quot;: 2
+}</component>
   <component name="ProjectId" id="3Mmr7yHnVETsxsbTt2SBMMBmOEJ" />
   <component name="ProjectViewState">
     <option name="hideEmptyMiddlePackages" value="true" />
@@ -33,6 +42,7 @@
   "keyToString": {
     "ModuleVcsDetector.initialDetectionPerformed": "true",
     "Rails.sports-scope.executor": "Debug",
+    "RailsGeneratorsRunner#FAILED_RELOADS_PROPERTY": "1",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
@@ -133,7 +143,7 @@
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-js-predefined-d6986cc7102b-56aff7b04f6f-JavaScript-RM-263.7307.350" />
+        <option value="bundled-js-predefined-d6986cc7102b-9f26556bf277-JavaScript-RM-263.9005.129" />
       </set>
     </attachedChunks>
   </component>
@@ -146,6 +156,7 @@
       <option name="presentableId" value="Default" />
       <updated>1795966420925</updated>
       <workItem from="1795966422185" duration="630000" />
+      <workItem from="1798102737689" duration="82000" />
     </task>
     <servers />
   </component>

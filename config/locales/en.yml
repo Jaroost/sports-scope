@@ -2425,8 +2425,8 @@ en:
       weight_remove: "Remove this weigh-in"
       weights_hint: "An activity's W/kg uses the latest weigh-in on its date. One weigh-in per day."
     routing:
-      title: "Custom routing profiles"
-      help: "Create finely tuned profiles (road types, surface, traffic, elevation…) for the sport selected above. They then appear in the route editor's profile selector and in the sport settings."
+      title: "Routing profiles"
+      help: "Create finely tuned profiles (road types, surface, traffic, elevation…) for the sport selected above. They then appear in the route editor's profile selector and can be chosen as the default profile."
       none: "No custom profile for this sport."
       new: "New profile"
       edit: "Adjust"
@@ -2477,7 +2477,7 @@ en:
       title: "Sport settings"
       speed: "Average speed"
       speed_help: "Used to estimate ride time on a route, both in the builder and in the list."
-      route_profile: "Routing profile"
+      route_profile: "Default routing profile"
       route_title: "Route line in the builder"
     turn_anomaly:
       title: "Suspicious turn detection"

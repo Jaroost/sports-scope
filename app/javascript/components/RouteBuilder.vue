@@ -1557,7 +1557,7 @@ function sportIcon(s: Sport) {
 // Attributs du déclencheur de préférences, posés seulement sur l'entrée concernée.
 const PROFILE_TRIGGER_ATTRS = {
   'data-profile-trigger': '',
-  'data-profile-sections': 'display,sport,map,search,climb,poi',
+  'data-profile-sections': 'display,sport,routing,map,search,climb,poi',
 }
 
 // ─── Alternatives de tronçon ──────────────────────────────────────────────────

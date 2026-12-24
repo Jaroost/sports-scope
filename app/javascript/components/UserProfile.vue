@@ -1337,6 +1337,14 @@ function placePreviewMarker(coords: [number, number]) {
         <h2 class="h5 mb-0">{{ t('profile.routing.title') }}</h2>
       </div>
       <div class="card-body">
+        <div class="row">
+          <div class="col-sm-6">
+            <label for="sport-route-profile" class="form-label mb-1">{{ t('profile.sport.route_profile') }}</label>
+            <RoutingProfileSelect id="sport-route-profile" v-model="sport.route_profile" :sport="editedSport" />
+            <p class="form-text mb-0">{{ profileDescription(sport.route_profile) }}</p>
+          </div>
+        </div>
+        <hr class="my-3">
         <RoutingProfilesManager :sport="editedSport" />
       </div>
     </section>
@@ -1368,11 +1376,6 @@ function placePreviewMarker(coords: [number, number]) {
               </button>
             </div>
             <p class="text-muted small mb-0 mt-1">{{ t('profile.sport.speed_help') }}</p>
-          </div>
-          <div class="col-sm-6">
-            <label for="sport-route-profile" class="form-label mb-1">{{ t('profile.sport.route_profile') }}</label>
-            <RoutingProfileSelect id="sport-route-profile" v-model="sport.route_profile" :sport="editedSport" />
-            <p class="form-text mb-0">{{ profileDescription(sport.route_profile) }}</p>
           </div>
         </div>
 

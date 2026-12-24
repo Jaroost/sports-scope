@@ -6,7 +6,7 @@ x-traefik-defaults: &traefik-defaults
 
 services:
   db:
-    image: postgres:18.4
+    image: postgres:18.7
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -27,7 +27,7 @@ services:
       retries: 10
 
   keycloak:
-    image: keycloak/keycloak:latest
+    image: keycloak/keycloak:26.8.4
     restart: unless-stopped
     entrypoint: ["/opt/keycloak/templates/docker-entrypoint.sh"]
     command: ["start-dev", "--import-realm"]
@@ -142,7 +142,7 @@ services:
   brouter:
     build:
       context: ./deploy/brouter
-    image: sports-scope-brouter:1.7.10
+    image: sports-scope-brouter:1.7.11
     restart: unless-stopped
     environment:
       BROUTER_XMX: ${BROUTER_XMX:-1500m}
@@ -179,7 +179,7 @@ services:
   # Bootstrap + rafraîchissement des données de routage (tuiles .rd5, profils,
   # lookups.dat). Premier démarrage : ~3,4 Go pour l'Europe.
   brouter-sync:
-    image: alpine:3.20
+    image: alpine:3.25
     restart: unless-stopped
     environment:
       BROUTER_BBOX: ${BROUTER_BBOX:--30,30,45,70}

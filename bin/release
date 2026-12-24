@@ -9,7 +9,7 @@ GIT_SHA=$(git rev-parse --short HEAD)
 
 # Image BRouter (build depuis les sources, aucune image officielle publiée).
 # Doit rester aligné avec le tag utilisé dans deploy/docker-compose.prod.yml.
-BROUTER_VERSION=${BROUTER_VERSION:-1.7.10}
+BROUTER_VERSION=${BROUTER_VERSION:-1.7.11}
 BROUTER_IMAGE=$REGISTRY/sports-scope-brouter
 
 # Image du synchroniseur de POI. Contrairement à BRouter, elle embarque du code du

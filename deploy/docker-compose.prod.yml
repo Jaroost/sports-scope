@@ -6,7 +6,7 @@ x-traefik-defaults: &traefik-defaults
 
 services:
   db:
-    image: postgres:18.4
+    image: postgres:18.7
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -25,7 +25,7 @@ services:
       retries: 10
 
   keycloak:
-    image: keycloak/keycloak:latest
+    image: keycloak/keycloak:26.8.4
     restart: always
     # Keycloak appelle Google (oauth2.googleapis.com) côté serveur : même piège DNS
     # au reboot que pour rails.
@@ -135,7 +135,7 @@ services:
       traefik.http.services.rails.loadbalancer.server.port: "3000"
 
   brouter:
-    image: jaroost-server:5000/sports-scope-brouter:${BROUTER_IMAGE_TAG:-1.7.10}
+    image: jaroost-server:5000/sports-scope-brouter:${BROUTER_IMAGE_TAG:-1.7.11}
     restart: always
     environment:
       BROUTER_XMX: ${BROUTER_XMX:-1500m}
@@ -171,7 +171,7 @@ services:
   # Bootstrap + rafraîchissement des données de routage (tuiles .rd5, profils,
   # lookups.dat). Premier démarrage : ~3,4 Go pour l'Europe.
   brouter-sync:
-    image: alpine:3.20
+    image: alpine:3.25
     restart: always
     # Résolveurs explicites : au reboot du serveur Docker démarre avant le résolveur
     # de l'hôte, et le resolv.conf hérité ne résout plus rien (« Temporary failure in

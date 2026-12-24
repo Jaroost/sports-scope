@@ -6,7 +6,7 @@
 
 FROM gradle:jdk17-jammy AS build
 
-ARG BROUTER_VERSION=1.7.10
+ARG BROUTER_VERSION=1.7.11
 
 RUN git clone --depth 1 --branch v${BROUTER_VERSION} \
       https://github.com/abrensch/brouter.git /src

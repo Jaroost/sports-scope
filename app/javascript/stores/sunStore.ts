@@ -25,6 +25,9 @@ class SunStore {
   readonly chartBand = ref(false)
   readonly needed = computed(() => this.active.value || this.chartBand.value)
   readonly departure = ref<Date>(defaultDeparture())
+  // Faux tant que l'utilisateur n'a ni réglé ni confirmé l'heure de départ : le créateur
+  // la lui demande alors quand il affiche une bande soleil, vent ou météo.
+  readonly departureChosen = ref(false)
   // Aligné sur routeStore.geometry (un état par sommet) ; null tant que rien n'est
   // calculé pour la géométrie courante — on ne colore jamais avec un tableau périmé.
   readonly states = shallowRef<SunState[] | null>(null)
@@ -86,7 +89,9 @@ class SunStore {
   }
 
   setDeparture(d: Date) {
-    if (!Number.isNaN(d.valueOf())) this.departure.value = d
+    if (Number.isNaN(d.valueOf())) return
+    this.departure.value = d
+    this.departureChosen.value = true
   }
 }
 

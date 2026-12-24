@@ -21,6 +21,12 @@ function onInput(e: Event) {
   if (v) sunStore.setDeparture(new Date(v))
 }
 
+const SHIFT_HOURS = 3
+
+function shift(hours: number) {
+  sunStore.setDeparture(new Date(sunStore.departure.value.valueOf() + hours * 3_600_000))
+}
+
 function tomorrowAt(hour: number): Date {
   const d = new Date()
   d.setDate(d.getDate() + 1)
@@ -34,8 +40,14 @@ const isDeparture = (hour: number) => sunStore.departure.value.valueOf() === tom
 <template>
   <div class="departure-field" :class="{ 'd-flex align-items-stretch': props.compact }">
     <label :for="props.id" :class="props.compact ? 'visually-hidden' : 'd-block mb-1 text-muted'">{{ t('routes.sun.departure') }}</label>
-    <input :id="props.id" type="datetime-local" class="form-control form-control-sm" :class="{ 'departure-compact-input': props.compact }"
-      :value="input" @change="onInput" />
+    <div class="input-group input-group-sm flex-nowrap" :class="{ 'departure-compact-group': props.compact }">
+      <button type="button" class="btn btn-outline-secondary text-nowrap" :title="t('routes.sun.departure_earlier')"
+        :aria-label="t('routes.sun.departure_earlier')" @click="shift(-SHIFT_HOURS)">−{{ SHIFT_HOURS }} h</button>
+      <input :id="props.id" type="datetime-local" class="form-control" :class="{ 'departure-compact-input': props.compact }"
+        :value="input" @change="onInput" />
+      <button type="button" class="btn btn-outline-secondary text-nowrap" :title="t('routes.sun.departure_later')"
+        :aria-label="t('routes.sun.departure_later')" @click="shift(SHIFT_HOURS)">+{{ SHIFT_HOURS }} h</button>
+    </div>
     <div class="d-flex" :class="props.compact ? 'departure-compact-presets' : 'gap-2 mt-2'" :role="props.compact ? 'group' : undefined">
       <button v-for="p in PRESETS" :key="p.key" type="button" class="btn btn-sm btn-outline-secondary"
         :class="{ active: isDeparture(p.hour), 'flex-fill': !props.compact }" :aria-pressed="isDeparture(p.hour)"
@@ -48,7 +60,9 @@ const isDeparture = (hour: number) => sunStore.departure.value.valueOf() === tom
 
 <style scoped>
 /* En-tête : le champ et les deux raccourcis forment un seul bloc collé. */
-.departure-compact-input { width: 13.5rem; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.departure-compact-group { width: auto; }
+.departure-compact-group > .departure-compact-input { flex: 0 0 13.5rem; width: 13.5rem; }
+.departure-compact-group > .btn:last-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .departure-compact-presets .btn { white-space: nowrap; border-radius: 0; margin-left: -1px; }
 .departure-compact-presets .btn:last-child { border-top-right-radius: var(--bs-border-radius-sm); border-bottom-right-radius: var(--bs-border-radius-sm); }
 </style>

@@ -1985,6 +1985,11 @@ en:
     sun:
       layer: "Sun / shade"
       departure: "Departure time"
+      departure_earlier: "3 hours earlier"
+      departure_later: "3 hours later"
+      departure_dialog_title: "When are you leaving?"
+      departure_dialog_hint: "Sun, wind and weather are computed for the time you will pass each point."
+      departure_confirm: "Confirm"
       state_sun: "Sun"
       state_shade: "Shade"
       state_forest: "Under trees"

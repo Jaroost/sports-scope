@@ -493,6 +493,10 @@ face / côté / dos à l'heure de passage, départ partagé avec le soleil (`sun
 `RouteWindService`, Open-Meteo, ≤ 16 jours) ; `stores/windStore.ts` recalcule et compare
 avec le sens inverse. Vent à 10 m du sol.
 
+**Heure de départ** (`DepartureField.vue`, boutons ±3 h et « demain 9 h / 13 h ») : activer une
+bande soleil / vent / météo du profil sans l'avoir réglée ouvre une dialogue ; la fermer vaut
+confirmation (`sunStore.departureChosen`, remis à zéro à chaque nouvel itinéraire).
+
 ## Générateur de boucles
 
 Menu du créateur → `RouteLoopPanel.vue` / `loopGenerator.ts` : trois points sur un cercle

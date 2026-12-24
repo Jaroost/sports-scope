@@ -88,6 +88,19 @@ const routeShareToken = ref<string | null>(null)
 // enregistrement : il version le lien de partage (cf. shareVersionParam).
 const routeUpdatedAt = ref<string | null>(null)
 const showExportDialog = ref(false)
+
+// Première bande soleil / vent / météo du profil sans heure choisie : on la demande.
+const showDepartureDialog = ref(false)
+watch([sunStore.chartBand, windStore.chartBand, weatherStore.chartBand], (bands, previous) => {
+  if (sunStore.departureChosen.value || !bands.some((on, i) => on && !previous[i])) return
+  closeActionsMenu()
+  showDepartureDialog.value = true
+})
+// Fermer la dialogue vaut confirmation : elle ne revient pas à la bande suivante.
+function closeDepartureDialog() {
+  sunStore.departureChosen.value = true
+  showDepartureDialog.value = false
+}
 // Fond de carte imposé aux destinataires du lien de partage (null = pas de consigne,
 // chaque visiteur garde le sien). Chargé avec l'itinéraire, réglé depuis la modale
 // « Carte du lien partagé » — cf. saveShareMapStyle.
@@ -2442,6 +2455,7 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
 onMounted(async () => {
   state.load()
   routeStore.reset()
+  sunStore.departureChosen.value = false
   // Un lien de partage verrouille la lecture seule (non débrayable) ; en édition
   // normale on démarre déverrouillé, l'utilisateur peut basculer via le toggle.
   routeStore.shareLocked.value = !!props.shareToken
@@ -3162,6 +3176,25 @@ onBeforeUnmount(() => {
       @saved="onShareMapStyleSaved"
       @error="routeStore.error.value = $event"
     />
+
+    <!-- Heure de départ, demandée avant de lire les bandes soleil / vent / météo -->
+    <Transition name="modal">
+      <div v-if="showDepartureDialog" class="modal-backdrop-custom" @click.self="closeDepartureDialog">
+        <div class="modal-dialog-custom shadow-lg" role="dialog" aria-modal="true" aria-labelledby="departure-dialog-title">
+          <div class="modal-header-custom">
+            <strong id="departure-dialog-title">{{ t('routes.sun.departure_dialog_title') }}</strong>
+            <button type="button" class="btn-close" @click="closeDepartureDialog" :aria-label="t('routes.sun.departure_confirm')"></button>
+          </div>
+          <div class="modal-body-custom d-flex flex-column gap-3">
+            <p class="small text-muted mb-0">{{ t('routes.sun.departure_dialog_hint') }}</p>
+            <DepartureField id="dialog-departure" />
+            <button type="button" class="btn btn-primary align-self-end" @click="closeDepartureDialog">
+              {{ t('routes.sun.departure_confirm') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
 
     <!-- Export image dialog -->
     <Transition name="modal">

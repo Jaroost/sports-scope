@@ -1985,6 +1985,11 @@ fr:
     sun:
       layer: "Soleil / ombre"
       departure: "Heure de départ"
+      departure_earlier: "3 heures plus tôt"
+      departure_later: "3 heures plus tard"
+      departure_dialog_title: "Quand partez-vous ?"
+      departure_dialog_hint: "Le soleil, le vent et la météo sont calculés à l'heure où vous passerez à chaque point."
+      departure_confirm: "Valider"
       state_sun: "Soleil"
       state_shade: "Ombre"
       state_forest: "Sous les arbres"

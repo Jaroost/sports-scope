@@ -110,13 +110,13 @@ function passDate(p: SkiPass): string {
           >
             <td>{{ r.index }}</td>
             <td v-if="hasPistes">
-              <span v-for="(p, i) in r.pistes" :key="i" class="me-2">
+              <div v-for="(p, i) in r.pistes" :key="i">
                 <span
                   class="d-inline-block rounded-circle border me-1"
                   :style="{ background: pisteColor(p.difficulty), width: '0.65rem', height: '0.65rem' }"
                   :title="p.difficulty ? t(`strava.stats.piste_${p.difficulty}`) : ''"
                 ></span>{{ pisteLabel(p) }}
-              </span>
+              </div>
             </td>
             <td>{{ formatHMS(r.duration) }}</td>
             <td>{{ r.drop }} m</td>

@@ -42,8 +42,28 @@ module PerformanceRecords
     { key: 'max_speed',         column: 'max_speed',            unit: 'speed' },
     { key: 'max_heartrate',     column: 'max_heartrate',        unit: 'bpm' },
     { key: 'max_power',         column: 'max_watts',            unit: 'watts' },
-    { key: 'max_cadence',       column: 'max_cadence',          unit: 'rpm' }
+    { key: 'max_cadence',       column: 'max_cadence',          unit: 'rpm' },
+    { key: 'best_pace',         column: 'pace_speed',           unit: 'pace' },
+    { key: 'best_ascent_rate',  column: 'ascent_rate',          unit: 'vam' }
   ].freeze
+
+  # Records affichés par onglet : une vitesse max n'a de sens qu'à sport égal, la
+  # puissance qu'à vélo, l'allure qu'en course. « all » ne garde que le comparable.
+  COMMON_RECORDS = %w[longest_distance most_new_distance longest_duration].freeze
+  SPORT_RECORDS = {
+    'all'      => [*COMMON_RECORDS, 'biggest_elevation', 'max_heartrate'],
+    'cycling'  => [*COMMON_RECORDS, 'biggest_elevation', 'max_speed', 'max_heartrate', 'max_power', 'max_cadence'],
+    'running'  => [*COMMON_RECORDS, 'biggest_elevation', 'best_pace', 'max_heartrate'],
+    'hiking'   => [*COMMON_RECORDS, 'biggest_elevation', 'best_ascent_rate', 'max_heartrate'],
+    'ski'      => [*COMMON_RECORDS, 'biggest_elevation', 'max_speed', 'max_heartrate'],
+    'swimming' => ['longest_distance', 'longest_duration', 'max_speed', 'max_heartrate', 'max_cadence'],
+    'other'    => [*COMMON_RECORDS, 'biggest_elevation', 'max_heartrate']
+  }.freeze
+
+  # En deçà, une allure moyenne ou un D+ horaire ne disent rien (sprint, butte).
+  PACE_MIN_DISTANCE_M = 3000
+  ASCENT_MIN_GAIN_M = 300
+  ASCENT_MIN_TIME_S = 1800
 
   # Métriques classées pour les « meilleurs efforts » d'une sortie (or/argent/
   # bronze) : distance, dénivelé, durée. Toutes des maxima (« higher is better »).
@@ -66,7 +86,8 @@ module PerformanceRecords
     normalized = normalize_filters(filters)
     return compute_for_user(user, normalized) if normalized.any?
 
-    key = ['performance_records', user.id, UserActivities.data_version(user.id)].join('/')
+    key = ['performance_records/v2', SkiAnalysis::VERSION, user.id,
+           UserActivities.data_version(user.id)].join('/')
     Rails.cache.fetch(key, expires_in: CACHE_TTL) { compute_for_user(user, {}) }
   end
 
@@ -82,9 +103,10 @@ module PerformanceRecords
              .map { |key, rs| { key: key, count: rs.length } }
              .sort_by { |h| -h[:count] }
 
-    by_sport = { 'all' => compute_group(rows) }
-    groups.each { |key, rs| by_sport[key] = compute_group(rs) }
+    by_sport = { 'all' => compute_group(rows, 'all') }
+    groups.each { |key, rs| by_sport[key] = compute_group(rs, key) }
     by_sport['swimming'] = swim_group(user, groups['swimming']) if groups['swimming']
+    by_sport['ski'][:downhill] = downhill_group(user, groups['ski']) if groups['ski']
 
     {
       sports: sports,
@@ -248,28 +270,69 @@ module PerformanceRecords
   end
 
   # Tous les indicateurs pour un sous-ensemble de lignes (un sport, ou « all »).
-  def compute_group(rows)
+  def compute_group(rows, sport = 'all')
+    rows = rows.map { |r| sport_row(r) }
+    keys = SPORT_RECORDS.fetch(sport)
     {
       count: rows.length,
-      records: absolute_records(rows),
+      records: absolute_records(rows).select { |r| keys.include?(r[:key]) },
       totals: totals(rows),
       by_year: by_year(rows),
       best_periods: best_periods(rows),
-      peak_power: peak_power_bests(rows)
+      peak_power: sport == 'cycling' ? peak_power_bests(rows) : {}
     }
   end
 
-  # Records sans objet dans l'eau, et unités propres à la natation.
-  SWIM_SKIPPED_RECORDS = %w[most_new_distance biggest_elevation max_power].freeze
+  # Ligne complétée des valeurs dérivées. En ski de piste le D+ est celui des
+  # remontées mécaniques : il ne compte ni dans les records ni dans les cumuls.
+  def sport_row(row)
+    distance = numeric(row['distance_m']).to_f
+    gain = numeric(row['total_elevation_gain']).to_f
+    time = numeric(row['moving_time_s']).to_f
+    downhill = SkiAnalysis.downhill?(row['activity_type'])
+    row.merge(
+      'total_elevation_gain' => downhill ? nil : row['total_elevation_gain'],
+      'pace_speed' => (row['average_speed'] if distance >= PACE_MIN_DISTANCE_M),
+      'ascent_rate' => (gain / time * 3600 if !downhill && gain >= ASCENT_MIN_GAIN_M && time >= ASCENT_MIN_TIME_S)
+    )
+  end
+
+  # Ski de piste : records à la journée et bilan par saison, tirés de l'analyse par
+  # descente (`SkiReport`), restreints aux sorties retenues par les filtres.
+  def downhill_group(user, rows)
+    kept = rows.to_h { |r| [[r['source'], r['external_id'].to_s], r] }
+    report = SkiReport.new(user)
+    entries = report.entries.select { |e| kept.key?([e.source, e.external_id]) }
+    return nil if entries.empty?
+
+    days = entries.select(&:started_at).group_by { |e| e.started_at.to_date }.values
+    records = [
+      downhill_record(days, kept, 'day_drop', 'elevation') { |list| list.sum { |e| e.analysis['totals']['drop'] } },
+      downhill_record(days, kept, 'day_runs', 'count') { |list| list.sum { |e| e.analysis['totals']['runs'] } },
+      downhill_record(days, kept, 'day_distance', 'distance') { |list| list.sum { |e| e.analysis['totals']['distance'] } },
+      downhill_record(days, kept, 'top_speed', 'speed') { |list| list.filter_map { |e| e.analysis['totals']['maxSpeed'] }.max }
+    ].compact
+    { records: records, seasons: report.seasons(entries) }
+  end
+
+  # Meilleure journée selon le bloc ; le lien mène à sa sortie la plus fournie.
+  def downhill_record(days, rows, key, unit)
+    best = days.max_by { |list| yield(list).to_f }
+    value = best && yield(best).to_f
+    return nil unless value&.positive?
+
+    entry = best.max_by { |e| yield([e]).to_f }
+    { key: key, unit: unit, value: value, activity: activity_ref(rows.fetch([entry.source, entry.external_id])) }
+  end
+
+  # Unités propres à la natation.
   SWIM_UNITS = { 'max_speed' => 'pace100', 'max_cadence' => 'spm' }.freeze
   SWIM_WEEKS = 26
   SWIM_MONTHS = 12
 
   def swim_group(user, rows)
-    group = compute_group(rows)
-    group[:records] = group[:records]
-                      .reject { |r| SWIM_SKIPPED_RECORDS.include?(r[:key]) }
-                      .map { |r| r.merge(unit: SWIM_UNITS.fetch(r[:key], r[:unit])) }
+    group = compute_group(rows, 'swimming')
+    group[:records] = group[:records].map { |r| r.merge(unit: SWIM_UNITS.fetch(r[:key], r[:unit])) }
     bests = SwimMetrics::DISTANCES.filter_map do |distance|
       seconds, row = SwimMetrics.best_in(rows, distance)
       { distance: distance, seconds: seconds, activity: activity_ref(row) } if row

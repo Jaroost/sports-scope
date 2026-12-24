@@ -279,6 +279,31 @@ class PerformanceRecordsTest < ActiveSupport::TestCase
     assert_equal({}, group[:peak_power])
   end
 
+  test "compute_group ne garde que les records et la puissance propres au sport" do
+    rows = [row("max_speed" => 15, "max_watts" => 900, "average_speed" => 3.5, "peak_powers" => { "5" => 900 })]
+
+    running = PerformanceRecords.compute_group(rows, "running")
+    keys = running[:records].map { |r| r[:key] }
+    assert_includes keys, "best_pace"
+    refute_includes keys, "max_speed"
+    refute_includes keys, "max_power"
+    assert_equal({}, running[:peak_power])
+
+    cycling = PerformanceRecords.compute_group(rows, "cycling")
+    assert_includes cycling[:records].map { |r| r[:key] }, "max_power"
+    refute_empty cycling[:peak_power]
+  end
+
+  test "le D+ des remontées mécaniques ne compte pas" do
+    rows = [row("activity_type" => "AlpineSki", "total_elevation_gain" => 4000),
+            row("activity_type" => "BackcountrySki", "total_elevation_gain" => 1200)]
+    group = PerformanceRecords.compute_group(rows, "ski")
+
+    assert_equal 1200.0, group[:totals][:elevation]
+    records = group[:records].index_by { |r| r[:key] }
+    assert_equal 1200.0, records["biggest_elevation"][:value]
+  end
+
   # ── Helpers ────────────────────────────────────────────────────────────────
   test "numeric convertit nombres et chaînes numériques, rejette le reste" do
     assert_equal 42.0, PerformanceRecords.numeric(42)

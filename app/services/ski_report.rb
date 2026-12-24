@@ -69,8 +69,8 @@ class SkiReport
     entries && @missing
   end
 
-  def seasons
-    entries.select(&:started_at).group_by { |e| self.class.season_of(e.started_at) }.map do |season, list|
+  def seasons(list = entries)
+    list.select(&:started_at).group_by { |e| self.class.season_of(e.started_at) }.map do |season, list|
       totals = list.map { |e| e.analysis["totals"] }
       fastest = list.max_by { |e| e.analysis["totals"]["maxSpeed"].to_f }
       {

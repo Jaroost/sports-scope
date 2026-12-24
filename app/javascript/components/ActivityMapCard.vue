@@ -31,7 +31,7 @@ import type { LngLat, Climb } from '../routeHelpers'
 import { sportPreferences, userPreferences, routeProfileForSport, turnAnomalyDiameterForSport, mapStyleChain, persistAutoSwitch } from '../userPreferences'
 import { repairAgainstTrack } from '../routeRepair'
 import { buildTooltipHtml } from '../activityTooltip'
-import type { SkiReport } from '../skiRuns'
+import { pisteLabel, type SkiReport } from '../skiRuns'
 import { overlayTrackStore, OVERLAY_TRACK_COLOR } from '../stores/overlayTrackStore'
 
 const props = defineProps({
@@ -513,7 +513,9 @@ function installRunMarkers() {
     el.type = 'button'
     el.className = 'activity-run-marker'
     el.textContent = String(run.index)
-    el.title = `${t('strava.stats.runs_title')} ${run.index} · −${run.drop} m`
+    // Nom des pistes au survol ; à défaut de nom dans OSM, la couleur.
+    const pistes = run.pistes.map((p) => pisteLabel(p) || (p.difficulty ? t(`strava.stats.piste_${p.difficulty}`) : ''))
+    el.title = [`${t('strava.stats.runs_title')} ${run.index} · −${run.drop} m`, ...pistes.filter(Boolean)].join('\n')
     el.addEventListener('mousedown', (ev) => ev.stopPropagation())
     el.addEventListener('click', (ev) => {
       ev.stopPropagation()

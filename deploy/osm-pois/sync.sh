@@ -310,8 +310,8 @@ ss_run_start "$SCOPE"
 ss_plan download
 # Du plus rapide au plus lent (voir l'ordre d'exécution plus bas).
 want winter && ss_plan snowshoe ski nordic pistes closures
-want forest && ss_plan forest
 want pois && ss_plan pois
+want forest && ss_plan forest
 
 # Les extraits sont nécessaires à tout (ski de fond, POI, forêts) ; le téléchargement est
 # conditionnel, donc presque gratuit quand ils sont à jour.
@@ -319,11 +319,25 @@ download_failed=0
 download_regions
 if [ "$download_failed" -eq 0 ]; then ss_step download ok "$n_downloaded mis à jour, $n_cached à jour"; else ss_step download failed "$download_failed échec(s)"; fi
 
-# Réseaux de pistes d'hiver (skis, raquettes, ski de fond) : d'abord, avant les POI et les
-# forêts — ils ne dépendent que des extraits téléchargés ci-dessus (le ski de fond) et de la
+# Réseaux de pistes d'hiver (skis, raquettes, ski de fond, pistes alpines) et fermetures :
+# d'abord, avant les POI et les forêts — ils ne dépendent que des extraits téléchargés ci-dessus (le ski de fond) et de la
 # base. Leur échec est seulement compté : il ne bloque ni les POI ni le marqueur.
 if want winter; then
   if ! ensure_database || ! OSM_POI_DATABASE="$DB" DATA_DIR="$DATA_DIR" REGIONS="$REGIONS" PBF_DIR="$PBF_DIR" /ski.sh; then
+    n_failed=$(( n_failed + 1 ))
+  fi
+fi
+
+if want pois; then
+  ss_step pois running
+  if ensure_database && filter_regions && load; then
+    # Marqueur « il y a des POI à servir », lu par le healthcheck. Il vit dans le volume :
+    # seule la toute première synchro fait attendre.
+    touch "$DATA_DIR/.sync-complete"
+    ss_step pois ok
+  else
+    ss_step pois failed "voir les journaux"
+    log "ECHEC de la synchro — les POI déjà en base restent servis"
     n_failed=$(( n_failed + 1 ))
   fi
 fi
@@ -340,20 +354,6 @@ if want forest; then
   fi
 fi
 
-if want pois; then
-  ss_step pois running
-  if ensure_database && filter_regions && load; then
-    # Marqueur « il y a des POI à servir », lu par le healthcheck. Il vit dans le volume :
-    # seule la toute première synchro fait attendre.
-    touch "$DATA_DIR/.sync-complete"
-    ss_step pois ok
-    log "terminé — $n_downloaded extrait(s) mis à jour, $n_cached à jour, $n_failed échec(s)"
-  else
-    ss_step pois failed "voir les journaux"
-    log "ECHEC de la synchro — les POI déjà en base restent servis"
-    n_failed=$(( n_failed + 1 ))
-  fi
-fi
-
+log "terminé — $n_downloaded extrait(s) mis à jour, $n_cached à jour, $n_failed échec(s)"
 if [ "$n_failed" -eq 0 ]; then ss_run_end ok; else ss_run_end failed; fi
 [ "$n_failed" -eq 0 ]

@@ -24,3 +24,12 @@ public/vite/.vite/
 app/javascript/locales/fr.json
 app/javascript/locales/en.json
 app/javascript/locales/%{locale}.json
+
+# Tests visuels (e2e/) : dépendances, cache Vite, rapports et traces Playwright.
+# Les captures de référence (e2e/tests/__screenshots__) restent versionnées.
+/e2e/node_modules/
+/e2e/.vite-cache/
+/e2e/test-results/
+/e2e/playwright-report/
+/e2e/blob-report/
+/e2e/playwright/.cache/

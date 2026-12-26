@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- Page de test visuel : reproduit la coquille du layout Rails (navbar fixe + conteneur)
+     autour de l'îlot RouteBuilder, sans Rails ni Keycloak. Voir e2e/README.md. -->
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="i18n-locale" content="fr">
+  <title>Créateur d'itinéraire — harnais</title>
+</head>
+<body>
+  <nav class="navbar navbar-expand-md navbar-dark bg-dark fixed-top shadow-sm">
+    <div class="container">
+      <a class="navbar-brand sports-scope-brand d-flex align-items-center gap-2" href="#">
+        <i class="fa-solid fa-mountain-sun text-warning" aria-hidden="true"></i>
+        <span class="d-none d-md-inline">Sports Scope</span>
+      </a>
+      <span id="rb-brand-type" class="d-md-none me-auto"></span>
+      <div class="d-flex gap-1 d-md-none me-1 align-items-center">
+        <a href="#" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left"></i></a>
+        <span id="rb-navbar-actions" class="d-flex gap-1"></span>
+        <button type="button" class="btn btn-sm btn-warning" id="navbar-route-save-btn"><i class="fa-solid fa-floppy-disk"></i></button>
+      </div>
+      <button class="navbar-toggler" type="button"><span class="navbar-toggler-icon"></span></button>
+    </div>
+  </nav>
+  <main class="container-fluid route-builder-container">
+    <div id="island" data-vue-component="RouteBuilder"></div>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

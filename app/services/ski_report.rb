@@ -7,6 +7,7 @@ class SkiReport
   SAME_END_M = 150          # même départ et même arrivée : la même descente
   SAME_LENGTH_RATIO = 0.2
   MAX_HISTORY = 30
+  SAME_PISTE_M = 3000       # même numéro / nom plus loin : un autre domaine
 
   Entry = Struct.new(:source, :external_id, :name, :started_at, :analysis)
 
@@ -52,7 +53,10 @@ class SkiReport
     external_id = (source == "strava" ? record.strava_id : record.id).to_s
     { analysis: with_start_times(analysis, record), seasons: seasons,
       season: record.started_at && self.class.season_of(record.started_at),
-      missing: missing, history: history(analysis, source, external_id) }
+      missing: missing, history: history(analysis, source, external_id),
+      runBests: run_bests(analysis, source, external_id),
+      records: records(record.started_at && self.class.season_of(record.started_at)),
+      domain: domain(source, external_id) }
   end
 
   # Toutes les sorties de ski analysables de l'utilisateur, la plus récente d'abord.
@@ -94,9 +98,92 @@ class SkiReport
     end.sort_by { |h| h[:season] }.reverse
   end
 
+  # Records de la saison de la sortie et de tout l'historique : meilleure journée en D−,
+  # plus longue descente sans pause, vitesse max.
+  def records(season)
+    dated = entries.select(&:started_at)
+    { season: records_of(dated.select { |e| self.class.season_of(e.started_at) == season }),
+      all: records_of(dated) }
+  end
+
+  # Meilleur temps sans pause de chaque descente faite au moins deux fois au même endroit,
+  # sur tout l'historique (`history` est plafonné).
+  def run_bests(analysis, source, external_id)
+    analysis["runs"].each_with_object({}) do |run, out|
+      same = passes(run)
+      next if same.size < 2
+
+      e, best = same.reject { |_, r| r["pausedSeconds"].positive? }.min_by { |_, r| r["duration"] }
+      next unless best
+
+      out[run["index"]] = { duration: best["duration"], source: e.source, id: e.external_id,
+                            date: e.started_at&.iso8601,
+                            current: current?(e, source, external_id) && best["index"] == run["index"] }
+    end
+  end
+
+  # Pistes nommées skiées : celles de la sortie (`new` : jamais skiée avant elle), et le
+  # nombre de pistes différentes de la saison et de tout l'historique.
+  def domain(source, external_id)
+    current = entries.find { |e| current?(e, source, external_id) }
+    return nil unless current
+
+    known = []
+    today = {}
+    season = current.started_at && self.class.season_of(current.started_at)
+    entries.reverse_each do |e| # de la plus ancienne à la plus récente
+      earlier = e != current && e.started_at && current.started_at && e.started_at < current.started_at
+      e.analysis["runs"].each do |run|
+        run["pistes"].each do |p|
+          next unless p["name"] || p["ref"]
+
+          piste = known.find { |k| same_piste?(k[:piste], p) }
+          known << (piste = { piste: p, earlier: false, seasons: Set.new }) unless piste
+          piste[:earlier] ||= earlier
+          piste[:seasons] << self.class.season_of(e.started_at) if e.started_at
+          next unless e == current
+
+          item = today[piste.object_id] ||= { piste: piste, runs: Set.new }
+          item[:runs] << run["index"]
+        end
+      end
+    end
+    { today: today.values.map { |i| i[:piste][:piste].slice("name", "ref", "difficulty").merge("runs" => i[:runs].size, "new" => !i[:piste][:earlier]) },
+      season: known.count { |k| k[:seasons].include?(season) }, all: known.size }
+  end
+
   private
 
-  # Heure de départ de chaque descente et de chaque arrêt. Ajoutée à la lecture, hors du cache `ski_analysis` :
+  def same_piste?(a, b)
+    a.values_at("name", "ref", "difficulty") == b.values_at("name", "ref", "difficulty") &&
+      (!a["at"] || !b["at"] || Math.hypot(*SkiAnalysis.offset(a["at"], b["at"])) <= SAME_PISTE_M)
+  end
+
+  def current?(entry, source, external_id)
+    entry.source == source && entry.external_id == external_id
+  end
+
+  def passes(run)
+    entries.flat_map { |e| e.analysis["runs"].map { |r| [ e, r ] } }
+           .select { |_, other| self.class.same_run?(run, other) }
+  end
+
+  def records_of(list)
+    ref = ->(e) { { source: e.source, id: e.external_id, date: e.started_at.iso8601 } }
+    day = list.group_by { |e| e.started_at.to_date }.values
+              .map { |day_entries| [ day_entries.sum { |e| e.analysis["totals"]["drop"] }, day_entries.first ] }
+              .max_by(&:first)
+    run, run_entry = list.flat_map { |e| e.analysis["runs"].map { |r| [ r, e ] } }
+                         .reject { |r, _| r["pausedSeconds"].positive? }
+                         .max_by { |r, _| r["distance"] }
+    fastest = list.max_by { |e| e.analysis["totals"]["maxSpeed"].to_f }
+    speed = fastest && fastest.analysis["totals"]["maxSpeed"]
+    { dayDrop: day && ref.call(day.last).merge(value: day.first),
+      longestRun: run && ref.call(run_entry).merge(value: run["distance"]),
+      maxSpeed: speed && ref.call(fastest).merge(value: speed) }
+  end
+
+  # Heure de départ de chaque descente, remontée et arrêt. Ajoutée à la lecture, hors du cache `ski_analysis` :
   # elle se déduit du départ de la sortie et du flux temps.
   def with_start_times(analysis, record)
     time = PeakPowerCurve.stream_values(record.effective_streams || {}, "time")
@@ -108,21 +195,20 @@ class SkiReport
         offset ? item.merge("startedAt" => (record.started_at + offset).iso8601) : item
       end
     end
-    analysis.merge("runs" => dated.call(analysis["runs"]), "stops" => dated.call(analysis["stops"]))
+    analysis.merge(%w[runs lifts stops].to_h { |k| [ k, dated.call(analysis[k]) ] })
   end
 
   # Pour chaque descente de la sortie, les passages au même endroit (elle comprise).
   def history(analysis, source, external_id)
-    all = entries.flat_map { |e| e.analysis["runs"].map { |r| [ e, r ] } }
     analysis["runs"].each_with_object({}) do |run, out|
-      same = all.select { |_, other| self.class.same_run?(run, other) }
+      same = passes(run)
       next if same.size < 2
 
       out[run["index"]] = same.first(MAX_HISTORY).map do |e, r|
         { source: e.source, id: e.external_id, date: e.started_at&.iso8601, index: r["index"],
           duration: r["duration"], pausedSeconds: r["pausedSeconds"], avgSpeed: r["avgSpeed"],
           maxSpeed: r["maxSpeed"],
-          current: e.source == source && e.external_id == external_id && r["index"] == run["index"] }
+          current: current?(e, source, external_id) && r["index"] == run["index"] }
       end
     end
   end

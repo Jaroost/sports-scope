@@ -5,7 +5,7 @@
 module SkiAnalysis
   module_function
 
-  VERSION = 4
+  VERSION = 5
   SPORTS = /alpine_?ski|downhill_?ski|snowboard/i
 
   MIN_DROP_M = 50          # en deçà, ce n'est pas une descente
@@ -59,6 +59,7 @@ module SkiAnalysis
       r["index"] = i + 1
       r["pistes"] = pistes(s, r, index)
       r["sections"] = sections(s, r, index)
+      r["byDifficulty"] = by_difficulty(s, r["sections"])
     end
 
     lifts = (lifts(s, runs, index) + lifts_by_cable).sort_by { |l| l["startIdx"] }
@@ -89,7 +90,7 @@ module SkiAnalysis
 
   # Flux à la forme Strava, trous comblés.
   class Track
-    attr_reader :time, :alt, :dist, :latlng, :size
+    attr_reader :time, :alt, :dist, :latlng, :heartrate, :size
 
     def initialize(streams)
       data = ->(key) { PeakPowerCurve.stream_values(streams || {}, key) }
@@ -99,6 +100,7 @@ module SkiAnalysis
       @speed = data.call("velocity_smooth")
       @moving = data.call("moving")
       @latlng = data.call("latlng")
+      @heartrate = data.call("heartrate")
       @valid = [ @time, alt, dist ].all? { |a| a.is_a?(Array) && a.size >= 3 }
       return unless @valid
 
@@ -109,6 +111,11 @@ module SkiAnalysis
     end
 
     def valid? = @valid
+
+    # Fréquences cardiaques mesurées entre deux indices (vide sans capteur).
+    def beats(from, to)
+      (heartrate && heartrate[from..to]).to_a.select { |v| v.to_f.positive? }
+    end
 
     def speed(i)
       v = @speed && @speed[i]
@@ -237,7 +244,9 @@ module SkiAnalysis
     duration = s.time[finish] - s.time[start]
     distance = s.dist[finish] - s.dist[start]
     skiing = duration - paused
+    beats = s.beats(start, finish)
     {
+      "avgHr" => beats.any? ? (beats.sum.to_f / beats.size).round : nil, "maxHr" => beats.max&.round,
       "startIdx" => start, "endIdx" => finish, "duration" => duration, "distance" => distance.round,
       "drop" => drop.round, "avgSpeed" => skiing.positive? ? ((distance - paused_m).to_f / skiing).round(2) : nil,
       "maxSpeed" => max.round(2), "minSpeed" => min&.round(2), "turns" => turns(s, start, finish),
@@ -325,7 +334,10 @@ module SkiAnalysis
 
   def lift(s, start, finish, index)
     matched = matches(s, start, finish, index, "lift", LIFT_DIST_M, fill_gaps: true)
+    beats = s.beats(start, finish)
     {
+      # Récupération : du cardio à l'embarquement au plus bas atteint pendant la montée.
+      "hrStart" => beats.first&.round, "hrMin" => beats.min&.round,
       "startIdx" => start, "endIdx" => finish, "duration" => s.time[finish] - s.time[start],
       "gain" => (s.alt[finish] - s.alt[start]).round,
       "ways" => keep_significant(matched).map { |w| { "name" => w["name"], "type" => w["kind"] } }
@@ -385,14 +397,38 @@ module SkiAnalysis
     matched.any? && top >= matched.size * GONDOLA_SHARE
   end
 
+  # `at` : premier point de la descente sur la piste, pour distinguer les pistes de même
+  # numéro dans des domaines différents.
   def pistes(s, run, index)
-    matched = matches(s, run["startIdx"], run["endIdx"], index, "piste", PISTE_DIST_M)
+    return [] unless index
+
+    at = {}
+    matched = (run["startIdx"]..run["endIdx"]).step(2).filter_map { |i| s.point(i) }.map do |p|
+      nearest_way(p, index, "piste", PISTE_DIST_M).tap { |w| at[w] ||= p if w }
+    end
     found = keep_significant(matched)
-            .map { |w| { "name" => w["name"], "ref" => w["ref"], "difficulty" => w["kind"] } }
-            .uniq
+            .map { |w| { "name" => w["name"], "ref" => w["ref"], "difficulty" => w["kind"], "at" => at[w] } }
+            .uniq { |p| p.values_at("name", "ref", "difficulty") }
     # Un tronçon sans nom n'apporte rien à côté d'une piste nommée de même couleur.
     named = found.select { |p| p["name"] || p["ref"] }.map { |p| p["difficulty"] }
     found.reject { |p| !p["name"] && !p["ref"] && named.include?(p["difficulty"]) }
+  end
+
+  # Distance, D− et temps (hors pauses) par difficulté, "off" hors piste ou non classé.
+  # nil sans catalogue ni GPS.
+  def by_difficulty(s, sections)
+    return nil if sections.empty?
+
+    sections.each_with_object({}) do |(from, to, difficulty), out|
+      sum = out[difficulty || "off"] ||= { "distance" => 0, "drop" => 0, "duration" => 0 }
+      ((from + 1)..to).each do |i|
+        next if s.stopped?(i)
+
+        sum["distance"] += s.dist[i] - s.dist[i - 1]
+        sum["drop"] += s.alt[i - 1] - s.alt[i]
+        sum["duration"] += s.time[i] - s.time[i - 1]
+      end
+    end.each_value { |sum| sum.transform_values!(&:round) }
   end
 
   # Difficulté de la piste suivie le long de la descente, pour colorer le tracé :

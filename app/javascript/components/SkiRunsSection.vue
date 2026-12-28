@@ -4,7 +4,10 @@
 import { computed, type PropType } from 'vue'
 import { t } from '../i18n'
 import { formatHMS, formatKm } from '../activityHelpers'
-import { kmh, pisteColor, pisteLabel, stopLabel, type SkiPass, type SkiReport, type SkiRun, type SkiStop } from '../skiRuns'
+import { activityHref, kmh, pisteColor, pisteLabel, stopLabel, type SkiPass, type SkiReport, type SkiRun, type SkiStop } from '../skiRuns'
+import SkiDaySummary from './SkiDaySummary.vue'
+import SkiLiftsTable from './SkiLiftsTable.vue'
+import SkiRecords from './SkiRecords.vue'
 
 const props = defineProps({
   report: { type: Object as PropType<SkiReport>, required: true },
@@ -13,11 +16,12 @@ const props = defineProps({
 const emit = defineEmits(['select-segment'])
 
 const lang = (typeof document !== 'undefined' && document.documentElement.lang) || ''
-const localePrefix = lang ? `/${lang}` : ''
 
 const runs = computed(() => props.report.analysis.runs)
 const totals = computed(() => props.report.analysis.totals)
 const hasTurns = computed(() => runs.value.some((r) => r.turns != null))
+const hasHr = computed(() => runs.value.some((r) => r.avgHr != null))
+const bestOf = (r: SkiRun) => props.report.runBests[String(r.index)]
 const hasPistes = computed(() => runs.value.some((r) => r.pistes.length > 0))
 
 const shares = computed(() => {
@@ -50,9 +54,6 @@ const compared = computed(() => {
   return run && passes ? { run, passes } : null
 })
 
-function activityHref(a: { source: string; id: string }): string {
-  return `${localePrefix}${a.source === 'imported' ? '/imported_activities' : '/activities'}/${a.id}`
-}
 function startTime(r: { startedAt?: string }): string {
   return r.startedAt ? new Date(r.startedAt).toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' }) : '–'
 }
@@ -103,6 +104,7 @@ function passDate(p: SkiPass): string {
             <th>{{ t('strava.stats.runs_col_min') }}</th>
             <th>{{ t('strava.stats.runs_col_grade') }}</th>
             <th v-if="hasTurns">{{ t('strava.stats.runs_col_turns') }}</th>
+            <th v-if="hasHr">{{ t('strava.stats.runs_col_hr') }}</th>
             <th>{{ t('strava.stats.runs_col_pauses') }}</th>
           </tr>
         </thead>
@@ -131,7 +133,15 @@ function passDate(p: SkiPass): string {
                 ></span>{{ pisteLabel(p) }}
               </div>
             </td>
-            <td>{{ formatHMS(r.duration) }}</td>
+            <td>
+              {{ formatHMS(r.duration) }}
+              <i
+                v-if="bestOf(r)?.current"
+                class="fa-solid fa-trophy text-warning ms-1"
+                :title="t('strava.stats.runs_best')"
+                :aria-label="t('strava.stats.runs_best')"
+              ></i>
+            </td>
             <td>{{ r.drop }} m</td>
             <td>{{ formatKm(r.distance) }}</td>
             <td>{{ kmh(r.avgSpeed) }}</td>
@@ -142,11 +152,54 @@ function passDate(p: SkiPass): string {
               <span v-if="r.maxGrade != null" class="text-muted small">(max {{ Math.round(r.maxGrade) }} %)</span>
             </td>
             <td v-if="hasTurns">{{ r.turns != null ? `≈ ${r.turns}` : '–' }}</td>
+            <td v-if="hasHr">
+              {{ r.avgHr ?? '–' }}
+              <span v-if="r.maxHr != null" class="text-muted small">(max {{ r.maxHr }})</span>
+            </td>
             <td>{{ r.pauses }}<span v-if="r.pauses" class="text-muted small"> ({{ formatHMS(r.pausedSeconds) }})</span></td>
           </tr>
         </tbody>
       </table>
     </div>
+
+    <template v-if="compared">
+      <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.runs_compare', { index: compared.run.index }) }}</h5>
+      <p v-if="bestOf(compared.run)" class="small mb-1">
+        <i class="fa-solid fa-trophy text-warning me-1" aria-hidden="true"></i>
+        {{ t('strava.stats.runs_best_time') }} <strong>{{ formatHMS(bestOf(compared.run).duration) }}</strong>
+      </p>
+      <div class="table-responsive stats-table-scroll">
+        <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
+          <thead>
+            <tr>
+              <th>{{ t('strava.stats.runs_col_date') }}</th>
+              <th>#</th>
+              <th>{{ t('strava.stats.col_time') }}</th>
+              <th>{{ t('strava.stats.runs_col_avg') }}</th>
+              <th>{{ t('strava.stats.runs_col_max') }}</th>
+              <th>{{ t('strava.stats.runs_col_pauses') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in compared.passes" :key="`${p.source}-${p.id}-${p.index}`" :class="{ 'table-active': p.current }">
+              <td>
+                <a v-if="!p.current" :href="activityHref(p)">{{ passDate(p) }}</a>
+                <strong v-else>{{ passDate(p) }}</strong>
+              </td>
+              <td>{{ p.index }}</td>
+              <td>{{ formatHMS(p.duration) }}</td>
+              <td>{{ kmh(p.avgSpeed) }}</td>
+              <td>{{ kmh(p.maxSpeed) }}</td>
+              <td>{{ p.pausedSeconds ? formatHMS(p.pausedSeconds) : '–' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <SkiLiftsTable :report="report" :selection="selection" @select-segment="(a: number, b: number) => emit('select-segment', a, b)" />
+
+    <SkiDaySummary :report="report" :selection="selection" @select-segment="(a: number, b: number) => emit('select-segment', a, b)" />
 
     <template v-if="stops.length">
       <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.stops_title') }}</h5>
@@ -187,36 +240,7 @@ function passDate(p: SkiPass): string {
       </div>
     </template>
 
-    <template v-if="compared">
-      <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.runs_compare', { index: compared.run.index }) }}</h5>
-      <div class="table-responsive stats-table-scroll">
-        <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
-          <thead>
-            <tr>
-              <th>{{ t('strava.stats.runs_col_date') }}</th>
-              <th>#</th>
-              <th>{{ t('strava.stats.col_time') }}</th>
-              <th>{{ t('strava.stats.runs_col_avg') }}</th>
-              <th>{{ t('strava.stats.runs_col_max') }}</th>
-              <th>{{ t('strava.stats.runs_col_pauses') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="p in compared.passes" :key="`${p.source}-${p.id}-${p.index}`" :class="{ 'table-active': p.current }">
-              <td>
-                <a v-if="!p.current" :href="activityHref(p)">{{ passDate(p) }}</a>
-                <strong v-else>{{ passDate(p) }}</strong>
-              </td>
-              <td>{{ p.index }}</td>
-              <td>{{ formatHMS(p.duration) }}</td>
-              <td>{{ kmh(p.avgSpeed) }}</td>
-              <td>{{ kmh(p.maxSpeed) }}</td>
-              <td>{{ p.pausedSeconds ? formatHMS(p.pausedSeconds) : '–' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
+    <SkiRecords :report="report" />
 
     <template v-if="report.seasons.length">
       <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.season_title') }}</h5>

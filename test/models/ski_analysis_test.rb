@@ -27,6 +27,19 @@ class SkiAnalysisTest < ActiveSupport::TestCase
     assert_equal [ 90, 120, 180 ], result["stops"].map { |s| s["duration"] }
   end
 
+  test "répartit la descente par difficulté et mesure le cardio" do
+    data = streams([ 90, -2, 11 ])
+    data["heartrate"] = (0..90).map { |i| 100 + i }
+    track = SkiAnalysis::Track.new(data)
+
+    sums = SkiAnalysis.by_difficulty(track, [ [ 0, 30, "easy" ], [ 30, 90, nil ] ])
+
+    assert_equal({ "distance" => 330, "drop" => 60, "duration" => 30 }, sums["easy"])
+    assert_equal 120, sums["off"]["drop"]
+    run = SkiAnalysis.run(track, 0, 90)
+    assert_operator run["maxHr"], :>, run["avgHr"]
+  end
+
   test "découpe une descente selon la couleur de la piste suivie" do
     # Plein nord, 1 point ≈ 11 m : piste bleue, puis rouge, puis hors piste.
     data = streams([ 90, -2, 11 ])

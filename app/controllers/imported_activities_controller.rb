@@ -109,6 +109,13 @@ class ImportedActivitiesController < ApplicationController
     report ? render(json: report) : head(:not_found)
   end
 
+  # Montées, transitions, descentes et saisons (ski de randonnée).
+  def tour
+    activity = current_user.imported_activities.find_by(id: params[:id])
+    report = activity && TourReport.new(current_user).for(activity, "imported")
+    report ? render(json: report) : head(:not_found)
+  end
+
   # GET /api/imported_activities/:id/zones
   # Répartition du temps par zone d'intensité (FC + puissance) pour cette sortie,
   # avec les seuils courants — même modèle que la page performance.

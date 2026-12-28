@@ -10,6 +10,8 @@ import {
 } from '../activityHelpers'
 import { kmh, type SkiReport } from '../skiRuns'
 import SkiRunsSection from './SkiRunsSection.vue'
+import TourSection from './TourSection.vue'
+import type { TourReport } from '../tourReport'
 import SwimSection from './SwimSection.vue'
 import { formatPace100, pace100, type SwimReport } from '../swim'
 import PowerCurveChart from './PowerCurveChart.vue'
@@ -53,6 +55,9 @@ const props = defineProps({
   splits: { type: Array as PropType<SplitRow[]>, default: () => [] },
   // Descentes (ski alpin / snowboard) — vide pour les autres sports.
   skiReport: { type: Object as PropType<SkiReport | null>, default: null },
+  // Ski de randonnée — vide pour les autres sports. Les streams servent au terrain.
+  tourReport: { type: Object as PropType<TourReport | null>, default: null },
+  streams: { type: Object, default: null },
   // Natation : la sortie (tours, longueurs) et ce que le serveur en sait. null ailleurs.
   swimActivity: { type: Object as PropType<Record<string, any> | null>, default: null },
   swimOpenWater: { type: Boolean, default: false },
@@ -140,6 +145,7 @@ const hasContent = computed(() =>
   || props.segmentSummary != null || props.splits.length > 0
   || props.laps.length > 0
   || !!props.skiReport?.analysis.runs.length
+  || !!props.tourReport?.analysis.legs.length
   || !!props.swimActivity
   || props.climbsWithVam.length > 0
   || props.intervals.length > 0
@@ -439,6 +445,7 @@ const SECTION_META: Record<ActivityStatsSectionKey, { icon: string; label: strin
   training: { icon: 'fa-gauge-high', label: 'strava.stats.training_title' },
   overview: { icon: 'fa-person-biking', label: 'strava.stats.layout.overview' },
   runs: { icon: 'fa-person-skiing', label: 'strava.stats.runs_title' },
+  tour: { icon: 'fa-person-skiing-nordic', label: 'tour.title' },
   swim: { icon: 'fa-person-swimming', label: 'swim.title' },
   laps: { icon: 'fa-flag-checkered', label: 'strava.stats.laps_title' },
   climbs: { icon: 'fa-mountain', label: 'strava.stats.climbs_title' },
@@ -456,6 +463,7 @@ const sectionAvailable = computed<Record<ActivityStatsSectionKey, boolean>>(() =
   training: !!(props.trainingMetrics || props.decoupling),
   overview: !!(props.movingStats || props.globalVam != null || props.explored),
   runs: !!props.skiReport?.analysis.runs.length,
+  tour: !!props.tourReport?.analysis.legs.length,
   swim: !!props.swimActivity,
   laps: props.laps.length > 0,
   climbs: props.climbsWithVam.length > 0,
@@ -542,7 +550,7 @@ watch(
   () => [
     props.trainingMetrics, props.decoupling, props.efficiency, props.gradeAdjusted,
     props.globalVam, props.segmentSummary, props.collapsed, hasEfforts.value,
-    props.intervals.length, props.skiReport, editing.value, sections.value,
+    props.intervals.length, props.skiReport, props.tourReport, editing.value, sections.value,
   ],
   () => nextTick(initTooltips),
 )
@@ -996,6 +1004,14 @@ watch(
             <SkiRunsSection
               v-if="sec.key === 'runs' && sectionAvailable.runs && skiReport"
               :report="skiReport"
+              :selection="selection"
+              @select-segment="(s: number, e: number) => emit('select-segment', s, e)"
+            />
+
+            <TourSection
+              v-if="sec.key === 'tour' && sectionAvailable.tour && tourReport"
+              :report="tourReport"
+              :streams="streams"
               :selection="selection"
               @select-segment="(s: number, e: number) => emit('select-segment', s, e)"
             />

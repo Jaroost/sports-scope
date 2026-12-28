@@ -432,6 +432,17 @@ suivie (`runs[].sections`, `pisteColor`), rose hors piste. Virages : seuls les l
 Pistes et remontées : `ski.sh` (`pistes_network`, `ski_ways.py`) → table `ski_ways` de la base
 `osm`. Image `poi-sync` à rebuilder après une modification de ces scripts.
 
+## Ski de randonnée : analyse d'une sortie
+
+`TourAnalysis` (Ruby, pur) découpe en montées / descentes (zigzag sur l'altitude, 40 m) et
+classe les arrêts ≥ 45 s : pause (dans une montée ou descente), transition (sommet / bas).
+Seuil d'arrêt propre : celui de l'alpin (1 m/s) classerait une montée à peaux à l'arrêt.
+Stocké dans `tour_analysis` (deux tables d'activités), remis à NULL quand les streams
+changent ; bumper `TourAnalysis::VERSION` après un changement d'algorithme. `TourReport` :
+saisons et progression (m de D+ pour 1000 battements), `GET …/activities/:id/tour`.
+Pente, orientation et soleil sous la trace sont calculés dans le navigateur
+(`tourTerrain.ts`, tuiles terrarium + `computeSunExposure`), affichés par `TourSection.vue`.
+
 ## Envoi d'une activité importée vers Strava
 
 `POST /api/imported_activities/:id/strava_upload` → `StravaUploadJob` → `StravaUploader`

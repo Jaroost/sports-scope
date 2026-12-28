@@ -24,6 +24,7 @@ import {
 // d'itinéraire, pour que carte, graphique et tableau de cols soient cohérents.
 import { detectClimbs, gradeForIndex } from '../routeHelpers'
 import { isDownhillSnow, type SkiReport } from '../skiRuns'
+import { isSkiTour, type TourReport } from '../tourReport'
 import { isSwim, smoothSpeed, type SwimReport } from '../swim'
 import PhotoGallery from './PhotoGallery.vue'
 import ActivityStats from './ActivityStats.vue'
@@ -211,6 +212,21 @@ async function fetchSki() {
     skiReport.value = res.ok ? await res.json() : null
   } catch {
     skiReport.value = null
+  }
+}
+
+// Ski de randonnée : montées, transitions, descentes et progression (`TourReport`).
+const tourReport = shallowRef<TourReport | null>(null)
+async function fetchTour() {
+  if (!isSkiTour(activity.value)) return
+  try {
+    const res = await fetch(`${streamsUrl.value.replace(/\/streams$/, '')}/tour`, {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+    })
+    tourReport.value = res.ok ? await res.json() : null
+  } catch {
+    tourReport.value = null
   }
 }
 
@@ -522,6 +538,7 @@ async function onExclusionsUpdated(payload) {
   fetchPeakPowerRanks()
   fetchBestEfforts()
   fetchSki()
+  fetchTour()
   fetchSwim()
 }
 
@@ -624,6 +641,7 @@ onMounted(async () => {
   await streamsDone
   // Après les streams : c'est leur première récupération qui les enregistre côté serveur.
   await fetchSki()
+  fetchTour()
   fetchSwim()
   // Fire-and-forget — the table renders fine without ranks.
   fetchPeakPowerRanks()
@@ -793,6 +811,8 @@ onMounted(async () => {
         :segment-summary="segmentSummary"
         :splits="splits"
         :ski-report="skiReport"
+        :tour-report="tourReport"
+        :streams="streams"
         :swim-activity="swimming ? activity : null"
         :swim-open-water="openWater"
         :swim-report="swimReport"

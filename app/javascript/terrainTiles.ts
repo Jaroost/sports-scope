@@ -108,7 +108,7 @@ const PROFILE_Z = 12
 const PROFILE_STEP_M = 100
 
 /** Altitude interpolée entre les quatre pixels voisins (sans marches d'un pixel à l'autre). */
-function smoothElevationAt(loaded: Map<string, TerrainTile>, z: number, lng: number, lat: number): number | null {
+export function smoothElevationAt(loaded: Map<string, TerrainTile>, z: number, lng: number, lat: number): number | null {
   const { x, y } = tileXY(z, lng, lat)
   const tx = Math.floor(x)
   const ty = Math.floor(y)

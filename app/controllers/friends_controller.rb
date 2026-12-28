@@ -139,6 +139,16 @@ class FriendsController < ApplicationController
     analysis ? render(json: { analysis: analysis, seasons: [], history: {}, missing: 0 }) : head(:not_found)
   end
 
+  # GET /api/friends/:id/activities/:source/:activity_id/tour — comme `activity_ski`.
+  def activity_tour
+    record = visible_activity
+    analysis = record && TourReport.analysis_for(record)
+    return head :not_found unless analysis
+
+    render json: { analysis: analysis, startedAt: record.started_at&.iso8601, season: nil,
+                   seasons: [], outings: [], missing: 0 }
+  end
+
   # PATCH /api/activities/:source/:id/friend_visibility { visibility: shared|private|default }
   def activity_visibility
     # Côté propriétaire, la page d'une sortie Strava est adressée par `strava_id`

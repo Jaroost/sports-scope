@@ -131,6 +131,7 @@ Rails.application.routes.draw do
   get "/strava/activities/:id/peak_power_ranks", to: "strava#peak_power_ranks", as: :strava_activity_peak_power_ranks, constraints: { id: /\d+/ }
   get "/strava/activities/:id/best_efforts", to: "strava#best_efforts", as: :strava_activity_best_efforts, constraints: { id: /\d+/ }
   get "/strava/activities/:id/ski", to: "strava#ski", constraints: { id: /\d+/ }
+  get "/strava/activities/:id/tour", to: "strava#tour", constraints: { id: /\d+/ }
   get "/strava/activities/:id/swim", to: "strava#swim", constraints: { id: /\d+/ }
   get "/strava/activities/:id/zones", to: "strava#zones", as: :strava_activity_zones, constraints: { id: /\d+/ }
   get "/strava/activities/:id/photos", to: "strava#photos", as: :strava_activity_photos, constraints: { id: /\d+/ }
@@ -252,6 +253,7 @@ Rails.application.routes.draw do
   get "/api/friends/:id/activities/:source/:activity_id", to: "friends#activity", constraints: { id: /\d+/, activity_id: /\d+/, source: /strava|imported/ }
   get "/api/friends/:id/activities/:source/:activity_id/streams", to: "friends#activity_streams", constraints: { id: /\d+/, activity_id: /\d+/, source: /strava|imported/ }
   get "/api/friends/:id/activities/:source/:activity_id/ski", to: "friends#activity_ski", constraints: { id: /\d+/, activity_id: /\d+/, source: /strava|imported/ }
+  get "/api/friends/:id/activities/:source/:activity_id/tour", to: "friends#activity_tour", constraints: { id: /\d+/, activity_id: /\d+/, source: /strava|imported/ }
   post "/api/routes/:id/shares", to: "friends#share_route", constraints: { id: /\d+/ }
   delete "/api/routes/:id/shares/:user_id", to: "friends#unshare_route", constraints: { id: /\d+/, user_id: /\d+/ }
   get "/api/routes/:id/shares", to: "friends#route_shares", constraints: { id: /\d+/ }
@@ -287,6 +289,7 @@ Rails.application.routes.draw do
   get "/api/imported_activities/:id/peak_power_ranks", to: "imported_activities#peak_power_ranks", constraints: { id: /\d+/ }
   get "/api/imported_activities/:id/best_efforts", to: "imported_activities#best_efforts", constraints: { id: /\d+/ }
   get "/api/imported_activities/:id/ski", to: "imported_activities#ski", constraints: { id: /\d+/ }
+  get "/api/imported_activities/:id/tour", to: "imported_activities#tour", constraints: { id: /\d+/ }
   get "/api/imported_activities/:id/swim", to: "imported_activities#swim", constraints: { id: /\d+/ }
   get "/api/imported_activities/:id/zones", to: "imported_activities#zones", constraints: { id: /\d+/ }
   get "/api/imported_activities/:id/segments", to: "imported_activities#segments", constraints: { id: /\d+/ }

@@ -1499,6 +1499,8 @@ en:
       state_storm: "Thunderstorm"
       state_unknown: "Unknown"
       temp: "Temperature when passing: %{min} to %{max} °C"
+      start: "Weather at the start"
+      start_wind: "wind"
       storm_warning: "Thunderstorm risk along the route"
       unavailable: "Forecast unavailable for this date (16 days at most)."
       hint: "Open-Meteo forecast at the time you pass (departure chosen above). Hourly total: drizzle from 0.1 mm, rain from 1 mm, heavy rain from 4 mm."

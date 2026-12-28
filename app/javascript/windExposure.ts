@@ -98,6 +98,15 @@ export async function fetchWindField(
   }
 }
 
+/** Série horaire d'un seul point (`lat,lng`) autour de l'instant `when`. */
+export async function fetchPointForecast(point: string, when: Date): Promise<Series | null> {
+  // Une demi-heure de part et d'autre : l'heure la plus proche peut être la veille ou le lendemain (UTC).
+  const from = isoDay(new Date(when.valueOf() - 1_800_000))
+  const to = isoDay(new Date(when.valueOf() + 1_800_000))
+  const series = await sharedForecast(`/api/route_wind?points=${point}&from=${from}&to=${to}`)
+  return series?.[0] ?? null
+}
+
 const FORECAST_TTL_MS = 60_000
 const forecasts = new Map<string, { at: number; promise: Promise<Series[] | null> }>()
 

@@ -111,7 +111,13 @@ export async function mockBackend(page: Page) {
   await page.route('**/api/speed_model*', (r) => r.fulfill(json({}, 404)))
   await page.route('**/api/routing_profiles*', (r) => r.fulfill(json([])))
   await page.route('**/api/geocode/places*', (r) => r.fulfill(json([])))
-  await page.route('**/api/{pois,heatmap,road_closures,route_wind,weather,ski_network,named_segments}*', (r) => r.fulfill(json({})))
+  await page.route('**/api/{pois,heatmap,road_closures,weather,ski_network,named_segments}*', (r) => r.fulfill(json({})))
+  // Prévision figée autour de l'horloge des tests : la pastille météo du départ.
+  const hours = Array.from({ length: 48 }, (_, i) => Date.parse('2026-06-20T00:00:00Z') / 1000 + i * 3600)
+  const every = (v: number) => hours.map(() => v)
+  await page.route('**/api/route_wind*', (r) => r.fulfill(json({ series: [
+    { times: hours, speed: every(12), direction: every(230), temp: every(18), precip: every(0), code: every(2) },
+  ] })))
   await page.route('**/preferences/chart_layouts*', (r) => r.fulfill(json({})))
 }
 
@@ -181,6 +187,7 @@ export async function openBuilder(page: Page, opts: { route?: boolean; theme?: '
   await page.waitForLoadState('networkidle')
   // Laisse la carte finir son fitBounds / ses transitions avant la capture.
   await page.waitForFunction(() => !document.querySelector('.maplibregl-map.maplibregl-map-moving')).catch(() => {})
+  if (opts.route !== false) await page.locator('.departure-weather').first().waitFor({ state: 'attached' })
   await page.waitForTimeout(800)
 }
 

@@ -1499,6 +1499,8 @@ fr:
       state_storm: "Orage"
       state_unknown: "Inconnu"
       temp: "Température au passage : %{min} à %{max} °C"
+      start: "Météo au départ"
+      start_wind: "vent"
       storm_warning: "Risque d'orage sur le parcours"
       unavailable: "Prévision indisponible pour cette date (16 jours maximum)."
       hint: "Prévision Open-Meteo à l'heure où l'on passe (départ choisi plus haut). Cumul horaire : bruine dès 0,1 mm, pluie dès 1 mm, forte pluie dès 4 mm."

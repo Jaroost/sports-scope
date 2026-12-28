@@ -16,6 +16,7 @@ import { sunStore } from '../stores/sunStore'
 import { windStore } from '../stores/windStore'
 import { weatherStore } from '../stores/weatherStore'
 import DepartureField from './DepartureField.vue'
+import DepartureWeather from './DepartureWeather.vue'
 import { POI_CATEGORIES, categoryForType } from '../poiCategories'
 import { geometrySignature, displayClimbName } from '../routeHelpers'
 import { buildFitCourse, COURSE_POINT } from '../fitCourse'
@@ -1977,6 +1978,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <DepartureField id="mobile-route-departure" class="mb-2" />
+            <DepartureWeather detailed class="mb-2" />
             <hr class="dropdown-divider">
             <template v-for="g in menuGroups" :key="g.key">
               <h6 v-if="g.label" class="actions-modal-group">{{ g.label }}</h6>
@@ -2033,6 +2035,8 @@ onBeforeUnmount(() => {
           <i class="fa-solid fa-eye" aria-hidden="true"></i>{{ t('routes.readonly_badge') }}
         </span>
         <!-- Heure de départ partagée (soleil, vent, météo, fermetures) : toujours à portée. -->
+        <!-- Sous 1200 px le bandeau est déjà plein : la météo passe dans le menu ⋯. -->
+        <DepartureWeather class="flex-shrink-0 d-none d-xl-flex" />
         <DepartureField id="route-header-departure" compact class="flex-shrink-0 route-header-departure"
           :title="t('routes.sun.departure')" />
         <div class="d-flex gap-2 flex-shrink-0">
@@ -2063,6 +2067,7 @@ onBeforeUnmount(() => {
               <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
             </button>
             <ul class="dropdown-menu dropdown-menu-end route-actions-menu">
+              <li class="d-xl-none"><DepartureWeather detailed class="px-3 py-1" /></li>
               <!-- Type d'itinéraire (sport + profil de routage), réservé à l'édition. -->
               <template v-if="!readOnly">
                 <li><h6 class="dropdown-header">{{ t('routes.wt_sport') }}</h6></li>

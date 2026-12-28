@@ -85,6 +85,8 @@ const json = (body: unknown, status = 200) => ({ status, contentType: 'applicati
 // Rend la page déterministe : aucun réseau externe (fonds de carte → fond uni), BRouter et
 // l'API Rails simulés. Une requête d'API non prévue répond 404 `{}` pour ne jamais bloquer.
 export async function mockBackend(page: Page) {
+  // Filet : toute route d'API non prévue répond 404 (enregistré en premier = prioritaire en dernier).
+  await page.route(/127\.0\.0\.1:\d+\/(api|strava|preferences)\//, (r) => r.fulfill(json({}, 404)))
   // Horloge figée : l'heure de départ, « demain 9 h », le soleil… dépendent de la date.
   await page.clock.setFixedTime(new Date('2026-06-20T07:00:00Z'))
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => {
@@ -111,6 +113,60 @@ export async function mockBackend(page: Page) {
   await page.route('**/api/geocode/places*', (r) => r.fulfill(json([])))
   await page.route('**/api/{pois,heatmap,road_closures,route_wind,weather,ski_network,named_segments}*', (r) => r.fulfill(json({})))
   await page.route('**/preferences/chart_layouts*', (r) => r.fulfill(json({})))
+}
+
+// ─── Analyse d'activité ──────────────────────────────────────────────────────
+// Sortie vélo d'1 h 15 sur le tracé de référence : flux au pas de 5 s, déterministes.
+function activityStreams() {
+  const n = 900
+  const pts = GEOMETRY
+  const at = (i: number) => pts[Math.min(pts.length - 1, Math.floor((i / (n - 1)) * (pts.length - 1)))]
+  const time = Array.from({ length: n }, (_, i) => i * 5)
+  const distance = Array.from({ length: n }, (_, i) => Math.round((i / (n - 1)) * 28400))
+  const altitude = Array.from({ length: n }, (_, i) => Math.round(at(i)[2] + 8 * Math.sin(i / 7)))
+  const velocity = Array.from({ length: n }, (_, i) => +(6.2 + 1.8 * Math.sin(i / 40) + 0.6 * Math.cos(i / 9)).toFixed(2))
+  const watts = Array.from({ length: n }, (_, i) => Math.round(190 + 70 * Math.sin(i / 40) + 25 * Math.cos(i / 6)))
+  const hr = Array.from({ length: n }, (_, i) => Math.round(120 + 40 * (i / n) + 8 * Math.sin(i / 30)))
+  const cadence = Array.from({ length: n }, (_, i) => Math.round(84 + 9 * Math.sin(i / 25)))
+  const latlng = Array.from({ length: n }, (_, i) => [at(i)[1], at(i)[0]])
+  const wrap = (data: number[] | number[][]) => ({ data })
+  return { time: wrap(time), distance: wrap(distance), altitude: wrap(altitude), velocity_smooth: wrap(velocity),
+    watts: wrap(watts), heartrate: wrap(hr), cadence: wrap(cadence), latlng: wrap(latlng) }
+}
+
+const ACTIVITY = {
+  id: 1, source: 'fit', tss: 78, tss_source: 'power', intensity_factor: 0.78, normalized_power: 214, new_distance_m: 6200,
+  friends_visible: null, new_ranges: [], filename: 'sortie.fit', name: 'Sortie Chaumont', type: 'Ride', sport_type: 'Ride',
+  start_date: '2026-06-14T07:30:00Z', start_date_local: '2026-06-14T09:30:00Z', distance: 28400, moving_time: 4440,
+  elapsed_time: 4500, total_elevation_gain: 710, average_speed: 6.4, max_speed: 11.2, average_heartrate: 141, max_heartrate: 172,
+  average_watts: 198, max_watts: 612, average_cadence: 85, max_cadence: 110, start_latlng: [46.9918, 6.9293],
+  end_latlng: [47.048, 6.98], created_at: '2026-06-14T12:00:00Z', stream_exclusions: {}, strava_upload_status: null,
+  strava_upload_error: null, strava_activity_id: null, strava_can_upload: false, strava_linked: false, laps: [], swim: null,
+}
+
+export async function mockActivity(page: Page) {
+  await mockBackend(page)
+  await page.route('**/api/imported_activities/1', (r) => r.fulfill(json({ activity: ACTIVITY })))
+  await page.route('**/api/imported_activities/1/streams', (r) => r.fulfill(json({ streams: activityStreams(), stream_exclusions: {}, ignored_streams: {} })))
+  // Même forme que `TrainingLoad.zones_for_activity`.
+  const channel = (bounds: number[], shares: number[]) => ({
+    total_seconds: 4440,
+    zones: shares.map((pct, i) => ({ zone: `z${i + 1}`, pct, seconds: Math.round((4440 * pct) / 100), lo: bounds[i], hi: bounds[i + 1] ?? null })),
+  })
+  await page.route('**/api/imported_activities/1/zones', (r) => r.fulfill(json({ ftp: 260, lthr: 168, recent: null,
+    power: channel([0, 143, 195, 234, 273, 312, 390], [12, 38, 24, 16, 6, 3, 1]),
+    hr: channel([0, 130, 148, 160, 172], [20, 45, 22, 11, 2]) })))
+}
+
+export async function openActivity(page: Page, opts: { theme?: 'light' | 'dark'; lang?: 'fr' | 'en' } = {}) {
+  await mockActivity(page)
+  const q = new URLSearchParams({ c: 'ActivityDetail', props: JSON.stringify({ activityId: 1, source: 'imported' }) })
+  if (opts.theme) q.set('theme', opts.theme)
+  if (opts.lang) q.set('lang', opts.lang)
+  await page.goto(`/e2e/harness/index.html?${q}`)
+  await page.locator('canvas').first().waitFor({ state: 'visible' })
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(1500) // animations Chart.js et fitBounds de la carte
 }
 
 // Attend que le créateur soit réellement posé : carte chargée, puis réseau et animations calmes.

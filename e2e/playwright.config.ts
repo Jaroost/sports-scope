@@ -11,7 +11,8 @@ export default defineConfig({
   outputDir: './test-results',
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 3,
+  // 8 workers : captures du créateur instables (5 échecs sur 24 répétitions) ; 6 tient.
+  workers: process.env.CI ? 2 : 6,
   retries: process.env.CI ? 1 : 0,
   timeout: 90_000,
   expect: {
@@ -26,9 +27,10 @@ export default defineConfig({
     launchOptions: { args: GPU },
   },
   webServer: {
-    command: 'npx vite --config vite.config.mts',
+    command: 'npx vite build --config vite.config.mts --logLevel warn && npx vite preview --config vite.config.mts',
     url: 'http://127.0.0.1:4173/e2e/harness/index.html',
-    reuseExistingServer: !process.env.CI,
+    // Jamais de serveur réutilisé : il servirait un build d'avant les dernières modifications.
+    reuseExistingServer: false,
     timeout: 120_000,
   },
   projects: [

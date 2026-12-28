@@ -28,6 +28,7 @@ import { isSkiTour, tourMapRuns, type TourReport } from '../tourReport'
 import { isSwim, smoothSpeed, type SwimReport } from '../swim'
 import PhotoGallery from './PhotoGallery.vue'
 import ActivityStats from './ActivityStats.vue'
+import { detectRideEfforts } from '../rideEfforts'
 import { newGroundKind } from '../newGround'
 import { sportType } from '../activityHelpers'
 import ActivityMapCard from './ActivityMapCard.vue'
@@ -363,6 +364,10 @@ const qualityFlags = computed(() => dataQualityFlags(streams.value, activity.val
 // partir du signal de la sortie (puissance → FC → vitesse). Complète la courbe de
 // pics, qui ne donne qu'un meilleur effort par durée sans en révéler la structure.
 const intervals = computed(() => (downhill.value || swimming.value ? [] : detectIntervals(streams.value, activity.value)))
+// À vélo, avec les seuils de l'athlète : sprints, seuil… à la place des intervalles.
+const rideEfforts = computed(() => detectRideEfforts(
+  streams.value, activity.value, peakPowerRanks.value?.thresholds?.reference,
+))
 
 // Montées détectées — calculées une fois ici et partagées avec la carte (marqueurs),
 // qui les redessine à chaque changement de style sans avoir à les redétecter.
@@ -821,6 +826,7 @@ onMounted(async () => {
         :laps="laps"
         :climbs-with-vam="climbsWithVam"
         :intervals="intervals"
+        :ride-efforts="rideEfforts"
         :peak-powers="peakPowers"
         :power-curve="powerCurve"
         :peak-power-ranks="peakPowerRanks"

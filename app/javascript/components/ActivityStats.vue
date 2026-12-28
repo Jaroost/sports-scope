@@ -13,6 +13,8 @@ import SkiRunsSection from './SkiRunsSection.vue'
 import TourSection from './TourSection.vue'
 import type { TourReport } from '../tourReport'
 import SwimSection from './SwimSection.vue'
+import RideEfforts from './RideEfforts.vue'
+import type { RideEffortsReport } from '../rideEfforts'
 import { formatPace100, pace100, type SwimReport } from '../swim'
 import PowerCurveChart from './PowerCurveChart.vue'
 import {
@@ -68,6 +70,8 @@ const props = defineProps({
   climbsWithVam: { type: Array as PropType<ClimbWithVam[]>, default: () => [] },
   // Intervalles détectés automatiquement (efforts durs soutenus).
   intervals: { type: Array as PropType<IntervalSegment[]>, default: () => [] },
+  // Vélo avec un seuil connu : efforts classés (sprints, seuil…), qui remplacent les intervalles.
+  rideEfforts: { type: Object as PropType<RideEffortsReport | null>, default: null },
   peakPowers: { type: Array as PropType<PeakPower[]>, default: () => [] },
   // Même courbe que `peakPowers` mais sur une grille de durées dense — sert au
   // graphique. Vide (ou absent) ⇒ on retombe sur les 11 durées de `peakPowers`.
@@ -149,6 +153,7 @@ const hasContent = computed(() =>
   || !!props.swimActivity
   || props.climbsWithVam.length > 0
   || props.intervals.length > 0
+  || !!props.rideEfforts?.efforts.length
   || props.peakPowers.length > 0
   || activityCurve.value.length >= 2
   || hasThresholds.value
@@ -471,7 +476,7 @@ const sectionAvailable = computed<Record<ActivityStatsSectionKey, boolean>>(() =
   power_curve: activityCurve.value.length >= 2,
   peak_powers: props.peakPowers.length > 0,
   splits: props.splits.length > 0,
-  intervals: props.intervals.length > 0,
+  intervals: props.rideEfforts != null || props.intervals.length > 0,
 }))
 
 const sections = ref<ActivityStatsSection[]>(
@@ -550,7 +555,7 @@ watch(
   () => [
     props.trainingMetrics, props.decoupling, props.efficiency, props.gradeAdjusted,
     props.globalVam, props.segmentSummary, props.collapsed, hasEfforts.value,
-    props.intervals.length, props.skiReport, props.tourReport, editing.value, sections.value,
+    props.intervals.length, props.rideEfforts, props.skiReport, props.tourReport, editing.value, sections.value,
   ],
   () => nextTick(initTooltips),
 )
@@ -1387,11 +1392,18 @@ watch(
                 <i
                   class="fa-regular fa-circle-question text-muted"
                   data-bs-toggle="tooltip"
-                  :data-bs-title="t('strava.stats.intervals_hint')"
+                  :data-bs-title="t(rideEfforts ? `strava.stats.ride_efforts.hint_${rideEfforts.basis}` : 'strava.stats.intervals_hint')"
                   aria-hidden="true"
                 ></i>
               </h4>
-              <div class="table-responsive stats-table-scroll">
+              <RideEfforts
+                v-if="rideEfforts"
+                :report="rideEfforts"
+                :distance="streams?.distance?.data ?? null"
+                :selection="(selection as { startIdx: number; endIdx: number } | null)"
+                @select="(s, e) => emit('select-segment', s, e)"
+              />
+              <div v-else class="table-responsive stats-table-scroll">
                 <table class="table table-sm stats-table align-middle mb-0">
                   <thead>
                     <tr>

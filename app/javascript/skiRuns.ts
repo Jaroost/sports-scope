@@ -47,6 +47,7 @@ export interface SkiLift {
   gain: number
   ways: { name: string | null; type: string }[]
   startedAt?: string
+  wait: number              // s à l'arrêt près du départ avant d'embarquer
   hrStart?: number | null
   hrMin?: number | null
 }
@@ -136,16 +137,6 @@ export function activityHref(a: { source: string; id: string }): string {
 
 export function liftName(l: SkiLift): string {
   return l.ways.map((w) => w.name).filter(Boolean).join(' + ') || t('strava.stats.lift_unnamed')
-}
-
-// Attente au pied de chaque remontée : les arrêts « file » entre la remontée précédente et elle.
-export function liftWaits(lifts: SkiLift[], stops: SkiStop[]): number[] {
-  return lifts.map((l, i) => {
-    const from = i ? lifts[i - 1].endIdx : 0
-    return stops
-      .filter((s) => s.place === 'queue' && s.startIdx >= from && s.endIdx <= l.startIdx)
-      .reduce((sum, s) => sum + s.duration, 0)
-  })
 }
 
 const DIFFICULTY_ORDER = ['novice', 'easy', 'intermediate', 'advanced', 'expert', 'extreme', 'freeride', 'off']

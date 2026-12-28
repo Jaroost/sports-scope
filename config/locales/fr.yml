@@ -1146,7 +1146,7 @@ fr:
       seg_time: "Temps"
       seg_distance: "Distance"
       # Descentes (ski alpin / snowboard)
-      runs_hint: "Une descente commence au sommet et s'arrête quand on reprend une remontée, ou à un arrêt de plus de 5 minutes. Moyenne et minimum hors pauses (arrêts d'au moins 10 s), minimum lissé sur 10 s, pente max mesurée sur 50 m. Les virages sont une estimation : avec un point GPS par seconde, seuls les virages larges sont détectés. Pistes et remontées : OpenStreetMap. Cliquer une descente la compare à ses autres passages. Arrêts listés à partir d'une minute, hors temps passé sur les remontées."
+      runs_hint: "Une descente commence au sommet et s'arrête quand on reprend une remontée, ou à un arrêt de plus de 5 minutes. Moyenne et minimum hors pauses (arrêts d'au moins 10 s), minimum lissé sur 10 s, pente max mesurée sur 50 m. Les virages sont une estimation : avec un point GPS par seconde, seuls les virages larges sont détectés. Pistes et remontées : OpenStreetMap. Cliquer une descente la compare à ses autres passages. Arrêts listés à partir d'une minute, hors temps passé sur les remontées ; le total des files compte aussi les plus brefs."
       runs_col_start: "Départ"
       runs_col_piste: "Piste"
       runs_col_grade: "Pente"
@@ -1185,7 +1185,7 @@ fr:
       lifts_title: "Remontées"
       lifts_count: "Montées :"
       lifts_wait_total: "Attente totale :"
-      lifts_wait_hint: "Arrêts d'au moins une minute au pied de la remontée. Les attentes plus courtes ne sont pas comptées."
+      lifts_wait_hint: "Temps à l'arrêt à moins de 100 m du départ de la remontée, arrêts brefs compris."
       lifts_favourite: "La plus prise :"
       lifts_col_name: "Remontée"
       lifts_col_type: "Type"

@@ -38,6 +38,9 @@ const stops = computed(() => props.report.analysis.stops ?? [])
 const stopShares = computed(() => {
   const sums = new Map<SkiStop['place'], number>()
   for (const s of stops.value) sums.set(s.place, (sums.get(s.place) ?? 0) + s.duration)
+  // Les files comptent aussi les arrêts trop brefs pour être listés (même total que les remontées).
+  const queued = props.report.analysis.lifts.reduce((sum, l) => sum + l.wait, 0)
+  if (queued) sums.set('queue', queued)
   return [...sums].sort((a, b) => b[1] - a[1])
 })
 

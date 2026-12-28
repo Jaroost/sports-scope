@@ -4,7 +4,7 @@
 import { computed, type PropType } from 'vue'
 import { t } from '../i18n'
 import { formatHMS } from '../activityHelpers'
-import { liftName, liftWaits, type SkiReport } from '../skiRuns'
+import { liftName, type SkiReport } from '../skiRuns'
 
 const props = defineProps({
   report: { type: Object as PropType<SkiReport>, required: true },
@@ -14,11 +14,7 @@ const emit = defineEmits(['select-segment'])
 
 const lang = (typeof document !== 'undefined' && document.documentElement.lang) || undefined
 
-const rows = computed(() => {
-  const { lifts, stops } = props.report.analysis
-  const waits = liftWaits(lifts, stops)
-  return lifts.map((l, i) => ({ ...l, wait: waits[i], name: liftName(l) }))
-})
+const rows = computed(() => props.report.analysis.lifts.map((l) => ({ ...l, name: liftName(l) })))
 const hasHr = computed(() => rows.value.some((l) => l.hrStart != null))
 const totalWait = computed(() => rows.value.reduce((sum, l) => sum + l.wait, 0))
 // La remontée nommée la plus prise, si une l'a été plus d'une fois.

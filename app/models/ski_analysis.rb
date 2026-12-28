@@ -5,7 +5,7 @@
 module SkiAnalysis
   module_function
 
-  VERSION = 5
+  VERSION = 6
   SPORTS = /alpine_?ski|downhill_?ski|snowboard/i
 
   MIN_DROP_M = 50          # en deçà, ce n'est pas une descente
@@ -63,6 +63,7 @@ module SkiAnalysis
     end
 
     lifts = (lifts(s, runs, index) + lifts_by_cable).sort_by { |l| l["startIdx"] }
+    lifts.each_with_index { |l, i| l["wait"] = queue_wait(s, i.zero? ? 0 : lifts[i - 1]["endIdx"], l["startIdx"]) }
     elapsed = s.time.last - s.time.first
     skiing = runs.sum { |r| r["duration"] - r["pausedSeconds"] }
     riding = lifts.sum { |l| l["duration"] }
@@ -342,6 +343,14 @@ module SkiAnalysis
       "gain" => (s.alt[finish] - s.alt[start]).round,
       "ways" => keep_significant(matched).map { |w| { "name" => w["name"], "type" => w["kind"] } }
     }
+  end
+
+  # Attente au pied d'une remontée : tout le temps à l'arrêt à moins de STOP_NEAR_LIFT_M du
+  # départ, même par à-coups de quelques secondes (la file avance).
+  def queue_wait(s, from, boarding)
+    boarding.downto(from + 1)
+            .take_while { |i| s.dist[boarding] - s.dist[i - 1] <= STOP_NEAR_LIFT_M }
+            .sum { |i| s.stopped?(i) ? s.time[i] - s.time[i - 1] : 0 }
   end
 
   # Où passe le temps à l'arrêt : les arrêts d'au moins STOP_MIN_S hors remontées (un

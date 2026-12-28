@@ -27,6 +27,16 @@ class SkiAnalysisTest < ActiveSupport::TestCase
     assert_equal [ 90, 120, 180 ], result["stops"].map { |s| s["duration"] }
   end
 
+  test "compte dans la file les arrêts de moins d'une minute" do
+    result = SkiAnalysis.compute(streams(
+      [ 120, -2, 10 ],
+      [ 20, 0, 0 ], [ 10, 0, 2 ], [ 30, 0, 0 ], [ 10, 0, 2 ], [ 15, 0, 0 ],  # la file avance
+      [ 200, 1.2, 3 ]
+    ))
+
+    assert_equal [ 65 ], result["lifts"].map { |l| l["wait"] }
+  end
+
   test "répartit la descente par difficulté et mesure le cardio" do
     data = streams([ 90, -2, 11 ])
     data["heartrate"] = (0..90).map { |i| 100 + i }

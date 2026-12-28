@@ -429,8 +429,8 @@ vitesse max. Côté front : `SkiRunsSection.vue`, mode de carte `runs` (par déf
 toucher à la préférence mémorisée) : chaque descente est colorée à la difficulté de la piste
 suivie (`runs[].sections`, `pisteColor`), rose hors piste. Virages : seuls les larges sont détectables à 1 Hz.
 
-La section affiche aussi les remontées (attente = arrêts « file » d'au moins 1 min,
-`liftWaits`), la répartition par difficulté (`runs[].byDifficulty`), la frise et le D− horaire
+La section affiche aussi les remontées (`lifts[].wait` = tout le temps à l'arrêt à
+moins de 100 m du départ, arrêts brefs compris), la répartition par difficulté (`runs[].byDifficulty`), la frise et le D− horaire
 (`SkiDaySummary.vue`), le cardio par descente et la récupération en remontée, et, calculés par
 `SkiReport` sur tout l'historique, les records, les meilleurs temps par descente (`runBests`) et
 les pistes parcourues (`domain` : même nom à moins de 3 km = même piste).

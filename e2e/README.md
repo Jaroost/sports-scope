@@ -1,13 +1,17 @@
-# Tests visuels du créateur d'itinéraire
+# Tests visuels (créateur d'itinéraire, analyse d'activité)
 
-Playwright + un petit harnais Vite (`harness/`) qui monte l'îlot `RouteBuilder` dans la coquille
-du layout (navbar fixe + conteneur), **sans Rails, Keycloak ni BRouter**. Tout le réseau est simulé
+Playwright + un petit harnais Vite (`harness/`) qui monte un îlot (`RouteBuilder` par défaut,
+`?c=ActivityDetail&props={…}` pour un autre) dans la coquille du layout (navbar fixe + conteneur), **sans Rails, Keycloak ni BRouter**. Tout le réseau est simulé
 (`tests/fixtures.ts`) : API Rails, BRouter, fonds de carte (fond uni), tuiles d'altitude
-(relief fictif), horloge figée au 20/06/2026. Les captures sont donc déterministes.
+(relief fictif), traductions relues dans `config/locales/*.yml` (plugin dans `vite.config.mts` :
+les JSON générés par Rails sont périmés tant que Rails n'a pas redémarré), horloge figée au 20/06/2026. Les captures sont donc déterministes.
 
 Projets (`playwright.config.ts`) : `desktop` 1440×900, `laptop` 1024×700, `mobile` (Pixel 7
 portrait), `mobile-landscape`. Chacun a ses références dans `tests/__screenshots__/<projet>/`
 (versionnées). Densité de pixels forcée à 1 : le rendu GL logiciel est sinon très lent.
+
+Specs : `tests/route-builder.spec.ts` (créateur), `tests/activity.spec.ts` (activité : stats,
+graphiques, zones ; sortie vélo simulée dans `mockActivity`).
 
 ## Utilisation
 
@@ -20,8 +24,9 @@ npx playwright test --project=mobile -g "chargé"
 npm run report                 # rapport HTML (diffs) après un échec
 ```
 
-Le serveur Vite du harnais démarre tout seul (port 4173). La suite complète prend ~9 min
-(rendu WebGL logiciel) : cibler un projet (`--project=mobile`) pendant le développement.
+À chaque lancement, le harnais est assemblé (`vite build`) puis servi par `vite preview`
+(port 4173) : le code testé est proche de celui de production, mais Rails et le réseau restent
+simulés. Cibler un projet (`--project=mobile`) pendant le développement.
 
 ## Limites
 

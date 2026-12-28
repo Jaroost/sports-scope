@@ -571,9 +571,9 @@ bin/ci          # lance la suite CI complète
 bin/brakeman    # sécurité Rails
 ```
 
-Tests visuels du créateur (PC + téléphone) : `e2e/` (Playwright + harnais Vite sans Rails),
+Tests visuels du créateur et de l’analyse d’activité (PC + téléphone) : `e2e/` (Playwright + harnais Vite sans Rails),
 `cd e2e && npm test` ; `npm run update` après un changement visuel voulu. Voir `e2e/README.md`.
-Hors `bin/ci` (lent, ~9 min en entier).
+Hors `bin/ci` (lent, 2 à 3 min en entier avec 6 workers).
 
 Pas de RuboCop : la gem a été retirée du projet (elle faisait planter les conteneurs de
 debug RubyMine). Ne pas la réintroduire ni recréer de `.rubocop.yml`.

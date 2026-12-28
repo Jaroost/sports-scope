@@ -36,6 +36,14 @@ describe('detectRideEfforts', () => {
     expect(types(r)).toEqual(['vo2max'])
   })
 
+  it('liste les 4 × 6 min d\'une séance seuil', () => {
+    const reps: [number, number][] = []
+    for (let i = 0; i < 4; i++) reps.push([360, 245], [180, 130])
+    const s = [[600, 150], ...reps, [600, 150]] as [number, number][]
+    expect(types(detectRideEfforts(streams('watts', s), ride, { ftp: 250 })))
+      .toEqual(['threshold', 'threshold', 'threshold', 'threshold'])
+  })
+
   it('rend un rapport vide sur une sortie facile', () => {
     const r = detectRideEfforts(streams('watts', [[1800, 150]]), ride, { ftp: 250 })
     expect(r!.efforts).toEqual([])

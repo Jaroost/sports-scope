@@ -41,12 +41,12 @@ interface Band {
 const POWER_BANDS: Band[] = [
   { type: 'anaerobic', lo: 1.2, smoothS: 10, mergeGapS: 5, minS: 30, maxS: 120 },
   { type: 'vo2max', lo: 1.05, smoothS: 30, mergeGapS: 15, minS: 120 },
-  { type: 'threshold', lo: 0.9, smoothS: 30, mergeGapS: 30, minS: 480 },
+  { type: 'threshold', lo: 0.9, smoothS: 30, mergeGapS: 30, minS: 240 },
   { type: 'sweetspot', lo: 0.76, smoothS: 60, mergeGapS: 60, minS: 900 },
 ]
 
 const HR_BANDS: Band[] = [
-  { type: 'threshold', lo: 0.94, smoothS: 30, mergeGapS: 45, minS: 480 },
+  { type: 'threshold', lo: 0.94, smoothS: 30, mergeGapS: 45, minS: 180 },
   { type: 'tempo', lo: 0.9, smoothS: 60, mergeGapS: 60, minS: 900 },
 ]
 
@@ -88,11 +88,16 @@ function rangesAbove(signal: number[], time: number[], lo: number, mergeGapS: nu
   return out
 }
 
-/** Resserre une plage sur les échantillons bruts réellement au-dessus de la borne. */
-function trim(raw: number[], r: Range, lo: number): Range {
+/**
+ * Cale les bords sur les échantillons bruts : le lissage rogne (ou étale) le début et la
+ * fin d'un effort franc.
+ */
+function fitEdges(raw: number[], time: number[], r: Range, lo: number): Range {
   let { s, e } = r
   while (s < e && raw[s] < lo) s++
   while (e > s && raw[e] < lo) e--
+  while (s > 0 && raw[s - 1] >= lo && time[s] - time[s - 1] <= MAX_SAMPLE_GAP_S) s--
+  while (e < raw.length - 1 && raw[e + 1] >= lo && time[e + 1] - time[e] <= MAX_SAMPLE_GAP_S) e++
   return { s, e }
 }
 
@@ -157,7 +162,7 @@ export function detectRideEfforts(
     const s3 = smooth(raw, t, SPRINT.smoothS)
     const lo = SPRINT.lo * reference
     for (const range of rangesAbove(s3, t, lo, SPRINT.mergeGapS)) {
-      const r = trim(raw, range, lo)
+      const r = fitEdges(raw, t, range, lo)
       const d = duration(r)
       if (d < SPRINT.minS || d > SPRINT.maxS) continue
       if ((maxOf(s3, r) ?? 0) < SPRINT.peak * reference) continue
@@ -170,7 +175,7 @@ export function detectRideEfforts(
   for (const band of basis === 'power' ? POWER_BANDS : HR_BANDS) {
     const lo = band.lo * reference
     for (const range of rangesAbove(smooth(raw, t, band.smoothS), t, lo, band.mergeGapS)) {
-      const r = trim(raw, range, lo)
+      const r = fitEdges(raw, t, range, lo)
       const d = duration(r)
       if (d < band.minS || (band.maxS && d > band.maxS)) continue
       if (mean(raw, r) < lo) continue

@@ -1078,8 +1078,8 @@ en:
       decoupling_level_high: "Marked drift"
       intervals_title: "Detected efforts"
       ride_efforts:
-        hint_power: "Sprints (peak ≥ 150% FTP, 30 s at most), anaerobic (≥ 120%, 30 s to 2 min), VO2max (≥ 105%, from 2 min), threshold (≥ 90%, from 8 min) and sweet spot (≥ 76%, from 15 min), based on your current FTP. Common rules of thumb."
-        hint_heartrate: "No power meter: threshold (≥ 94% LTHR, from 8 min) and tempo (≥ 90%, from 15 min) only, as heart rate reacts too slowly for short efforts."
+        hint_power: "Sprints (peak ≥ 150% FTP, 30 s at most), anaerobic (≥ 120%, 30 s to 2 min), VO2max (≥ 105%, from 2 min), threshold (≥ 90%, from 4 min) and sweet spot (≥ 76%, from 15 min), based on your current FTP. Common rules of thumb."
+        hint_heartrate: "No power meter: threshold (≥ 94% LTHR, from 3 min) and tempo (≥ 90%, from 15 min) only, as heart rate reacts too slowly for short efforts."
         none: "No sustained effort on this ride."
         above: "%{time} above %{pct}%"
         col_type: "Type"

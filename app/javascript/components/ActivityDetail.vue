@@ -24,7 +24,7 @@ import {
 // d'itinéraire, pour que carte, graphique et tableau de cols soient cohérents.
 import { detectClimbs, gradeForIndex } from '../routeHelpers'
 import { isDownhillSnow, type SkiReport } from '../skiRuns'
-import { isSkiTour, type TourReport } from '../tourReport'
+import { isSkiTour, tourMapRuns, type TourReport } from '../tourReport'
 import { isSwim, smoothSpeed, type SwimReport } from '../swim'
 import PhotoGallery from './PhotoGallery.vue'
 import ActivityStats from './ActivityStats.vue'
@@ -217,6 +217,8 @@ async function fetchSki() {
 
 // Ski de randonnée : montées, transitions, descentes et progression (`TourReport`).
 const tourReport = shallowRef<TourReport | null>(null)
+const mapSki = computed(() => skiReport.value?.analysis
+  ?? (tourReport.value ? tourMapRuns(tourReport.value) : null))
 async function fetchTour() {
   if (!isSkiTour(activity.value)) return
   try {
@@ -671,7 +673,7 @@ onMounted(async () => {
         :source="props.source"
         :streams="displayStreams"
         :climbs="climbs"
-        :ski="skiReport?.analysis ?? null"
+        :ski="mapSki"
         :photos="photos"
         :selection="selection"
         :preview-range="hoveredSegmentRange"

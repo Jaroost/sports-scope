@@ -3680,6 +3680,7 @@ fr:
     hint: "Montées et descentes découpées d'après l'altitude (au moins 40 m). Un arrêt compte à partir de 45 s ; au sommet ou en bas, c'est une transition."
     climbs: "Montées"
     descents: "Descentes"
+    off_piste: "Hors piste"
     time:
       up: "Montée"
       down: "Descente"
@@ -3695,7 +3696,7 @@ fr:
       munter_hint: "Kilomètres + dénivelé / 100, par heure de marche. La référence à la montée est 4."
       grade: "Pente trace"
       sun: "Soleil"
-      max_slope: "Pente max"
+      max_slope: "Versant max"
       aspect: "Orientation"
       efficiency: "D+ / 1000 batt."
       biggest: "Plus grosse montée"

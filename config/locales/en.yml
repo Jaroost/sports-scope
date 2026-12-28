@@ -3680,6 +3680,7 @@ en:
     hint: "Ascents and descents are split from altitude (40 m at least). A stop counts from 45 s; at the top or bottom it is a transition."
     climbs: "Ascents"
     descents: "Descents"
+    off_piste: "Off piste"
     time:
       up: "Ascent"
       down: "Descent"
@@ -3695,7 +3696,7 @@ en:
       munter_hint: "Kilometres + gain / 100, per moving hour. The uphill reference is 4."
       grade: "Track grade"
       sun: "Sun"
-      max_slope: "Max slope"
+      max_slope: "Max terrain"
       aspect: "Aspect"
       efficiency: "Gain / 1000 beats"
       biggest: "Biggest ascent"

@@ -200,7 +200,7 @@ module SkiAnalysis
     [ start, finish ]
   end
 
-  def run(s, top, bottom)
+  def run(s, top, bottom, min_peak: MIN_PEAK_SPEED)
     start, finish = trim(s, top, bottom, descending: true)
     drop = s.alt[start] - s.alt[finish]
     return nil if drop < MIN_DROP_M / 2
@@ -232,7 +232,7 @@ module SkiAnalysis
       v = (s.dist[i] - s.dist[window]).to_f / span
       min = v if min.nil? || v < min
     end
-    return nil if max < MIN_PEAK_SPEED
+    return nil if max < min_peak
 
     duration = s.time[finish] - s.time[start]
     distance = s.dist[finish] - s.dist[start]

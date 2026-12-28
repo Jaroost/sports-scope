@@ -34,6 +34,15 @@ class TourAnalysisTest < ActiveSupport::TestCase
     assert_equal 2, result["totals"]["ascents"]
   end
 
+  test "les descentes ont les colonnes du tableau alpin" do
+    down = TourAnalysis.compute(streams([ 900, 0.2, 0.8 ], [ 120, -3, 10 ]))["legs"].last
+
+    assert_in_delta 10, down["maxSpeed"], 0.5
+    assert_equal 0, down["pauses"]
+    assert_equal [], down["pistes"]
+    assert down.key?("minSpeed") && down.key?("maxGrade")
+  end
+
   test "une pause en pleine montée ne la coupe pas et ne compte pas dans la vitesse" do
     result = TourAnalysis.compute(streams([ 900, 0.2, 0.8 ], [ 900, 0, 0 ], [ 900, 0.2, 0.8 ]))
 

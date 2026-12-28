@@ -37,6 +37,14 @@ class SkiReport
     "#{year}-#{(year + 1) % 100}"
   end
 
+  # Même départ, même arrivée, longueur voisine (aussi pour le ski de randonnée).
+  def self.same_run?(a, b)
+    return false unless a["start"] && a["end"] && b["start"] && b["end"]
+
+    (a["distance"] - b["distance"]).abs <= a["distance"] * SAME_LENGTH_RATIO &&
+      [ %w[start start], %w[end end] ].all? { |k, l| Math.hypot(*SkiAnalysis.offset(a[k], b[l])) <= SAME_END_M }
+  end
+
   def for(record, source)
     analysis = self.class.analysis_for(record)
     return nil unless analysis
@@ -107,7 +115,7 @@ class SkiReport
   def history(analysis, source, external_id)
     all = entries.flat_map { |e| e.analysis["runs"].map { |r| [ e, r ] } }
     analysis["runs"].each_with_object({}) do |run, out|
-      same = all.select { |_, other| same_run?(run, other) }
+      same = all.select { |_, other| self.class.same_run?(run, other) }
       next if same.size < 2
 
       out[run["index"]] = same.first(MAX_HISTORY).map do |e, r|
@@ -117,16 +125,5 @@ class SkiReport
           current: e.source == source && e.external_id == external_id && r["index"] == run["index"] }
       end
     end
-  end
-
-  def same_run?(a, b)
-    return false unless a["start"] && a["end"] && b["start"] && b["end"]
-
-    (a["distance"] - b["distance"]).abs <= a["distance"] * SAME_LENGTH_RATIO &&
-      close?(a["start"], b["start"]) && close?(a["end"], b["end"])
-  end
-
-  def close?(a, b)
-    Math.hypot(*SkiAnalysis.offset(a, b)) <= SAME_END_M
   end
 end

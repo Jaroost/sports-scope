@@ -146,7 +146,7 @@ class FriendsController < ApplicationController
     return head :not_found unless analysis
 
     render json: { analysis: analysis, startedAt: record.started_at&.iso8601, season: nil,
-                   seasons: [], outings: [], missing: 0 }
+                   seasons: [], outings: [], history: {}, missing: 0 }
   end
 
   # PATCH /api/activities/:source/:id/friend_visibility { visibility: shared|private|default }

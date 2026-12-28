@@ -4,7 +4,7 @@
 import { computed, shallowRef, watch, type PropType } from 'vue'
 import { t } from '../i18n'
 import { formatHMS, formatKm } from '../activityHelpers'
-import { kmh } from '../skiRuns'
+import { kmh, pisteColor, pisteLabel } from '../skiRuns'
 import { TOUR_TIME_KEYS, type TourLeg, type TourReport } from '../tourReport'
 import {
   ASPECTS, SLOPE_CLASSES, SLOPE_COLORS, aspectDistances, computeTerrain, legTerrain,
@@ -86,6 +86,21 @@ function isSelected(l: TourLeg): boolean {
   return !!s && s.startIdx === l.startIdx && s.endIdx === l.endIdx
 }
 function select(l: TourLeg) { emit('select-segment', l.startIdx, l.endIdx) }
+
+const hasPistes = computed(() => analysis.value.catalog && descents.value.some((l) => l.sections?.length))
+// La descente sélectionnée, comparée à ses autres passages (même départ, même arrivée).
+const compared = computed(() => {
+  const run = descents.value.find(isSelected)
+  const passes = run ? props.report.history[String(run.index)] : null
+  return run && passes ? { run, passes } : null
+})
+const hasTurns = computed(() => descents.value.some((l) => l.turns != null))
+function startTime(l: TourLeg): string {
+  const offset = props.streams?.time?.data?.[l.startIdx]
+  if (!props.report.startedAt || offset == null) return '–'
+  const at = new Date(new Date(props.report.startedAt).getTime() + offset * 1000)
+  return at.toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' })
+}
 
 function halves(l: TourLeg): string {
   const [a, b] = l.halves ?? []
@@ -172,11 +187,17 @@ const bestEfficiency = computed(() => Math.max(0, ...props.report.outings.map((o
           <thead>
             <tr>
               <th>#</th>
+              <th>{{ t('strava.stats.runs_col_start') }}</th>
+              <th v-if="hasPistes">{{ t('strava.stats.runs_col_piste') }}</th>
               <th>D−</th>
               <th>{{ t('strava.stats.seg_distance') }}</th>
               <th>{{ t('strava.stats.col_time') }}</th>
               <th>{{ t('strava.stats.runs_col_avg') }}</th>
               <th>{{ t('strava.stats.runs_col_max') }}</th>
+              <th>{{ t('strava.stats.runs_col_min') }}</th>
+              <th>{{ t('strava.stats.runs_col_grade') }}</th>
+              <th v-if="hasTurns">{{ t('strava.stats.runs_col_turns') }}</th>
+              <th>{{ t('strava.stats.runs_col_pauses') }}</th>
               <template v-if="terrain">
                 <th>{{ t('tour.col.max_slope') }}</th>
                 <th>{{ t('tour.col.aspect') }}</th>
@@ -191,16 +212,65 @@ const bestEfficiency = computed(() => Math.max(0, ...props.report.outings.map((o
               @click="select(l)" @keydown.enter.prevent="select(l)" @keydown.space.prevent="select(l)"
             >
               <td>{{ i + 1 }}</td>
+              <td>{{ startTime(l) }}</td>
+              <td v-if="hasPistes">
+                <span v-if="!l.pistes?.length" class="text-muted">{{ t('tour.off_piste') }}</span>
+                <div v-for="(p, k) in l.pistes" :key="k" :class="{ 'text-muted': !p.ref && !p.name }">
+                  <span
+                    class="d-inline-block rounded-circle border me-1"
+                    :style="{ background: pisteColor(p.difficulty), width: '0.65rem', height: '0.65rem' }"
+                    :title="p.difficulty ? t(`strava.stats.piste_${p.difficulty}`) : ''"
+                  ></span>{{ pisteLabel(p) }}
+                </div>
+              </td>
               <td>{{ l.gain }} m <span class="text-muted small">({{ l.startAlt }}–{{ l.endAlt }})</span></td>
               <td>{{ formatKm(l.distance) }}</td>
               <td>{{ formatHMS(l.duration) }}</td>
               <td>{{ kmh(l.avgSpeed) }}</td>
               <td>{{ kmh(l.maxSpeed) }}</td>
+              <td>{{ kmh(l.minSpeed) }}</td>
+              <td>
+                {{ l.avgGrade != null ? `${Math.round(l.avgGrade)} %` : '–' }}
+                <span v-if="l.maxGrade != null" class="text-muted small">(max {{ Math.round(l.maxGrade) }} %)</span>
+              </td>
+              <td v-if="hasTurns">{{ l.turns != null ? `≈ ${l.turns}` : '–' }}</td>
+              <td>{{ l.pauses ?? '–' }}<span v-if="l.pauses" class="text-muted small"> ({{ formatHMS(l.pausedSeconds ?? 0) }})</span></td>
               <template v-if="terrain">
                 <td>{{ byLeg.get(l.startIdx)?.maxSlope != null ? `${byLeg.get(l.startIdx)!.maxSlope}°` : '–' }}</td>
                 <td>{{ aspectLabel(byLeg.get(l.startIdx)?.aspect) }}</td>
                 <td>{{ byLeg.get(l.startIdx)?.sunPct != null ? `${byLeg.get(l.startIdx)!.sunPct} %` : '–' }}</td>
               </template>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <template v-if="compared">
+      <h5 class="h6 mt-3 mb-1">{{ t('strava.stats.runs_compare', { index: compared.run.index }) }}</h5>
+      <div class="table-responsive stats-table-scroll">
+        <table class="table table-sm stats-table align-middle mb-0 text-nowrap">
+          <thead>
+            <tr>
+              <th>{{ t('strava.stats.runs_col_date') }}</th>
+              <th>#</th>
+              <th>{{ t('strava.stats.col_time') }}</th>
+              <th>{{ t('strava.stats.runs_col_avg') }}</th>
+              <th>{{ t('strava.stats.runs_col_max') }}</th>
+              <th>{{ t('strava.stats.runs_col_pauses') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in compared.passes" :key="`${p.source}-${p.id}-${p.index}`" :class="{ 'table-active': p.current }">
+              <td>
+                <a v-if="!p.current" :href="activityHref(p)">{{ day(p.date) }}</a>
+                <strong v-else>{{ day(p.date) }}</strong>
+              </td>
+              <td>{{ p.index }}</td>
+              <td>{{ formatHMS(p.duration) }}</td>
+              <td>{{ kmh(p.avgSpeed) }}</td>
+              <td>{{ kmh(p.maxSpeed) }}</td>
+              <td>{{ p.pausedSeconds ? formatHMS(p.pausedSeconds) : '–' }}</td>
             </tr>
           </tbody>
         </table>

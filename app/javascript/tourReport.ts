@@ -1,5 +1,6 @@
 // Ski de randonnée : types de l'analyse calculée côté serveur (`TourAnalysis`, `TourReport`).
 import { sportType } from './activityHelpers'
+import type { SkiPass, SkiPiste, SkiReport } from './skiRuns'
 
 export interface TourHalf { vam: number | null; avgHr: number | null }
 
@@ -23,6 +24,14 @@ export interface TourLeg {
   // Descentes
   avgSpeed?: number | null  // m/s
   maxSpeed?: number | null
+  minSpeed?: number | null
+  maxGrade?: number | null  // % sur 50 m
+  turns?: number | null     // virages larges seulement
+  pauses?: number
+  pausedSeconds?: number
+  pistes?: SkiPiste[]
+  index: number             // rang parmi les montées, ou parmi les descentes
+  sections?: [number, number, string | null][]
 }
 
 export interface TourStop {
@@ -58,6 +67,7 @@ export interface TourOuting {
 
 export interface TourReport {
   analysis: {
+    catalog: boolean
     legs: TourLeg[]
     stops: TourStop[]
     time: Record<typeof TOUR_TIME_KEYS[number], number>
@@ -70,9 +80,23 @@ export interface TourReport {
   season: string | null
   seasons: TourSeason[]
   outings: TourOuting[]
+  history: Record<string, SkiPass[]>
   missing: number
 }
 
 export function isSkiTour(activity: Record<string, unknown> | null | undefined): boolean {
   return /backcountry_?ski|ski_?tour|splitboard/i.test(sportType(activity))
+}
+
+/** La sortie au format attendu par la carte du ski alpin : les montées y sont les remontées. */
+export function tourMapRuns(report: TourReport): SkiReport['analysis'] {
+  const { legs, catalog } = report.analysis
+  return {
+    catalog,
+    runs: legs.filter((l) => l.dir === 'down').map((l) => ({
+      ...l, drop: l.gain, pistes: l.pistes ?? [], sections: l.sections ?? [],
+    })),
+    lifts: legs.filter((l) => l.dir === 'up').map((l) => ({ ...l, ways: [] })),
+    stops: [],
+  } as unknown as SkiReport['analysis']
 }

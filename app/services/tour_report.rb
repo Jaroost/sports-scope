@@ -16,10 +16,15 @@ class TourReport
     return nil unless TourAnalysis.tour?(record.activity_type)
 
     stored = record.tour_analysis
-    return stored if stored && stored["version"] == TourAnalysis::VERSION
+    return stored if fresh?(stored)
     return nil if record.streams.blank?
 
     TourAnalysis.compute(record.effective_streams).tap { |a| record.update_column(:tour_analysis, a) }
+  end
+
+  # Calculée sans le catalogue des pistes : à refaire dès qu'il est là.
+  def self.fresh?(analysis)
+    !!analysis && analysis["version"] == TourAnalysis::VERSION && (analysis["catalog"] || !SkiReport.catalog?)
   end
 
   def for(record, source)
@@ -29,7 +34,8 @@ class TourReport
     external_id = (source == "strava" ? record.strava_id : record.id).to_s
     { analysis: analysis, startedAt: record.started_at&.iso8601,
       season: record.started_at && SkiReport.season_of(record.started_at),
-      seasons: seasons, outings: outings(source, external_id), missing: @missing }
+      seasons: seasons, outings: outings(source, external_id),
+      history: history(analysis, source, external_id), missing: @missing }
   end
 
   private
@@ -42,12 +48,29 @@ class TourReport
         rows = scope.where("activity_type ~* ?", TourAnalysis::SPORTS.source)
                     .pluck(:id, key, :name, :started_at, :tour_analysis)
         rows.filter_map do |id, external_id, name, started_at, analysis|
-          analysis = self.class.analysis_for(scope.klass.find(id)) unless analysis && analysis["version"] == TourAnalysis::VERSION
+          analysis = self.class.analysis_for(scope.klass.find(id)) unless self.class.fresh?(analysis)
           next (@missing += 1) && nil unless analysis
 
           Entry.new(source, external_id.to_s, name, started_at, analysis)
         end
       end.sort_by { |e| e.started_at || Time.at(0) }.reverse
+    end
+  end
+
+  # Pour chaque descente de la sortie, les passages au même endroit (elle comprise).
+  def history(analysis, source, external_id)
+    descents = ->(a) { a["legs"].select { |l| l["dir"] == "down" } }
+    all = entries.flat_map { |e| descents.call(e.analysis).map { |l| [ e, l ] } }
+    descents.call(analysis).each_with_object({}) do |run, out|
+      same = all.select { |_, other| SkiReport.same_run?(run, other) }
+      next if same.size < 2
+
+      out[run["index"]] = same.first(SkiReport::MAX_HISTORY).map do |e, l|
+        { source: e.source, id: e.external_id, date: e.started_at&.iso8601, index: l["index"],
+          duration: l["duration"], pausedSeconds: l["pausedSeconds"], avgSpeed: l["avgSpeed"],
+          maxSpeed: l["maxSpeed"],
+          current: e.source == source && e.external_id == external_id && l["index"] == run["index"] }
+      end
     end
   end
 

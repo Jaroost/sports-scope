@@ -7,7 +7,7 @@
 module TourAnalysis
   module_function
 
-  VERSION = 1
+  VERSION = 3
   SPORTS = /backcountry_?ski|ski_?tour|splitboard/i
 
   REVERSAL_M = 40         # on repart d'autant dans l'autre sens : la montée (descente) est finie
@@ -16,7 +16,6 @@ module TourAnalysis
   STOP_DIST_M = 8
   STOP_ALT_M = 3
   STOP_MIN_S = 45         # plus court (conversion, photo) : compté en mouvement
-  MIN_SPEED_WINDOW_S = 10
 
   def tour?(activity_type)
     activity_type.to_s.match?(SPORTS)
@@ -24,7 +23,7 @@ module TourAnalysis
 
   def compute(streams)
     s = SkiAnalysis::Track.new(streams)
-    return result([], [], empty_time) unless s.valid?
+    return result([], [], empty_time, catalog: true) unless s.valid?
 
     hr = PeakPowerCurve.stream_values(streams, "heartrate")
     stops = stops(s)
@@ -48,22 +47,26 @@ module TourAnalysis
       time[key] += s.time[i] - s.time[i - 1]
     end
 
-    described = legs.map { |from, to, dir| leg(s, hr, from, to, dir, stopped) }
-    result(described, stops, time)
+    index = SkiAnalysis.way_index(s) # pistes OSM, nil sans catalogue
+    described = legs.map { |from, to, dir| leg(s, hr, from, to, dir, stopped, index) }
+    # Sans GPS il n'y a aucune piste à chercher : inutile de recalculer plus tard.
+    result(described, stops, time, catalog: !index.nil? || (0...s.size).none? { |i| s.point(i) })
   end
 
   def empty_time
     { "up" => 0, "down" => 0, "transitions" => 0, "pauses" => 0, "other" => 0 }
   end
 
-  def result(legs, stops, time)
+  def result(legs, stops, time, catalog:)
     up, down = legs.partition { |l| l["dir"] == "up" }
+    [ up, down ].each { |list| list.each_with_index { |l, i| l["index"] = i + 1 } }
     moving = up.sum { |l| l["moving"] }
     gain = up.sum { |l| l["gain"] }
     with_hr = up.select { |l| l["beats"] }
     beats = with_hr.sum { |l| l["beats"] }
     {
       "version" => VERSION,
+      "catalog" => catalog,
       "legs" => legs,
       "stops" => stops,
       "time" => time,
@@ -171,7 +174,7 @@ module TourAnalysis
     { "place" => legs[before][2] == "up" ? "summit" : "bottom" }
   end
 
-  def leg(s, hr, from, to, dir, stopped)
+  def leg(s, hr, from, to, dir, stopped, index)
     totals = sums(s, hr, from, to, stopped)
     gain = (s.alt[to] - s.alt[from]).abs
     distance = s.dist[to] - s.dist[from]
@@ -183,7 +186,7 @@ module TourAnalysis
       "startAlt" => s.alt[from].round, "endAlt" => s.alt[to].round,
       "avgHr" => totals[:hr]
     }
-    dir == "up" ? out.merge(climb_figures(s, hr, from, to, gain, distance, totals, stopped)) : out.merge(descent_figures(s, from, to, distance, totals))
+    dir == "up" ? out.merge(climb_figures(s, hr, from, to, gain, distance, totals, stopped)) : out.merge(descent_figures(s, from, to, index))
   end
 
   # Temps en mouvement et FC moyenne (pondérée par le temps) sur [from, to].
@@ -224,17 +227,18 @@ module TourAnalysis
     }
   end
 
-  def descent_figures(s, from, to, distance, totals)
-    max = 0
-    window = from
-    ((from + 1)..to).each do |i|
-      window += 1 while window + 1 < i && s.time[i] - s.time[window + 1] >= MIN_SPEED_WINDOW_S
-      span = s.time[i] - s.time[window]
-      max = [ max, (s.dist[i] - s.dist[window]).to_f / span ].max if span >= MIN_SPEED_WINDOW_S
-    end
-    {
-      "avgSpeed" => totals[:moving].positive? ? (distance.to_f / totals[:moving]).round(2) : nil,
-      "maxSpeed" => max.positive? ? max.round(2) : nil
-    }
+  # Les mêmes colonnes que le tableau des descentes en alpin, calculées de la même façon
+  # (pauses dès 10 s, moyenne hors pauses), sans son seuil de vitesse : à ski de randonnée,
+  # une descente lente (neige lourde, forêt) reste une descente. `start`, `end` et
+  # `sections` servent à comparer les passages et à colorer le tracé.
+  def descent_figures(s, from, to, index)
+    run = SkiAnalysis.run(s, from, to, min_peak: 0) || {}
+    out = run.slice("avgSpeed", "maxSpeed", "minSpeed", "maxGrade", "turns", "pauses", "pausedSeconds")
+    span = { "startIdx" => from, "endIdx" => to }
+    out["pistes"] = SkiAnalysis.pistes(s, span, index)
+    out["sections"] = SkiAnalysis.sections(s, span, index)
+    out["start"] = s.point(from)
+    out["end"] = s.point(to)
+    out
   end
 end

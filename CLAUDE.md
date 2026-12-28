@@ -436,6 +436,8 @@ Pistes et remontées : `ski.sh` (`pistes_network`, `ski_ways.py`) → table `ski
 
 `TourAnalysis` (Ruby, pur) découpe en montées / descentes (zigzag sur l'altitude, 40 m) et
 classe les arrêts ≥ 45 s : pause (dans une montée ou descente), transition (sommet / bas).
+Les descentes reprennent les colonnes, pistes OSM et couleurs de `SkiAnalysis` (`run` sans seuil de vitesse,
+`pistes`, `sections`) ; la carte les reçoit par `tourMapRuns` (montées en gris).
 Seuil d'arrêt propre : celui de l'alpin (1 m/s) classerait une montée à peaux à l'arrêt.
 Stocké dans `tour_analysis` (deux tables d'activités), remis à NULL quand les streams
 changent ; bumper `TourAnalysis::VERSION` après un changement d'algorithme. `TourReport` :

@@ -5,15 +5,13 @@ import { categoryForType } from '../poiCategories'
 import { bearingFromRoute, bearingAlongRoute } from '../routeHelpers'
 import { streetViewUrl } from '../streetView'
 import { buildCoordPopupContent } from '../mapCoordPopup'
+import { placeKey, type createPlaceLayer } from '../placeLayer'
 import { escapeHtml, googleMapsUrl, popupHeaderHtml, popupMapLinksHtml, popupOpeningHoursHtml } from '../placePopup'
 
 // Marqueurs et bulles des lieux trouvés le long du tracé.
 interface Ctx {
   placePopup: any
-  selectedPlaceEl: HTMLElement | null
-  placeGroup: any
-  placeMarkerEls: any
-  hoveredPlaceEl: HTMLElement | null
+  placeLayer: ReturnType<typeof createPlaceLayer>
   _maplibregl: any
   mapInstance: any
   insertWaypointSmart: (lng: number, lat: number) => any
@@ -25,23 +23,15 @@ interface Ctx {
 }
 
 export function useBuilderPlaceMarkers(ctx: Ctx) {
-  const { placeGroup, placeMarkerEls, insertWaypointSmart, savePlaceAsPoi, nearestGeomIndexAt, avoidAction } = ctx
+  const { placeLayer, insertWaypointSmart, savePlaceAsPoi, nearestGeomIndexAt, avoidAction } = ctx
 
-  // ─── Place markers (cimetières / boulangeries) ─────────────────────────────────
+  // ─── Lieux trouvés le long du tracé ────────────────────────────────────────────
 
-  function placeMarkerKey(lng: number, lat: number) { return `${lng.toFixed(6)},${lat.toFixed(6)}` }
-
-  // Ferme le popup de POI et retire le surlignage « actif » de son marqueur. Point
-  // d'entrée unique pour toute fermeture (bouton, clic carte, ouverture d'un autre POI).
+  // Ferme le popup de POI et retire son surlignage « actif ». Point d'entrée unique pour
+  // toute fermeture (bouton, clic carte, ouverture d'un autre POI).
   function closePlacePopup() {
     if (ctx.placePopup) { ctx.placePopup.remove(); ctx.placePopup = null }
-    if (ctx.selectedPlaceEl) { ctx.selectedPlaceEl.classList.remove('place-marker--active'); ctx.selectedPlaceEl = null }
-  }
-
-  function clearPlaceMarkers() {
-    placeGroup.clear()
-    placeMarkerEls.clear(); ctx.hoveredPlaceEl = null
-    closePlacePopup()
+    placeLayer.setSelected(null)
   }
 
   // Popup proposant d'ouvrir le lieu sur Google Maps et en Street View, comme les
@@ -87,9 +77,8 @@ export function useBuilderPlaceMarkers(ctx: Ctx) {
       .setLngLat([place.markerLng, place.markerLat])
       .setDOMContent(wrap)
       .addTo(ctx.mapInstance)
-    // Remplit le marqueur du POI tant que son popup est ouvert (même rendu que le survol).
-    ctx.selectedPlaceEl = placeMarkerEls.get(placeMarkerKey(place.markerLng, place.markerLat)) ?? null
-    if (ctx.selectedPlaceEl) ctx.selectedPlaceEl.classList.add('place-marker--active')
+    // Remplit la pastille du POI tant que son popup est ouvert (même rendu que le survol).
+    placeLayer.setSelected(placeKey(place.markerLng, place.markerLat))
     wrap.querySelector('.place-popup-close')?.addEventListener('click', closePlacePopup)
     wrap.querySelector('.place-popup-link--add-route')?.addEventListener('click', () => {
       insertWaypointSmart(place.lng, place.lat)
@@ -129,5 +118,5 @@ export function useBuilderPlaceMarkers(ctx: Ctx) {
       .addTo(ctx.mapInstance)
   }
 
-  return { placeMarkerKey, closePlacePopup, clearPlaceMarkers, showPlacePopup, closeRoutePointPopup, closeCoordPopup, showCoordPopup }
+  return { closePlacePopup, showPlacePopup, closeRoutePointPopup, closeCoordPopup, showCoordPopup }
 }

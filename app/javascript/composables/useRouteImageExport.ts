@@ -266,6 +266,8 @@ export function useRouteImageExport(ctx: Ctx) {
       // Sur une image figée, le flux animé du sens de parcours ne dit plus rien : on repasse
       // aux flèches (et la carte cesse de se repeindre, donc la capture est déterministe).
       mapRef.value?.setDirectionStatic(true)
+      // Les lieux trouvés ne font pas partie de l'image exportée.
+      mapRef.value?.setPlacesHidden(true)
       await new Promise<void>((resolve) => mapInst.once('idle', resolve))
       // Ratio réel des pixels du canvas (CSS → buffer) : sert à projeter les cols exactement
       // là où ils sont rendus, quel que soit le pixelRatio effectif de MapLibre.
@@ -319,6 +321,7 @@ export function useRouteImageExport(ctx: Ctx) {
       document.documentElement.style.overflow = savedHtmlOverflow
       mapRef.value?.setRouteLineScale(1)
       mapRef.value?.setDirectionStatic(false)
+      mapRef.value?.setPlacesHidden(false)
       mapInst.setPixelRatio(savedPixelRatio)
       mapInst.resize()
       // Démonte le chart d'export (Vue détruit l'instance Chart.js via onBeforeUnmount).

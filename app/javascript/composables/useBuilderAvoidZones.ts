@@ -1,9 +1,6 @@
 import { watch } from 'vue'
 import { t } from '../i18n'
 import { routeStore } from '../stores/routeStore'
-import { placesStore } from '../stores/placesStore'
-import { type Place } from '../stores/placesStore'
-import { categoryForType } from '../poiCategories'
 import { bearingAlongRoute } from '../routeHelpers'
 import { streetViewUrl } from '../streetView'
 import { avoidZones, avoidAvailable, loadAvoidZones, saveAvoidZones, newAvoidZone, zoneAt, circleRing } from '../avoidZones'
@@ -18,17 +15,10 @@ interface Ctx {
   closeRoutePointPopup: () => any
   routePointPopup: any
   copyCoords: any
-  clearPlaceMarkers: () => any
-  props: any
-  placeGroup: any
-  placeMarkerEls: any
-  placeMarkerKey: (lng: number, lat: number) => any
-  overClimbMarker: any
-  hideHoverMarker: () => any
 }
 
 export function useBuilderAvoidZones(ctx: Ctx) {
-  const { closeCoordPopup, emit, closeRoutePointPopup, copyCoords, clearPlaceMarkers, props, placeGroup, placeMarkerEls, placeMarkerKey, hideHoverMarker } = ctx
+  const { closeCoordPopup, emit, closeRoutePointPopup, copyCoords } = ctx
 
   // ─── Zones à éviter ───────────────────────────────────────────────────────────
 
@@ -122,36 +112,6 @@ export function useBuilderAvoidZones(ctx: Ctx) {
   // Rend une icône persistante et cliquable pour chaque POI ponctuel filtré (eau,
   // boulangeries, cimetières…). Réutilise le pattern des marqueurs de cols
   // (observateur de scale au zoom). Les localités n'ont pas de marqueur (liste seule).
-  function installPlaceMarkers() {
-    clearPlaceMarkers()
-    if (!props.state.showPois) return
-    for (const place of placesStore.filteredPlaces.value) {
-      const cat = categoryForType(place.type)
-      if (!cat || !cat.point) continue
-      const el = buildPlaceMarkerEl(place)
-      placeGroup.add(el, [place.markerLng, place.markerLat], { anchor: 'bottom' })
-      placeMarkerEls.set(placeMarkerKey(place.markerLng, place.markerLat), el)
-    }
-  }
 
-  function buildPlaceMarkerEl(place: Place) {
-    const el = document.createElement('div')
-    const cat = categoryForType(place.type)
-    const icon = cat?.icon ?? 'fa-location-dot'
-    el.className = 'place-marker'
-    // Couleur pilotée par le registre (currentColor → bordure et remplissage au survol).
-    el.style.color = cat?.color ?? '#6b7280'
-    el.title = place.name
-    el.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`
-    el.addEventListener('click', (ev) => {
-      ev.stopPropagation()
-      emit('select-place', place)
-    })
-    el.addEventListener('mousedown', (ev) => ev.stopPropagation())
-    el.addEventListener('mouseenter', () => { ctx.overClimbMarker = true; hideHoverMarker(); emit('hover-place', place) })
-    el.addEventListener('mouseleave', () => { ctx.overClimbMarker = false; emit('hover-place', null) })
-    return el
-  }
-
-  return { avoidAction, updateAvoidLayer, showRoutePointPopup, installPlaceMarkers }
+  return { avoidAction, updateAvoidLayer, showRoutePointPopup }
 }

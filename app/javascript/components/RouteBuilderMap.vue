@@ -35,6 +35,7 @@ import type { MarkerKind } from '../routeMarkers'
 import { GRADE_BUCKETS, haversine, buildGradedSegments, geomIdxForKm, simplifyTrack, formatDistancePrecise, nearestGeomIndex, buildOffsetDisplayLine, displayClimbName, buildDistancesM, turnsFromVoiceHints } from '../routeHelpers'
 import type { Climb, ClimbLocality, Coord, LngLat } from '../routeHelpers'
 import { attachLongPress } from '../mapCoordPopup'
+import { createPlaceLayer, placeKey } from '../placeLayer'
 import { createScaledMarkerGroup, MARKER_SCALE_VAR } from '../mapMarkerGroup'
 import { escapeHtml } from '../placePopup'
 import { followSwissPath, SwissPathError } from '../swissPaths'
@@ -128,10 +129,7 @@ let selectionMarkerDragging = false
 const climbGroup = createScaledMarkerGroup(markerGroupDeps)
 const turnAnomalyMarkers: any[] = []
 const snapMarkers: any[] = []
-const placeGroup = createScaledMarkerGroup(markerGroupDeps)
-// Permet de retrouver l'élément DOM d'un POI à partir de ses coordonnées, pour
-// surligner le bon marqueur au survol (depuis la carte ou la liste latérale).
-const placeMarkerEls = new Map<string, HTMLElement>()
+const placeLayer = createPlaceLayer(() => mapInstance)
 // ── POI sauvegardés (table `pois`, globaux à l'utilisateur) ──────────────────
 // Marqueurs persistants distincts des POI Overpass : posés à la main ou épinglés,
 // rendus en permanence (indépendamment d'une recherche Overpass). Badge étoile pour
@@ -189,8 +187,8 @@ const EDIT_MODES: Array<{ mode: EditMode; icon: string; labelKey: string }> = [
   { mode: 'measure', icon: 'fa-ruler',            labelKey: 'routes.edit_mode_measure' },
 ]
 const currentEditMode = computed(() => EDIT_MODES.find((m) => m.mode === editMode.value) ?? EDIT_MODES[0])
-let hoveredPlaceEl: HTMLElement | null = null
-let selectedPlaceEl: HTMLElement | null = null
+// Lieu survolé sur la carte (couche `symbol` : pas de mouseenter / mouseleave à écouter).
+let hoveredMapPlace: Place | null = null
 let placePopup: any = null
 // Popup informatif d'un point quelconque du tracé (lecture seule) : mêmes liens
 // qu'un point d'itinéraire (coordonnées, Google Maps, Street View, Komoot).
@@ -404,6 +402,9 @@ async function initMap() {
       installOverlays()
       mapInstance.on('click', (e: any) => {
         if (suppressNextMapClick) { suppressNextMapClick = false; return }
+        // Clic sur un lieu : il prime sur tous les modes et n'ajoute jamais de point.
+        const place = placeLayer.placeAt(e.point)
+        if (place) { emit('select-place', place); return }
         // Tooltip « point quelconque » (clic droit / appui long) ouverte : un clic ne
         // fait que la refermer, sans ajouter de point au tracé.
         if (coordPopup) { closeCoordPopup(); return }
@@ -491,6 +492,18 @@ async function initMap() {
         // overClimbMarker resterait coincé à true, bloquant l'insertion de point.
         const oe = e.originalEvent as MouseEvent | undefined
         if (overClimbMarker && oe && oe.buttons === 0 && oe.target === mapInstance.getCanvas()) overClimbMarker = false
+        // Lieu survolé : curseur « pointer », surbrillance, pas de marqueur d'insertion.
+        const place = oe?.buttons ? null : placeLayer.placeAt(e.point)
+        setHoveredMapPlace(place)
+        if (place) {
+          hideHoverMarker()
+          mapInstance.getCanvas().style.cursor = 'pointer'
+          return
+        }
+        // Le curseur « pointer » posé sur un lieu ne doit pas lui survivre.
+        if (mapInstance.getCanvas().style.cursor === 'pointer') {
+          mapInstance.getCanvas().style.cursor = routeStore.readOnly.value ? '' : 'crosshair'
+        }
         // Mode « mesurer » : viseur, et pas de marqueur d'insertion sur le tracé.
         if (measureMode.value) {
           hideHoverMarker()
@@ -524,7 +537,7 @@ async function initMap() {
         hoverInsert = { lng: hit.lng, lat: hit.lat, edgeIdx: hit.edgeIdx }
         showHoverMarker([hit.lng, hit.lat])
       })
-      mapInstance.on('mouseout', hideHoverMarker)
+      mapInstance.on('mouseout', () => { hideHoverMarker(); setHoveredMapPlace(null) })
       // Glisser le « + » du tracé : dès que le curseur s'éloigne, un point est inséré entre le
       // précédent et le suivant (rang de l'arête survolée) et suit le curseur ; au relâchement
       // il est posé là où on l'a lâché. Un simple clic, lui, garde son comportement d'insertion.
@@ -649,6 +662,8 @@ async function initMap() {
       mapInstance.getCanvas().style.cursor = routeStore.readOnly.value ? '' : 'crosshair'
       // POI sauvegardés de l'utilisateur : chargés une fois, rendus en permanence.
       void savedPoisStore.load().then(() => installSavedPoiMarkers())
+      // Lieux déjà reçus avant que la carte soit prête.
+      installPlaceMarkers()
       // Repères de l'itinéraire (déjà chargés si l'on rouvre un itinéraire existant).
       installRouteMarkers()
       startClusterCycle()
@@ -1235,12 +1250,9 @@ function buildClimbMarkerEl(climb: Climb) {
   return el
 }
 
-const { placeMarkerKey, closePlacePopup, clearPlaceMarkers, showPlacePopup, closeRoutePointPopup, closeCoordPopup, showCoordPopup } = useBuilderPlaceMarkers({
+const { closePlacePopup, showPlacePopup, closeRoutePointPopup, closeCoordPopup, showCoordPopup } = useBuilderPlaceMarkers({
   get placePopup() { return placePopup }, set placePopup(v) { placePopup = v },
-  get selectedPlaceEl() { return selectedPlaceEl }, set selectedPlaceEl(v) { selectedPlaceEl = v },
-  placeGroup,
-  placeMarkerEls,
-  get hoveredPlaceEl() { return hoveredPlaceEl }, set hoveredPlaceEl(v) { hoveredPlaceEl = v },
+  placeLayer,
   get _maplibregl() { return _maplibregl },
   get mapInstance() { return mapInstance },
   insertWaypointSmart,
@@ -1251,7 +1263,7 @@ const { placeMarkerKey, closePlacePopup, clearPlaceMarkers, showPlacePopup, clos
   avoidAction: (lng, lat) => avoidAction(lng, lat),  // défini plus bas
 })
 
-const { avoidAction, updateAvoidLayer, showRoutePointPopup, installPlaceMarkers } = useBuilderAvoidZones({
+const { avoidAction, updateAvoidLayer, showRoutePointPopup } = useBuilderAvoidZones({
   closeCoordPopup,
   emit,
   get mapInstance() { return mapInstance },
@@ -1259,14 +1271,20 @@ const { avoidAction, updateAvoidLayer, showRoutePointPopup, installPlaceMarkers 
   closeRoutePointPopup,
   get routePointPopup() { return routePointPopup }, set routePointPopup(v) { routePointPopup = v },
   copyCoords: (btn, text) => copyCoords(btn, text),  // défini plus bas
-  clearPlaceMarkers,
-  props,
-  placeGroup,
-  placeMarkerEls,
-  placeMarkerKey,
-  get overClimbMarker() { return overClimbMarker }, set overClimbMarker(v) { overClimbMarker = v },
-  hideHoverMarker,
 })
+
+function installPlaceMarkers() {
+  closePlacePopup()
+  setHoveredMapPlace(null)
+  placeLayer.setPlaces(props.state.showPois ? placesStore.filteredPlaces.value : [])
+}
+
+function setHoveredMapPlace(place: Place | null) {
+  if (place === hoveredMapPlace) return
+  hoveredMapPlace = place
+  if (mapInstance) mapInstance.getCanvas().title = place?.name ?? ''
+  emit('hover-place', place)
+}
 
 // ─── Hover / cross markers ────────────────────────────────────────────────────
 
@@ -1361,17 +1379,12 @@ function showSnapMarkers(points: Array<{ lng: number; lat: number }>) {
 // du POI). lng/lat sont les coordonnées du marqueur (markerLng/markerLat), qui
 // servent de clé. Le survol peut venir de la carte ou de la liste latérale.
 function showPlaceHoverMarker(lng: number, lat: number, distanceM: number) {
-  const el = placeMarkerEls.get(placeMarkerKey(lng, lat)) ?? null
-  if (el !== hoveredPlaceEl) {
-    if (hoveredPlaceEl) hoveredPlaceEl.classList.remove('place-marker--hover')
-    if (el) el.classList.add('place-marker--hover')
-    hoveredPlaceEl = el
-  }
+  placeLayer.setHovered(placeKey(lng, lat))
   placesStore.placeHoverKm = distanceM / 1000
 }
 
 function hidePlaceHoverMarker() {
-  if (hoveredPlaceEl) { hoveredPlaceEl.classList.remove('place-marker--hover'); hoveredPlaceEl = null }
+  placeLayer.setHovered(null)
   placesStore.placeHoverKm = null
 }
 
@@ -2359,6 +2372,10 @@ watch(placesStore.filteredPlaces, () => installPlaceMarkers())
 watch(savedPoisStore.pois, () => installSavedPoiMarkers())
 watch(savedPoisStore.show, () => installSavedPoiMarkers(), { deep: true })
 
+// Les pastilles des lieux sont dessinées sur canvas : le thème ne les suit pas tout seul.
+const themeObserver = new MutationObserver(() => placeLayer.refreshImages())
+themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] })
+
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
 
 onBeforeUnmount(() => {
@@ -2368,7 +2385,7 @@ onBeforeUnmount(() => {
   divergentMarkers.forEach((m) => m.remove()); divergentMarkers.length = 0
   climbGroup.clear()
   clearTurnAnomalyMarkers()
-  clearPlaceMarkers()
+  themeObserver.disconnect()
   clearSavedPoiMarkers()
   closeSavedPoiPopup()
   closeRoutePointPopup()
@@ -2386,6 +2403,7 @@ defineExpose({
   updateRouteLayer,
   setRouteLineScale,
   setDirectionStatic,
+  setPlacesHidden: placeLayer.setHidden,
   applyColorMode,
   getCenter,
   installClimbMarkers,

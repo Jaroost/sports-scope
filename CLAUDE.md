@@ -1028,6 +1028,9 @@ demande de le faire porter deux couples paquet/empreintes.
 - `RouteBuilder.vue` / `RouteBuilderMap.vue` : la logique par sujet vit dans `composables/useBuilder*.ts`
   et `useRoute{Alternatives,ImageExport,Share,Draft}.ts`. Ils reçoivent leurs dépendances en objet `ctx` ;
   une variable `let` du composant y passe par accesseur (`get`/`set`), jamais par copie.
+- **Lieux le long du tracé** (`placeLayer.ts`) : couche `symbol` MapLibre et non marqueurs HTML (des centaines
+  de lieux faisaient ramer la carte). Pastilles dessinées sur canvas, à garder alignées sur `.place-marker`
+  (`styles/placePopup.css`, encore utilisé par la navigation et les POI enregistrés).
 - **Brouillon** (`routeDraft.ts`, `useRouteDraft.ts`) : l'itinéraire non enregistré est gardé dans le
   `localStorage`, par compte (`meta[name="user-id"]`) et par itinéraire, 30 jours, et proposé à la
   réouverture. Rien en impersonation ni sur un lien partagé.

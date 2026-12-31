@@ -47,6 +47,11 @@ const routeLoad = computed(() => {
 })
 
 const chartEl = useTemplateRef('chartEl')
+// Calque du curseur (survol, lieu pointé), posé sur le graphique : suivre la souris ne doit
+// pas redessiner le profil, trop coûteux sur un long tracé.
+const cursorEl = useTemplateRef('cursorEl')
+// Position de la souris ou du doigt sur le graphique, pour l'infobulle.
+let pointer: { x: number; y: number } | null = null
 let chartInstance: any = null
 let segmentColors: string[] = []
 let segmentGrades: (number | null)[] = []
@@ -120,37 +125,91 @@ function recomputeSegmentColors() {
 
 // ─── Chart plugins ────────────────────────────────────────────────────────────
 
+// Sommets visibles en pixels, au plus quatre par demi-pixel de large (entrée, minimum,
+// maximum, sortie) : un long tracé a bien plus de points que le graphique de colonnes.
+function profilePixels(chart: any): { x: number; y: number; i: number }[] {
+  const ds = chart.data.datasets[0]?.data
+  if (!ds || ds.length < 2) return []
+  const xScale = chart.scales.x
+  const yScale = chart.scales.y
+  const from = Math.max(0, geomIdxForKm(xScale.min, selectionStore.cumDistKm) - 1)
+  const to = Math.min(ds.length - 1, geomIdxForKm(xScale.max, selectionStore.cumDistKm) + 1)
+  const out: { x: number; y: number; i: number }[] = []
+  let bucket: typeof out = []
+  let column = NaN
+  const flush = () => {
+    if (!bucket.length) return
+    let lo = bucket[0], hi = bucket[0]
+    for (const p of bucket) {
+      if (p.y < lo.y) lo = p
+      if (p.y > hi.y) hi = p
+    }
+    for (const p of [...new Set([bucket[0], lo, hi, bucket[bucket.length - 1]])].sort((a, b) => a.i - b.i)) out.push(p)
+    bucket = []
+  }
+  for (let i = from; i <= to; i++) {
+    const x = xScale.getPixelForValue(ds[i].x)
+    const c = Math.floor(x * 2)
+    if (c !== column) { flush(); column = c }
+    bucket.push({ x, y: yScale.getPixelForValue(ds[i].y), i })
+  }
+  flush()
+  return out
+}
+
+// Appelle `draw` une fois par plage de même couleur de pente.
+function forEachColorRun(pts: { x: number; y: number; i: number }[], draw: (color: string, run: typeof pts) => void) {
+  let start = 0
+  for (let k = 1; k < pts.length; k++) {
+    const color = segmentColors[pts[k].i - 1]
+    if (k + 1 < pts.length && segmentColors[pts[k + 1].i - 1] === color) continue
+    draw(color || '#198754', pts.slice(start, k + 1))
+    start = k
+  }
+}
+
+function clipToArea(ctx: CanvasRenderingContext2D, area: any, margin = 0) {
+  ctx.beginPath()
+  ctx.rect(area.left - margin, area.top - margin, area.right - area.left + 2 * margin, area.bottom - area.top + 2 * margin)
+  ctx.clip()
+}
+
 const gradeFillPlugin = {
   id: 'routeGradeFill',
   beforeDatasetsDraw(chart: any) {
     if (!segmentColors.length) return
-    const ds = chart.data.datasets[0]?.data
-    if (!ds || ds.length < 2) return
     const { ctx, chartArea } = chart
-    const xScale = chart.scales.x
-    const yScale = chart.scales.y
-    const baseY = chartArea.bottom
     ctx.save()
-    ctx.beginPath()
-    ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top)
-    ctx.clip()
-    for (let i = 1; i < ds.length; i++) {
-      const c = segmentColors[i - 1]
-      if (!c) continue
-      const x0 = xScale.getPixelForValue(ds[i - 1].x)
-      const x1 = xScale.getPixelForValue(ds[i].x)
-      if (x1 < chartArea.left || x0 > chartArea.right) continue
-      const y0 = yScale.getPixelForValue(ds[i - 1].y)
-      const y1 = yScale.getPixelForValue(ds[i].y)
-      ctx.fillStyle = c + '66'
+    clipToArea(ctx, chartArea)
+    forEachColorRun(profilePixels(chart), (color, run) => {
+      ctx.fillStyle = color + '66'
       ctx.beginPath()
-      ctx.moveTo(x0, baseY)
-      ctx.lineTo(x0, y0)
-      ctx.lineTo(x1, y1)
-      ctx.lineTo(x1, baseY)
+      ctx.moveTo(run[0].x, chartArea.bottom)
+      for (const p of run) ctx.lineTo(p.x, p.y)
+      ctx.lineTo(run[run.length - 1].x, chartArea.bottom)
       ctx.closePath()
       ctx.fill()
-    }
+    })
+    ctx.restore()
+  },
+}
+
+// Le trait du profil, par-dessus les aplats et la sélection (Chart.js ne le trace pas).
+const profileLinePlugin = {
+  id: 'routeProfileLine',
+  beforeDatasetsDraw(chart: any) {
+    const { ctx, chartArea } = chart
+    ctx.save()
+    clipToArea(ctx, chartArea, 1)
+    ctx.lineWidth = 1.5
+    ctx.lineJoin = 'round'
+    forEachColorRun(profilePixels(chart), (color, run) => {
+      ctx.strokeStyle = color
+      ctx.beginPath()
+      ctx.moveTo(run[0].x, run[0].y)
+      for (const p of run) ctx.lineTo(p.x, p.y)
+      ctx.stroke()
+    })
     ctx.restore()
   },
 }
@@ -283,7 +342,7 @@ function openDay(span: DaySpan) {
   if (saved) { emit('open-day', saved.id); return }
   selectionStore.selectionRange.value = { startKm: span.fromKm, endKm: span.toKm }
   selectionStore.selectionPinned.value = true
-  chartInstance?.update('none')
+  chartInstance?.draw()
   emit('fit-to-selection')
 }
 
@@ -372,18 +431,6 @@ const sunBandPlugin = {
     const pad = chart.options.layout?.padding
     if (pad && typeof pad === 'object') pad.bottom = bandsReserve()
   },
-  // Survol des bandes (ou de l'axe) : Chart.js ignore les événements hors de la zone du
-  // tracé ; on les ramène au bord bas pour que l'infobulle suive le curseur.
-  beforeEvent(chart: any, args: any) {
-    const e = args.event
-    const a = chart.chartArea
-    if (!a || e.type !== 'mousemove' || e.x == null || e.y == null) return
-    if (e.x >= a.left && e.x <= a.right && e.y > a.bottom && e.y <= chart.height) {
-      e.y = a.bottom - 1
-      // inChartArea est calculé par Chart.js avant ce hook : sans ça l'infobulle reste figée.
-      args.inChartArea = true
-    }
-  },
   afterDraw(chart: any) {
     const layers = bandLayers()
     const ds = chart.data.datasets[0]?.data
@@ -422,69 +469,92 @@ function passageTime(i: number): string | null {
   return d.toLocaleTimeString([], { ...(routeStore.tripDays.value ? { weekday: 'short' as const } : {}), hour: '2-digit', minute: '2-digit' })
 }
 
-const hoverSyncPlugin = {
-  id: 'hoverSync',
-  afterDatasetsDraw(chart: any) {
-    const idx = selectionStore.hoverIdx.value
-    if (idx == null || !selectionStore.cumDistKm.length || idx >= selectionStore.cumDistKm.length) return
-    const ele = routeStore.geometry.value[idx]?.[2]
-    if (ele == null) return
-    const km = selectionStore.cumDistKm[idx]
-    const { ctx, chartArea } = chart
-    const px = chart.scales.x.getPixelForValue(km)
-    const py = chart.scales.y.getPixelForValue(ele)
-    if (px < chartArea.left || px > chartArea.right) return
-    ctx.save()
-    ctx.strokeStyle = 'rgba(252, 76, 2, 0.65)'
-    ctx.lineWidth = 1.5
-    ctx.setLineDash([4, 3])
-    ctx.beginPath()
-    ctx.moveTo(px, chartArea.top)
-    ctx.lineTo(px, chartArea.bottom)
-    ctx.stroke()
-    ctx.setLineDash([])
-    ctx.beginPath()
-    ctx.arc(px, py, 5, 0, Math.PI * 2)
-    ctx.fillStyle = '#fc4c02'
-    ctx.fill()
-    ctx.lineWidth = 2
-    ctx.strokeStyle = '#fff'
-    ctx.stroke()
-    ctx.restore()
-  },
+function drawDot(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
+  ctx.setLineDash([])
+  ctx.beginPath()
+  ctx.arc(x, y, 5, 0, Math.PI * 2)
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.lineWidth = 2
+  ctx.strokeStyle = '#fff'
+  ctx.stroke()
 }
 
-const placeIndicatorPlugin = {
-  id: 'placeIndicator',
-  afterDatasetsDraw(chart: any) {
-    const km = placesStore.placeHoverKm ?? placesStore.placeSelectedKm
-    if (km == null) return
-    const { ctx, chartArea, scales } = chart
-    const x = scales.x.getPixelForValue(km)
-    if (x < chartArea.left || x > chartArea.right) return
-    const idx = geomIdxForKm(km, selectionStore.cumDistKm)
-    const alt = routeStore.geometry.value[idx]?.[2]
-    ctx.save()
-    ctx.strokeStyle = '#0d6efd'
-    ctx.lineWidth = 1.5
-    ctx.setLineDash([4, 3])
-    ctx.beginPath()
-    ctx.moveTo(x, chartArea.top)
-    ctx.lineTo(x, chartArea.bottom)
-    ctx.stroke()
-    if (alt != null) {
-      const y = scales.y.getPixelForValue(alt)
-      ctx.setLineDash([])
-      ctx.fillStyle = '#0d6efd'
-      ctx.beginPath()
-      ctx.arc(x, y, 5, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 2
-      ctx.stroke()
-    }
-    ctx.restore()
-  },
+// Trait pointillé vertical et pastille sur le profil, au kilomètre donné.
+function drawCursor(ctx: CanvasRenderingContext2D, km: number, idx: number, color: string, stroke: string) {
+  const { chartArea, scales } = chartInstance
+  const x = scales.x.getPixelForValue(km)
+  if (x < chartArea.left || x > chartArea.right) return
+  ctx.save()
+  ctx.strokeStyle = stroke
+  ctx.lineWidth = 1.5
+  ctx.setLineDash([4, 3])
+  ctx.beginPath()
+  ctx.moveTo(x, chartArea.top)
+  ctx.lineTo(x, chartArea.bottom)
+  ctx.stroke()
+  const ele = routeStore.geometry.value[idx]?.[2]
+  if (ele != null) drawDot(ctx, x, scales.y.getPixelForValue(ele), color)
+  ctx.restore()
+}
+
+// Sommet le plus proche du pointeur, les bandes et l'axe sous le tracé compris.
+function pointerIdx(): number | null {
+  if (!pointer || !chartInstance) return null
+  const cum = selectionStore.cumDistKm
+  const a = chartInstance.chartArea
+  const { x, y } = pointer
+  if (!cum.length || x < a.left || x > a.right || y < a.top || y > chartInstance.height) return null
+  const km = chartInstance.scales.x.getValueForPixel(x)
+  const i = geomIdxForKm(km, cum)
+  return i > 0 && km - cum[i - 1] < cum[i] - km ? i - 1 : i
+}
+
+function drawOverlay() {
+  const canvas = cursorEl.value as HTMLCanvasElement | null
+  if (!canvas || !chartInstance) return
+  const { width, height } = chartInstance
+  const dpr = chartInstance.currentDevicePixelRatio || 1
+  if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+    canvas.width = Math.round(width * dpr)
+    canvas.height = Math.round(height * dpr)
+    canvas.style.height = `${height}px`
+  }
+  const ctx = canvas.getContext('2d')!
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, width, height)
+
+  const cum = selectionStore.cumDistKm
+  const hover = selectionStore.hoverIdx.value
+  if (hover != null && hover < cum.length && routeStore.geometry.value[hover]?.[2] != null) {
+    drawCursor(ctx, cum[hover], hover, '#fc4c02', 'rgba(252, 76, 2, 0.65)')
+  }
+  const placeKm = placesStore.placeHoverKm ?? placesStore.placeSelectedKm
+  if (placeKm != null) drawCursor(ctx, placeKm, geomIdxForKm(placeKm, cum), '#0d6efd', '#0d6efd')
+
+  const i = pointerIdx()
+  const ele = i == null ? null : routeStore.geometry.value[i]?.[2]
+  if (i != null && ele != null) {
+    drawDot(ctx, chartInstance.scales.x.getPixelForValue(cum[i]), chartInstance.scales.y.getPixelForValue(ele), segmentColors[i] || '#198754')
+  }
+  showTooltip(i)
+}
+
+const cursorPlugin = {
+  id: 'routeCursor',
+  afterDraw() { drawOverlay() },
+}
+
+function movePointer(clientX: number, clientY: number) {
+  const canvas = chartEl.value as HTMLCanvasElement
+  const r = canvas.getBoundingClientRect()
+  pointer = { x: clientX - r.left, y: clientY - r.top }
+  drawOverlay()
+}
+
+function leavePointer() {
+  pointer = null
+  drawOverlay()
 }
 
 function drawChartFlag(ctx: CanvasRenderingContext2D, area: any, x: number, kind: 'start' | 'end') {
@@ -584,12 +654,9 @@ async function render() {
       datasets: [{
         label: t('routes.altitude'),
         data: points,
-        borderColor: '#198754',
-        segment: { borderColor: (ctx: any) => segmentColors[ctx.p0DataIndex] || '#198754' },
-        fill: false,
-        tension: 0.2,
+        // Le profil est tracé par les plugins, réduit à la largeur disponible.
+        showLine: false,
         pointRadius: 0,
-        borderWidth: 1.5,
       }],
     },
     options: {
@@ -598,7 +665,8 @@ async function render() {
       animation: false,
       parsing: false,
       layout: { padding: { bottom: 0 } },
-      interaction: { intersect: false, mode: 'index', axis: 'x' },
+      // Survol et infobulle sont gérés ici (calque du curseur) : Chart.js redessinerait tout.
+      events: [],
       scales: {
         x: {
           type: 'linear',
@@ -623,51 +691,10 @@ async function render() {
       },
       plugins: {
         legend: { display: false },
-        tooltip: {
-          // Infobulle HTML posée sur <body> : le canvas la rognerait aux bords du graphique.
-          enabled: false,
-          external: externalTooltip,
-          callbacks: {
-            title: (items: any[]) => items.length ? `${items[0].parsed.x.toFixed(2)} km` : '',
-            label: (item: any) => {
-              const alt = Math.round(item.parsed.y)
-              const i = item.dataIndex
-              const grade = segmentGrades[i] != null ? segmentGrades[i] : segmentGrades[Math.max(0, i - 1)]
-              const out = [`${t('routes.altitude')}: ${alt} m`]
-              const km = selectionStore.cumDistKm[i] ?? item.parsed.x
-              const day = tripSpans.value.find((s) => km <= s.toKm)
-              if (day) out.unshift(dayName(day.day))
-              const time = passageTime(i)
-              if (time) out.push(t('routes.tooltip.passage', { time }))
-              if (grade != null) {
-                const sign = grade > 0 ? '+' : ''
-                out.push(`${t('routes.grade')}: ${sign}${(grade as number).toFixed(1)}%`)
-              }
-              const st = currentSunStates()
-              if (st) out.push(`${t('routes.tooltip.sun')}: ${t(`routes.sun.state_${st[i]}`)}`)
-              const wind = currentWindStates()
-              if (wind) out.push(`${t('routes.tooltip.wind')}: ${t(`routes.wind.state_${wind[i]}`)}`)
-              const weather = currentWeatherStates()
-              if (weather) {
-                const temp = weatherStore.exposure.value?.temps[i]
-                out.push(`${t('routes.tooltip.weather')}: ${t(`routes.weather.state_${weather[i]}`)}${temp != null ? ` · ${Math.round(temp)} °C` : ''}`)
-              }
-              const surfaces = currentSurfaces()
-              if (surfaces) out.push(`${t('routes.surface.layer')}: ${t(`routes.surface.${surfaces[Math.min(i, surfaces.length - 1)]}`)}`)
-              const ways = currentWays()
-              if (ways) out.push(`${t('routes.tooltip.way')}: ${t(`routes.surface.way_${ways[Math.min(i, ways.length - 1)]}`)}`)
-              const distM = (selectionStore.cumDistKm[i] ?? item.parsed.x) * 1000
-              const closure = closureStore.hits.value?.find((h) => distM >= h.fromM && distM <= h.toM)
-              if (closure) {
-                out.push(`${t('routes.tooltip.closure')}: ${closureLabel(closure)}`)
-              }
-              return out
-            },
-          },
-        },
+        tooltip: { enabled: false },
       },
     },
-    plugins: [dayTintPlugin, supplyGapPlugin, closurePlugin, gradeFillPlugin, sunBandPlugin, dayMarkerPlugin, selectionRectPlugin, hoverSyncPlugin, placeIndicatorPlugin],
+    plugins: [dayTintPlugin, supplyGapPlugin, closurePlugin, gradeFillPlugin, sunBandPlugin, dayMarkerPlugin, selectionRectPlugin, profileLinePlugin, cursorPlugin],
   })
   attachInteractionOnce(chartEl.value)
 }
@@ -682,9 +709,43 @@ watch(tooltipOn, (on) => {
   if (!on && tooltipEl) tooltipEl.style.opacity = '0'
 })
 
-function externalTooltip(context: any) {
-  const { chart, tooltip } = context
-  if (!tooltipOn.value || tooltip.opacity === 0 || !tooltip.body) {
+function tooltipLines(i: number): string[] {
+  const geom = routeStore.geometry.value
+  const alt = Math.round(chartInstance.data.datasets[0].data[i].y)
+  const grade = segmentGrades[i] != null ? segmentGrades[i] : segmentGrades[Math.max(0, i - 1)]
+  const out = [`${t('routes.altitude')}: ${alt} m`]
+  const km = selectionStore.cumDistKm[i]
+  const day = tripSpans.value.find((s) => km <= s.toKm)
+  if (day) out.unshift(dayName(day.day))
+  const time = passageTime(i)
+  if (time) out.push(t('routes.tooltip.passage', { time }))
+  if (grade != null) {
+    const sign = grade > 0 ? '+' : ''
+    out.push(`${t('routes.grade')}: ${sign}${(grade as number).toFixed(1)}%`)
+  }
+  const st = currentSunStates()
+  if (st) out.push(`${t('routes.tooltip.sun')}: ${t(`routes.sun.state_${st[i]}`)}`)
+  const wind = currentWindStates()
+  if (wind) out.push(`${t('routes.tooltip.wind')}: ${t(`routes.wind.state_${wind[i]}`)}`)
+  const weather = currentWeatherStates()
+  if (weather) {
+    const temp = weatherStore.exposure.value?.temps[i]
+    out.push(`${t('routes.tooltip.weather')}: ${t(`routes.weather.state_${weather[i]}`)}${temp != null ? ` · ${Math.round(temp)} °C` : ''}`)
+  }
+  const classes = surfaceStore.classes.value
+  const edge = classes?.length === geom.length - 1 ? classes[Math.min(i, classes.length - 1)] : null
+  if (edge && !props.noSurfaceBand) {
+    if (surfaceStore.chartBand.value) out.push(`${t('routes.surface.layer')}: ${t(`routes.surface.${edge.surface}`)}`)
+    if (surfaceStore.wayBand.value) out.push(`${t('routes.tooltip.way')}: ${t(`routes.surface.way_${edge.way}`)}`)
+  }
+  const distM = km * 1000
+  const closure = closureStore.hits.value?.find((h) => distM >= h.fromM && distM <= h.toM)
+  if (closure) out.push(`${t('routes.tooltip.closure')}: ${closureLabel(closure)}`)
+  return out
+}
+
+function showTooltip(i: number | null) {
+  if (!tooltipOn.value || i == null) {
     if (tooltipEl) tooltipEl.style.opacity = '0'
     return
   }
@@ -698,24 +759,23 @@ function externalTooltip(context: any) {
     })
     document.body.appendChild(tooltipEl)
   }
+  const km = selectionStore.cumDistKm[i]
   tooltipEl.replaceChildren()
   const head = document.createElement('div')
   head.style.fontWeight = '600'
-  head.textContent = (tooltip.title ?? []).join(' ')
+  head.textContent = `${km.toFixed(2)} km`
   tooltipEl.appendChild(head)
-  for (const b of tooltip.body) {
-    for (const line of b.lines) {
-      const row = document.createElement('div')
-      row.textContent = line
-      tooltipEl.appendChild(row)
-    }
+  for (const line of tooltipLines(i)) {
+    const row = document.createElement('div')
+    row.textContent = line
+    tooltipEl.appendChild(row)
   }
   tooltipEl.style.opacity = '1'
-  const rect = chart.canvas.getBoundingClientRect()
+  const rect = (chartEl.value as HTMLCanvasElement).getBoundingClientRect()
   const w = tooltipEl.offsetWidth
   const h = tooltipEl.offsetHeight
-  const x = rect.left + tooltip.caretX
-  const y = rect.top + tooltip.caretY
+  const x = rect.left + chartInstance.scales.x.getPixelForValue(km)
+  const y = rect.top + chartInstance.scales.y.getPixelForValue(chartInstance.data.datasets[0].data[i].y)
   // À droite du curseur, à gauche s'il n'y a plus la place ; reste dans la fenêtre.
   let left = x + 14
   if (left + w > window.innerWidth - 4) left = x - w - 14
@@ -732,6 +792,11 @@ function destroy() {
 
 function update() {
   if (chartInstance) chartInstance.update('none')
+}
+
+// Redessin seul (sélection, jalons) : échelles et données n'ont pas changé.
+function redraw() {
+  if (chartInstance) chartInstance.draw()
 }
 
 function resize(w?: number, h?: number) {
@@ -788,7 +853,7 @@ function applyZoomRange(newMin: number, newMax: number) {
 function clearSelection() {
   selectionStore.selectionRange.value = null
   selectionStore.selectionPinned.value = false
-  if (chartInstance) chartInstance.update('none')
+  redraw()
 }
 
 // ─── Chart handle detection ───────────────────────────────────────────────────
@@ -846,6 +911,12 @@ function attachInteractionOnce(canvas: HTMLCanvasElement) {
   canvas.addEventListener('wheel', onChartWheel as EventListener, { passive: false })
   attachTouchInteraction(canvas)
 
+  canvas.addEventListener('mousemove', (ev) => movePointer(ev.clientX, ev.clientY))
+  canvas.addEventListener('mouseleave', leavePointer)
+  for (const type of ['touchstart', 'touchmove'] as const) {
+    canvas.addEventListener(type, (ev) => movePointer(ev.touches[0].clientX, ev.touches[0].clientY), { passive: true })
+  }
+
   canvas.addEventListener('mousemove', (ev) => {
     if (chartHandleDrag || chartDrag || !chartInstance) return
     const r = canvas.getBoundingClientRect()
@@ -901,7 +972,7 @@ function attachInteractionOnce(canvas: HTMLCanvasElement) {
         const hi = Math.max(chartHandleDrag.fixedKm, km)
         selectionStore.selectionRange.value = { startKm: lo, endKm: hi }
         selectionStore.selectionPinned.value = true
-        chartInstance.update('none')
+        chartInstance.draw()
       }
       const onUp = () => {
         window.removeEventListener('mousemove', onMove)
@@ -918,13 +989,13 @@ function attachInteractionOnce(canvas: HTMLCanvasElement) {
     if (x < area.left || x > area.right) return
     const startPx = x
     chartDrag = { startPx, currentPx: x }
-    chartInstance.update('none')
+    chartInstance.draw()
 
     const onMove = (e: MouseEvent) => {
       if (!chartInstance) return
       const r = canvas.getBoundingClientRect()
       chartDrag!.currentPx = Math.max(chartInstance.chartArea.left, Math.min(chartInstance.chartArea.right, e.clientX - r.left))
-      chartInstance.update('none')
+      chartInstance.draw()
     }
     const onUp = (e: MouseEvent) => {
       window.removeEventListener('mousemove', onMove)
@@ -940,19 +1011,19 @@ function attachInteractionOnce(canvas: HTMLCanvasElement) {
       if (dragged) {
         selectionStore.selectionRange.value = { startKm: km1, endKm: km2 }
         selectionStore.selectionPinned.value = true
-        chartInstance.update('none')
+        chartInstance.draw()
         emit('fit-to-selection')
       } else {
         const col = routeStore.detectedClimbs.value.find((c) => km1 >= c.startKm && km1 <= c.endKm)
         if (col) {
           selectionStore.selectionRange.value = { startKm: col.startKm, endKm: col.endKm }
           selectionStore.selectionPinned.value = true
-          chartInstance.update('none')
+          chartInstance.draw()
           emit('fit-to-selection')
         } else {
           selectionStore.selectionRange.value = null
           selectionStore.selectionPinned.value = false
-          chartInstance.update('none')
+          chartInstance.draw()
           const pt = routeStore.geometry.value[geomIdxForKm(km1, selectionStore.cumDistKm)]
           if (pt) emit('zoom-to', pt[0], pt[1])
         }
@@ -988,7 +1059,7 @@ function resetTouchGestures() {
   pinch = null
   touchSelect = null
   touchHandle = null
-  if (chartDrag) { chartDrag = null; if (chartInstance) chartInstance.update('none') }
+  if (chartDrag) { chartDrag = null; if (chartInstance) chartInstance.draw() }
 }
 
 function attachTouchInteraction(canvas: HTMLCanvasElement) {
@@ -1000,7 +1071,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
       ev.preventDefault()
       touchSelect = null
       touchHandle = null
-      if (chartDrag) { chartDrag = null; chartInstance.update('none') }
+      if (chartDrag) { chartDrag = null; chartInstance.draw() }
       const a = ev.touches[0], b = ev.touches[1]
       const naturalMin = selectionStore.cumDistKm[0]
       const naturalMax = selectionStore.cumDistKm[selectionStore.cumDistKm.length - 1]
@@ -1037,7 +1108,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
     if (x < area.left || x > area.right) return
     touchSelect = { id: touch.identifier, startPx: x, moved: false, day: dayLabelAt(x, touch.clientY - canvas.getBoundingClientRect().top, TOUCH_LABEL_TOL_PX) }
     chartDrag = { startPx: x, currentPx: x }
-    chartInstance.update('none')
+    chartInstance.draw()
   }, { passive: false })
 
   canvas.addEventListener('touchmove', (ev: TouchEvent) => {
@@ -1067,7 +1138,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
       if (km == null || Number.isNaN(km)) return
       selectionStore.selectionRange.value = { startKm: Math.min(touchHandle.fixedKm, km), endKm: Math.max(touchHandle.fixedKm, km) }
       selectionStore.selectionPinned.value = true
-      chartInstance.update('none')
+      chartInstance.draw()
       return
     }
 
@@ -1084,7 +1155,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
         const pt = routeStore.geometry.value[geomIdxForKm(km, selectionStore.cumDistKm)]
         if (pt) emit('fly-to', pt[0], pt[1])
       }
-      chartInstance.update('none')
+      chartInstance.draw()
     }
   }, { passive: false })
 
@@ -1119,7 +1190,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
         const km2 = xScale.getValueForPixel(Math.max(startPx, finalX))
         selectionStore.selectionRange.value = { startKm: km1 as number, endKm: km2 as number }
         selectionStore.selectionPinned.value = true
-        chartInstance.update('none')
+        chartInstance.draw()
         emit('fit-to-selection')
       } else {
         const km1 = xScale.getValueForPixel(startPx)
@@ -1127,12 +1198,12 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
         if (col) {
           selectionStore.selectionRange.value = { startKm: col.startKm, endKm: col.endKm }
           selectionStore.selectionPinned.value = true
-          chartInstance.update('none')
+          chartInstance.draw()
           emit('fit-to-selection')
         } else {
           selectionStore.selectionRange.value = null
           selectionStore.selectionPinned.value = false
-          chartInstance.update('none')
+          chartInstance.draw()
           if (km1 != null) {
             const pt = routeStore.geometry.value[geomIdxForKm(km1, selectionStore.cumDistKm)]
             if (pt) emit('zoom-to', pt[0], pt[1])
@@ -1148,15 +1219,15 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
 
 // ─── Watchers ─────────────────────────────────────────────────────────────────
 
-watch(selectionStore.hoverIdx, () => update())
-watch([tripSpans, routeStore.savedDays], () => update())
+watch(selectionStore.hoverIdx, () => drawOverlay())
+watch([tripSpans, routeStore.savedDays], () => redraw())
 watch(daysOn, (on) => localStorage.setItem(DAYS_KEY, on ? '1' : '0'))
-watch(selectionStore.selectionRange, () => update())
+watch(selectionStore.selectionRange, () => redraw())
 watch([closureStore.hits, supplyStore.analysis, weatherStore.states, weatherStore.needed, sunStore.states, sunStore.needed, windStore.exposure, windStore.needed, surfaceStore.classes, surfaceStore.chartBand, surfaceStore.wayBand], () => update())
 
 // ─── Expose ───────────────────────────────────────────────────────────────────
 
-defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomToSelection, getChartInstance, getChartEl })
+defineExpose({ render, destroy, update, drawOverlay, resize, resetZoom, clearSelection, zoomToSelection, getChartInstance, getChartEl })
 </script>
 
 <template>
@@ -1254,6 +1325,7 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
         </div>
         <div v-else class="elevation-canvas-wrap">
           <canvas ref="chartEl"></canvas>
+          <canvas ref="cursorEl" class="elevation-cursor"></canvas>
         </div>
       </div>
     </template>
@@ -1402,6 +1474,7 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
         <template v-else>
           <div class="elevation-canvas-wrap">
             <canvas ref="chartEl"></canvas>
+            <canvas ref="cursorEl" class="elevation-cursor"></canvas>
           </div>
         </template>
       </div>
@@ -1436,6 +1509,7 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
   width: 100%;
 }
 .elevation-canvas-wrap canvas { cursor: crosshair; width: 100% !important; touch-action: none; }
+.elevation-canvas-wrap canvas.elevation-cursor { position: absolute; top: 0; left: 0; pointer-events: none; }
 .chart-collapse-btn {
   flex-shrink: 0;
   padding: 0.15rem 0.4rem;

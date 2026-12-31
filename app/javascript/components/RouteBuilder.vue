@@ -1550,7 +1550,6 @@ function onSelectRange({ startKm, endKm }: { startKm: number; endKm: number }) {
   selectionStore.selectionRange.value = { startKm, endKm }
   selectionStore.selectionPinned.value = true
   mapRef.value?.updateSelectionLayer()
-  chartRef.value?.update()
   mapRef.value?.fitMapToSelection()
 }
 
@@ -1567,14 +1566,13 @@ function onHoverClimb(climb: any) {
     selectionStore.selectionRange.value = null
   }
   mapRef.value?.updateSelectionLayer()
-  chartRef.value?.update()
 }
 
 function onSelectPlace(place: any) {
   mapRef.value?.flyTo(place.lng, place.lat)
   mapRef.value?.showPlacePopup(place)
   placesStore.placeSelectedKm = place.distanceM / 1000
-  chartRef.value?.update()
+  chartRef.value?.drawOverlay()
 }
 
 function onHoverPlace(place: any) {
@@ -1583,6 +1581,7 @@ function onHoverPlace(place: any) {
   } else {
     mapRef.value?.hidePlaceHoverMarker()
   }
+  chartRef.value?.drawOverlay()
 }
 
 // ─── Chart events ─────────────────────────────────────────────────────────────

@@ -24,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'select-climb': [climb: Climb]
   'hover-climb': [climb: Climb | null]
+  'select-range': [range: { startKm: number; endKm: number }]
   'select-place': [place: Place]
   'hover-place': [place: Place | null]
   'retry-places': []
@@ -297,8 +298,8 @@ const routeLoad = computed(() => {
       </button>
 
       <RouteSurfaceBar />
-      <RouteClosures />
-      <RouteSupply />
+      <RouteClosures @select-range="emit('select-range', $event)" />
+      <RouteSupply @select-range="emit('select-range', $event)" />
 
       <!-- Lieux -->
       <template v-if="placesStore.relevantPlaces.value.length || placesStore.isFetchingPlaces.value || placesStore.placesFetchFailed.value">

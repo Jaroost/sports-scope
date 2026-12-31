@@ -1537,8 +1537,9 @@ function clearAll() {
 
 // ─── Stats events ─────────────────────────────────────────────────────────────
 
-function onSelectClimb(climb: any) {
-  selectionStore.selectionRange.value = { startKm: climb.startKm, endKm: climb.endKm }
+// Col, fermeture ou trou de ravitaillement : tout tronçon désigné depuis les statistiques.
+function onSelectRange({ startKm, endKm }: { startKm: number; endKm: number }) {
+  selectionStore.selectionRange.value = { startKm, endKm }
   selectionStore.selectionPinned.value = true
   mapRef.value?.updateSelectionLayer()
   chartRef.value?.update()
@@ -2234,7 +2235,8 @@ onBeforeUnmount(() => {
       <RouteBuilderStats
         v-show="state.showStatsSidebar"
         :sidebar-width="sidebarWidth"
-        @select-climb="onSelectClimb"
+        @select-climb="onSelectRange"
+        @select-range="onSelectRange"
         @hover-climb="onHoverClimb"
         @select-place="onSelectPlace"
         @hover-place="onHoverPlace"

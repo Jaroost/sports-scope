@@ -6,6 +6,7 @@
 // requête est dans une zone : on retire donc de la requête les zones qui en contiennent un.
 // Poser un point dans une zone, ou recalculer depuis l'intérieur, revient à y passer.
 import { shallowRef } from 'vue'
+import { queuedFetch } from './brouterQueue'
 import { csrfToken } from './csrf'
 import { haversine } from './routeHelpers'
 import type { LngLat } from './routeHelpers'
@@ -72,10 +73,10 @@ async function isRestricted(res: Response): Promise<boolean> {
 export async function fetchBrouter(
   url: string, points: ArrayLike<number>[], init?: RequestInit, extra: string[] = [],
 ): Promise<Response> {
-  let res = await fetch(url + await nogosParam(points, extra), init)
+  let res = await queuedFetch(url + await nogosParam(points, extra), init)
   for (const margin of [SNAP_MARGIN_M, Infinity]) {
     if (!(await isRestricted(res))) break
-    res = await fetch(url + await nogosParam(points, extra, margin), init)
+    res = await queuedFetch(url + await nogosParam(points, extra, margin), init)
   }
   return res
 }

@@ -1,6 +1,7 @@
 import { haversine } from './routeHelpers'
 import { BROUTER_URL } from './brouter'
 import { fetchBrouter, nogosParam } from './avoidZones'
+import { abortable, queuedFetch } from './brouterQueue'
 import { brouterProfileQuery, specBase } from './routingProfile'
 import { followSkiPath } from './skiPaths'
 import { parseRuns } from './routingDebug'
@@ -139,8 +140,7 @@ export class LegRoutingError extends Error {
   }
 }
 
-// Le serveur tourne avec BROUTER_THREADS=4 (deploy/brouter/Dockerfile) : au-delà les
-// requêtes font la queue côté serveur, et plusieurs éditeurs simultanés le satureraient.
+// Tronçons traités de front par un recalcul ; la limite côté moteur est dans brouterQueue.ts.
 const MAX_CONCURRENCY = 4
 
 // Cache des tronçons, partagé entre recalculs — c'est lui qui rend l'édition
@@ -214,6 +214,51 @@ async function fetchLeg(
     return leg
   }
 
+  try {
+    return await sharedLeg(key, signal, (shared) => requestLeg(from, to, profile, straight, shared))
+  } catch (e: any) {
+    // L'annulation d'un recalcul supplanté doit remonter telle quelle : l'appelant la
+    // reconnaît à son nom et l'ignore, là où une LegRoutingError afficherait une erreur.
+    if (e?.name === 'AbortError') throw e
+    throw new LegRoutingError(legIndex, e?.message || 'network error')
+  }
+}
+
+// Calculs en cours : le tracé et les revêtements demandent souvent le même tronçon en même
+// temps (ouverture d'un itinéraire). La requête n'est annulée que si plus personne l'attend.
+const pending = new Map<string, { leg: Promise<Leg>; abort: AbortController; waiters: number }>()
+
+async function sharedLeg(key: string, signal: AbortSignal, request: (s: AbortSignal) => Promise<Leg>): Promise<Leg> {
+  let entry = pending.get(key)
+  if (!entry) {
+    const abort = new AbortController()
+    const leg = request(abort.signal).then((l) => {
+      remember(key, l)
+      return l
+    })
+    const created = { leg, abort, waiters: 0 }
+    const forget = () => { if (pending.get(key) === created) pending.delete(key) }
+    leg.then(forget, forget)
+    pending.set(key, (entry = created))
+  }
+  entry.waiters++
+  try {
+    return await abortable(entry.leg, signal)
+  } finally {
+    if (--entry.waiters === 0 && signal.aborted) {
+      entry.abort.abort()
+      if (pending.get(key) === entry) pending.delete(key)
+    }
+  }
+}
+
+async function requestLeg(
+  from: LegWaypoint,
+  to: LegWaypoint,
+  profile: string,
+  straight: boolean,
+  signal: AbortSignal,
+): Promise<Leg> {
   const lonlats = `${coordKey(from)}|${coordKey(to)}`
   // `straight` indexe les tronçons de LA requête : sur une requête à 2 points, le seul
   // tronçon possible est le 0.
@@ -221,22 +266,14 @@ async function fetchLeg(
   // timode=2 fait émettre à BRouter ses voicehints dans les propriétés du GeoJSON.
   const url = `${BROUTER_URL}?lonlats=${lonlats}&${brouterProfileQuery(profile)}&alternativeidx=0&format=geojson&timode=2${straightParam}`
 
-  let res: Response
-  try {
-    res = straight ? await fetch(url, { signal })
-      : await fetchBrouter(url, [[from.lng, from.lat], [to.lng, to.lat]], { signal })
-  } catch (e: any) {
-    // L'annulation d'un recalcul supplanté doit remonter telle quelle : l'appelant la
-    // reconnaît à son nom et l'ignore, là où une LegRoutingError afficherait une erreur.
-    if (e?.name === 'AbortError') throw e
-    throw new LegRoutingError(legIndex, e?.message || 'network error')
-  }
-  if (!res.ok) throw new LegRoutingError(legIndex, `BRouter HTTP ${res.status}`)
+  const res = straight ? await queuedFetch(url, { signal })
+    : await fetchBrouter(url, [[from.lng, from.lat], [to.lng, to.lat]], { signal })
+  if (!res.ok) throw new Error(`BRouter HTTP ${res.status}`)
   const data = await res.json()
   const feature = data?.features?.[0]
   const coords = feature?.geometry?.coordinates
   if (!Array.isArray(coords) || coords.length < 2) {
-    throw new LegRoutingError(legIndex, 'no route')
+    throw new Error('no route')
   }
 
   const parsed = parseFloat(feature.properties?.['track-length'] || '0')
@@ -255,7 +292,6 @@ async function fetchLeg(
 
   const ways = straight ? [] : parseRuns(coords, feature.properties?.messages).map(({ coords, tags }) => ({ coords, tags }))
   const leg: Leg = { coords, lengthM, hints, ways }
-  remember(key, leg)
   return leg
 }
 

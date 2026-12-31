@@ -9,7 +9,15 @@ class Route < ApplicationRecord
   # valeur par défaut : le destinataire voit alors son propre fond.
   SHARE_MAP_STYLES = %w[cyclosm topo liberty swissgrau swisstopo swissimage ignplan ignortho atbasemap atgrau atortho debasemap degrau detopplus].freeze
 
+  NAME_MAX = 80
+
   belongs_to :user
+  # Voyage de plusieurs jours (cf. TripSync) : les jours sont des itinéraires dérivés du
+  # master, absents des listes.
+  belongs_to :parent, class_name: "Route", optional: true
+  has_many :days, -> { order(:stage_position) }, class_name: "Route", foreign_key: :parent_id,
+                                                 inverse_of: :parent, dependent: :destroy
+  scope :top_level, -> { where(parent_id: nil) }
   # Traces d'ouverture par d'autres utilisateurs (via lien partagé) — purgées avec l'itinéraire.
   has_many :opened_routes, dependent: :destroy
   # Jours où cet itinéraire est prévu : un itinéraire supprimé ne doit pas laisser
@@ -19,7 +27,8 @@ class Route < ApplicationRecord
   has_secure_token :share_token
   # Partages explicites à des amis (cf. RouteShare, FriendVisibility).
   has_many :route_shares, dependent: :destroy
-  validates :name, presence: true, length: { maximum: 80 }
+  validates :name, presence: true, length: { maximum: NAME_MAX }
+  validate :single_level
   validates :waypoints, presence: true
   validates :activity, inclusion: { in: ACTIVITIES }
   validates :share_map_style, inclusion: { in: SHARE_MAP_STYLES }, allow_nil: true
@@ -201,6 +210,10 @@ class Route < ApplicationRecord
   end
 
   private
+
+  def single_level
+    errors.add(:parent, :invalid) if parent&.parent_id
+  end
 
   def assign_geometry_derivatives
     self.preview_segments = self.class.build_preview_segments(geometry)

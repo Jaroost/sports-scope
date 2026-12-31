@@ -576,6 +576,27 @@ choisit départ et arrivée (aimantés au tracé s'il y en a un, libres sinon ; 
 profil les préremplit et lance la recherche). Sans tracé, la première proposition sert d'axe aux
 blocages et la variante retenue devient l'itinéraire.
 
+## Voyages de plusieurs jours
+
+Un itinéraire avec des **jalons** est un voyage. Le jalon est la clé `stage`
+(`{key, date?, time?, title?}`) du point d'étape où un jour **commence** (le point 0 porte le
+jour 1) : il suit le point (déplacement, annuler, brouillon). Logique pure : `trip.ts`.
+
+- **Un seul tracé.** Les jours sont des itinéraires enfants (`routes.parent_id`, `stage_*`)
+  dérivés du master par `TripSync` : `split` après un enregistrement du master (le front envoie
+  `stage_cuts`, index de géométrie des jalons), `merge` après celui d'un jour. Ne jamais écrire
+  un enfant sans passer par là. `stage_key` garde l'id et le `share_token` d'un jour.
+- GPX, FIT, navigation, partage et hors-ligne marchent par jour sans code propre. Les listes
+  ne montrent que `Route.top_level` (les jours sont dans `days`).
+- Vue d'un jour : sport, profil, vitesse ceux du voyage ; extrémités partagées verrouillées
+  (`routeStore.lockEnds`, qui annule toute retouche des points les déplaçant ; 422 côté serveur).
+- `base_updated_at` (409) empêche un onglet périmé d'écraser le master ou un jour.
+- Jour daté = une `PlannedRide` ; la déplacer dans le planning change la date du jour.
+- `routeStore.passageSeconds` repart à l'heure de chaque jour (soleil, vent, météo, feuille de
+  route) ; `estimatedSeconds` reste le temps roulé, `spanSeconds` va jusqu'à l'arrivée.
+- Les dates ne sont pas publiées sur un lien partagé.
+- UI : `TripDialog.vue` (calendrier, découpage à temps égal), arborescence dans `RoutesList.vue`.
+
 ## Base de données
 
 PostgreSQL. Credentials par défaut en dev : `postgres/postgres` sur `localhost:5432`, base `sports_scope_development`.

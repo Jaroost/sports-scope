@@ -511,3 +511,23 @@
 .turn-marker--brouter { background: #0d6efd; }
 .turn-marker--swiss { background: #d6336c; }
 .turn-marker--silent { width: 10px; height: 10px; background: #6c757d; }
+
+/* Voyage : départ d'un jour, étiqueté « J2 » (le badge d'amas occupe déjà ::after). */
+.wp-marker--stage .wp-marker-num { background: #7c3aed; }
+.wp-marker--stage::before {
+  content: attr(data-stage);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #7c3aed;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wp-marker--locked .wp-marker-num { background: #6b7280; }

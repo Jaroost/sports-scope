@@ -32,7 +32,7 @@ class RoutesController < ApplicationController
     return render json: routes_map_payload if params[:map].present?
 
     scope = filtered_routes_scope
-    total = current_user.routes.count
+    total = current_user.routes.top_level.count
 
     if params[:page].blank?
       return render json: {
@@ -62,7 +62,7 @@ class RoutesController < ApplicationController
       total_pages: total_pages,
       # Types présents dans TOUT l'historique (pas seulement la page) — alimente
       # le menu du filtre.
-      activities: current_user.routes.distinct.pluck(:activity).compact.sort,
+      activities: current_user.routes.top_level.distinct.pluck(:activity).compact.sort,
     }
   end
 
@@ -70,7 +70,7 @@ class RoutesController < ApplicationController
   def show
     route = current_user.routes.find_by(id: params[:id])
     return head :not_found unless route
-    render json: { route: serialize_full(route) }
+    render json: { route: serialize_owned(route) }
   end
 
   # GET /api/routes/shared/:token
@@ -83,16 +83,25 @@ class RoutesController < ApplicationController
     # `owned` : le propriétaire qui ouvre son propre lien doit pouvoir repasser en
     # édition depuis la vue en lecture seule. Faux pour un visiteur non connecté.
     # `speed_model` : celui de l'auteur, pour que le visiteur lise les mêmes heures.
-    render json: { route: serialize_full(route).merge(owned: current_user&.id == route.user_id, speed_model: speed_model(route)) }
+    owned = current_user&.id == route.user_id
+    payload = serialize_full(route).merge(owned: owned, speed_model: speed_model(route))
+    payload.delete(:days) unless owned
+    # Les dates d'un voyage disent quand on n'est pas chez soi : pour le propriétaire seul.
+    payload[:waypoints] = payload[:waypoints].map { |w| w["stage"] ? w.merge("stage" => w["stage"].slice("key")) : w } unless owned
+    render json: { route: payload }
   end
 
   # POST /api/routes
   def create
     attrs = sanitize_attrs(params)
     return render json: { error: "name required" }, status: :unprocessable_entity if attrs[:name].blank?
-    route = current_user.routes.create!(attrs)
-    render json: { route: serialize_full(route) }, status: :created
-  rescue ActiveRecord::RecordInvalid => e
+    route = Route.transaction do
+      created = current_user.routes.create!(attrs)
+      TripSync.split(created, params[:stage_cuts]) if TripSync.trip?(created.waypoints)
+      created
+    end
+    render json: { route: serialize_owned(route.reload) }, status: :created
+  rescue ActiveRecord::RecordInvalid, TripSync::Invalid => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
@@ -100,14 +109,20 @@ class RoutesController < ApplicationController
   def update
     route = current_user.routes.find_by(id: params[:id])
     return head :not_found unless route
+    # Master et jours se réécrivent l'un l'autre : un onglet resté ouvert écraserait le
+    # travail fait dans un autre.
+    if params[:base_updated_at].present? && params[:base_updated_at] != route.updated_at.iso8601
+      return render json: { error: t("routes.trip.error_stale") }, status: :conflict
+    end
     attrs = sanitize_attrs(params)
     # `compact` sert à ignorer les champs absents d'un PATCH partiel ; mais sur
     # avg_speed_kmh (« suivre le profil ») et share_map_style (« pas de consigne au
     # destinataire »), `nil` est une valeur signifiante qu'il faut pouvoir réécrire —
     # on la réinjecte quand la clé était bien dans la charge utile.
-    route.update!(attrs.compact.merge(attrs.slice(:avg_speed_kmh, :share_map_style)))
-    render json: { route: serialize_full(route) }
-  rescue ActiveRecord::RecordInvalid => e
+    changes = attrs.compact.merge(attrs.slice(:avg_speed_kmh, :share_map_style))
+    route.parent_id ? update_day(route, changes) : update_root(route, changes)
+    render json: { route: serialize_owned(route.reload) }
+  rescue ActiveRecord::RecordInvalid, TripSync::Invalid => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
@@ -115,6 +130,8 @@ class RoutesController < ApplicationController
   def destroy
     route = current_user.routes.find_by(id: params[:id])
     return head :not_found unless route
+    # Un jour se retire en supprimant son jalon dans le voyage.
+    return render json: { error: t("routes.trip.error_delete_day") }, status: :unprocessable_entity if route.parent_id
     route.destroy
     head :no_content
   end
@@ -160,11 +177,16 @@ class RoutesController < ApplicationController
     return head :not_found unless src
     requested = params[:name].to_s.strip.first(MAX_NAME_LEN).presence
     copy_name = requested || "#{src.name} (copie)".first(MAX_NAME_LEN)
+    # La copie d'un voyage garde ses jalons mais pas ses dates.
+    waypoints = src.waypoints.map do |w|
+      next w unless w["stage"]
+      src.parent_id ? w.except("stage") : w.merge("stage" => w["stage"].except("date"))
+    end
     new_route = current_user.routes.create!(
       name: copy_name,
       profile: src.profile,
       activity: src.activity,
-      waypoints: src.waypoints,
+      waypoints: waypoints,
       geometry: src.geometry,
       voice_hints: src.voice_hints,
       pois: src.pois,
@@ -177,12 +199,58 @@ class RoutesController < ApplicationController
       # La copie hérite de la vitesse propre à l'original (nil = réglage du profil).
       avg_speed_kmh: src[:avg_speed_kmh],
     )
-    render json: { route: serialize_full(new_route) }, status: :created
+    copy_days(src, new_route)
+    render json: { route: serialize_owned(new_route.reload) }, status: :created
   rescue ActiveRecord::RecordInvalid => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
   private
+
+  def update_root(route, changes)
+    Route.transaction do
+      route.update!(changes)
+      if changes.key?(:waypoints) || changes.key?(:geometry)
+        TripSync.split(route, params[:stage_cuts]) if TripSync.trip?(route.waypoints) || route.days.exists?
+      elsif route.days.exists?
+        TripSync.propagate(route)
+      end
+    end
+  end
+
+  # Un jour partage le tracé du voyage : sport, profil et vitesse sont ceux du master, et ses
+  # jonctions avec les jours voisins ne bougent pas.
+  def update_day(day, changes)
+    changes = changes.except(:activity, :profile, :avg_speed_kmh, :share_map_style)
+    check_locked_ends!(day, changes[:waypoints]) if changes.key?(:waypoints)
+    Route.transaction do
+      day.update!(changes)
+      TripSync.merge(day)
+    end
+  end
+
+  def check_locked_ends!(day, waypoints)
+    master = day.parent
+    last_day = day.stage_position == master.days.size - 1 && !master.waypoints.last["stage"]
+    moved = ->(a, b) { (a["lat"] - b["lat"]).abs > 1e-7 || (a["lng"] - b["lng"]).abs > 1e-7 }
+    broken = waypoints.size < 2 ||
+             (day.stage_position.positive? && moved.call(waypoints.first, day.waypoints.first)) ||
+             (!last_day && moved.call(waypoints.last, day.waypoints.last))
+    raise TripSync::Invalid, t("routes.trip.error_locked_end") if broken
+  end
+
+  def copy_days(src, copy)
+    src.days.each do |day|
+      stage = day.waypoints.first["stage"].except("date")
+      copy.days.create!(
+        day.attributes.slice("stage_key", "stage_position", "stage_time", "activity", "profile", "avg_speed_kmh",
+                             "geometry", "voice_hints", "pois", "markers", "climb_names", "accepted_uturns",
+                             "distance_m", "elevation_gain_m", "elevation_loss_m")
+           .merge(user: current_user, name: stage["title"].presence || TripSync.default_day_name(copy, day.stage_position),
+                  waypoints: [ day.waypoints.first.merge("stage" => stage), *day.waypoints.drop(1) ]),
+      )
+    end
+  end
 
   # Mémorise qu'un utilisateur connecté a ouvert l'itinéraire d'un AUTRE via un lien
   # partagé, pour l'exposer dans la catégorie « récemment ouverts » du sélecteur de
@@ -245,6 +313,7 @@ class RoutesController < ApplicationController
 
   def clean_waypoints(raw)
     return [] unless raw.is_a?(Array)
+    stage_keys = Set.new
     raw.take(MAX_WAYPOINTS).map do |w|
       h = w.respond_to?(:to_unsafe_h) ? w.to_unsafe_h : w
       lat = h["lat"] || h[:lat]
@@ -254,6 +323,8 @@ class RoutesController < ApplicationController
       wp = { "lat" => lat.to_f, "lng" => lng.to_f }
       wp["free"] = true if h["free"] || h[:free]
       wp["uturn_ok"] = true if h["uturn_ok"] || h[:uturn_ok]
+      stage = clean_stage(h["stage"] || h[:stage], stage_keys)
+      wp["stage"] = stage if stage
       path = clean_waypoint_path(h["path"] || h[:path])
       if wp["free"] && path
         wp["path"] = path
@@ -262,6 +333,23 @@ class RoutesController < ApplicationController
       end
       wp
     end.compact
+  end
+
+  # Jalon d'un voyage : `key` identifie le jour d'un enregistrement à l'autre (unique).
+  def clean_stage(raw, keys)
+    h = raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : raw
+    return unless h.is_a?(Hash)
+
+    key = h["key"].to_s
+    return unless key.match?(/\A[a-zA-Z0-9_-]{1,32}\z/) && keys.add?(key)
+
+    stage = { "key" => key }
+    date = parse_date(h["date"].to_s)
+    stage["date"] = date.iso8601 if date
+    stage["time"] = h["time"] if h["time"].to_s.match?(/\A([01]\d|2[0-3]):[0-5]\d\z/)
+    title = h["title"].to_s.strip.first(MAX_NAME_LEN)
+    stage["title"] = title if title.present?
+    stage
   end
 
   MAX_WAYPOINT_PATH_POINTS = 2000
@@ -405,7 +493,7 @@ class RoutesController < ApplicationController
   # tout l'historique, pas seulement la page courante. Les bornes de date portent
   # sur `updated_at` (dernière modification), la date affichée dans la liste.
   def filtered_routes_scope
-    scope = current_user.routes
+    scope = current_user.routes.top_level.includes(:days)
     if params[:q].present?
       needle = Route.sanitize_sql_like(params[:q].to_s.first(MAX_NAME_LEN))
       # La recherche porte sur le nom ET les lieux traversés (« passe par Gruyères »).
@@ -482,6 +570,7 @@ class RoutesController < ApplicationController
       countries: route.countries || [],
       map_polyline: route.map_polyline,
       updated_at: route.updated_at.iso8601,
+      days: route.parent_id ? [] : route.days.map { |d| serialize_day(d) },
     }
   end
 
@@ -500,6 +589,40 @@ class RoutesController < ApplicationController
       climb_names: route.climb_names || [],
       accepted_uturns: route.accepted_uturns || [],
     )
+  end
+
+  # Pour le propriétaire : le voyage et ses jours en plus.
+  def serialize_owned(route)
+    parent = route.parent
+    return serialize_full(route).merge(parent: nil) unless parent
+
+    last = route.stage_position == parent.days.size - 1 && !parent.waypoints.last["stage"]
+    serialize_full(route).merge(
+      parent: { id: parent.id, name: parent.name, days: parent.days.map { |d| serialize_day(d) } },
+      stage_position: route.stage_position,
+      locked_start: route.stage_position.positive?,
+      locked_end: !last,
+    )
+  end
+
+  def serialize_day(day)
+    {
+      id: day.id,
+      name: day.name,
+      position: day.stage_position,
+      date: day.stage_date&.iso8601,
+      time: day.stage_time,
+      distance_m: day.distance_m,
+      elevation_gain_m: day.elevation_gain_m,
+      elevation_loss_m: day.elevation_loss_m,
+      avg_speed_kmh: day[:avg_speed_kmh],
+      duration_factor: day.duration_factor(speed_model(day)),
+      share_token: day.share_token,
+      activity: day.activity,
+      # Départ, pour la prévision météo du jour.
+      start: day.waypoints.first&.values_at("lng", "lat"),
+      updated_at: day.updated_at.iso8601,
+    }
   end
 
   def send_gpx(route)

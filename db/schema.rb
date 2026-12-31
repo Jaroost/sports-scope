@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -243,11 +243,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
     t.jsonb "map_polyline"
     t.jsonb "markers", default: [], null: false
     t.string "name", null: false
+    t.bigint "parent_id"
     t.jsonb "pois", default: [], null: false
     t.jsonb "preview_segments"
     t.string "profile", default: "trekking"
     t.string "share_map_style"
     t.string "share_token", null: false
+    t.date "stage_date"
+    t.string "stage_key"
+    t.integer "stage_position"
+    t.string "stage_time"
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.jsonb "voice_hints", default: [], null: false
@@ -255,6 +260,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
     t.jsonb "accepted_uturns", default: [], null: false
     t.index "((localities)::text) gin_trgm_ops", name: "index_routes_on_localities_trgm", using: :gin
     t.index ["name"], name: "index_routes_on_name_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["parent_id", "stage_key"], name: "index_routes_on_parent_id_and_stage_key", unique: true
     t.index ["share_token"], name: "index_routes_on_share_token", unique: true
     t.index ["user_id", "updated_at"], name: "index_routes_on_user_id_and_updated_at"
     t.index ["user_id"], name: "index_routes_on_user_id"
@@ -427,6 +433,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
   add_foreign_key "pois", "users"
   add_foreign_key "route_shares", "routes"
   add_foreign_key "route_shares", "users"
+  add_foreign_key "routes", "routes", column: "parent_id"
   add_foreign_key "routes", "users"
   add_foreign_key "routing_profiles", "users"
   add_foreign_key "session_handoffs", "users"

@@ -304,7 +304,8 @@ function passageTime(i: number): string | null {
   const s = routeStore.passageSeconds.value[i]
   if (s == null) return null
   const d = new Date(sunStore.departure.value.valueOf() + s * 1000)
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  // Voyage : l'heure seule ne dirait pas quel jour.
+  return d.toLocaleTimeString([], { ...(routeStore.tripDays.value ? { weekday: 'short' as const } : {}), hour: '2-digit', minute: '2-digit' })
 }
 
 const hoverSyncPlugin = {

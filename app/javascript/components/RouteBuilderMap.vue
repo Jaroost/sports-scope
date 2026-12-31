@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { carryStages, dayStartsIdx, reverseStages, toggleStage, withDates } from '../trip'
 import type { EditMode } from '../builderTypes'
 import { ref, computed, watch, onBeforeUnmount, useTemplateRef, nextTick } from 'vue'
 import { t } from '../i18n'
@@ -1132,7 +1133,7 @@ function applyAlternative(lo: number, hi: number, altCoords: Coord[]) {
   const simplified = simplifyTrack(altCoords, VIA_SIMPLIFY_TOL_M, budget + 2)
   const vias = simplified.slice(1, -1).map((c) => ({ lng: c[0], lat: c[1] }))
 
-  routeStore.waypoints.value = [...before, ...startAnchor, ...vias, ...endAnchor, ...after]
+  routeStore.waypoints.value = carryStages(wps, [...before, ...startAnchor, ...vias, ...endAnchor, ...after])
   deselectAll()
   refreshWaypointMarkers()
   emit('waypoints-changed')
@@ -1516,6 +1517,8 @@ function addWaypoint(lng: number, lat: number) {
   const wps = routeStore.waypoints.value
   // Ergonomie : si le dernier point est libre, le nouveau l'est aussi par défaut,
   // jusqu'à ce qu'on rebascule le dernier point en point accroché à la route.
+  // Jour d'un voyage à l'arrivée verrouillée : le point se place juste avant elle.
+  if (routeStore.lockedEnd.value) { insertWaypointAt(wps.length - 1, lng, lat); return }
   const inheritFree = wps.length > 0 && wps[wps.length - 1].free === true && !wps[wps.length - 1].path
   routeStore.waypoints.value = [...wps, inheritFree ? { lng, lat, free: true } : { lng, lat }]
   refreshWaypointMarkers()
@@ -1555,6 +1558,14 @@ function toggleWaypointFree(idx: number) {
   emit('waypoints-changed')
 }
 
+// Pose ou retire un jalon : le point devient (ou cesse d'être) le départ d'un jour.
+function toggleWaypointStage(idx: number) {
+  routeStore.waypoints.value = toggleStage(routeStore.waypoints.value, idx)
+  deselectAll()
+  refreshWaypointMarkers()
+  emit('waypoints-changed')
+}
+
 // Inverse le sens du parcours. Le drapeau `free` d'un point marque son tronçon
 // ENTRANT comme droit (waypoint[i] → waypoint[i+1] droit ssi waypoint[i+1].free) :
 // après inversion, on réaffecte les drapeaux pour que chaque tronçon garde sa nature
@@ -1562,7 +1573,7 @@ function toggleWaypointFree(idx: number) {
 // qualifie le point lui-même (et non un tronçon) : il le suit tel quel.
 function reverseWaypoints() {
   const wps = routeStore.waypoints.value
-  if (wps.length < 2) return
+  if (wps.length < 2 || routeStore.lockedStart.value || routeStore.lockedEnd.value) return
   const n = wps.length
   const reversed = wps.slice().reverse().map((w) => ({ lng: w.lng, lat: w.lat, ...(w.uturn_ok ? { uturn_ok: true } : {}) })) as Array<{ lng: number; lat: number; free?: boolean; uturn_ok?: boolean; path?: [number, number][]; forks?: number[][] }>
   // Le tronçon j du tableau inversé (reversed[j] → reversed[j+1]) correspond au
@@ -1574,7 +1585,7 @@ function reverseWaypoints() {
     const forks = wps[n - 1 - j]?.forks
     if (forks) reversed[j + 1].forks = forks
   }
-  routeStore.waypoints.value = reversed
+  routeStore.waypoints.value = reverseStages(wps, reversed)
   deselectAll()
   refreshWaypointMarkers()
   emit('waypoints-changed')
@@ -1590,7 +1601,7 @@ function reverseWaypoints() {
 function rotateWaypointsToStart(startIdx: number) {
   const wps = routeStore.waypoints.value
   const n = wps.length
-  if (n < 2) return
+  if (n < 2 || routeStore.lockedStart.value || routeStore.lockedEnd.value) return
   const k = ((startIdx % n) + n) % n
   if (k === 0) return
   const next = [...wps.slice(k), ...wps.slice(0, k)]
@@ -1599,7 +1610,10 @@ function rotateWaypointsToStart(startIdx: number) {
   delete first.path
   delete first.forks
   next[0] = first
+  const dates = dayStartsIdx(wps).map((i) => wps[i].stage?.date)
   routeStore.waypoints.value = next
+  // Les dates restent à leur rang : les jours se suivent toujours dans le calendrier.
+  if (dates.some(Boolean)) routeStore.waypoints.value = withDates(routeStore.waypoints.value, dates)
   deselectAll()
   refreshWaypointMarkers()
   emit('waypoints-changed')
@@ -1633,8 +1647,10 @@ async function followSwissPathTo(idx: number) {
 function addReturnTo(idx: number) {
   if (atWaypointLimit()) return
   const wps = routeStore.waypoints.value
-  if (wps.length < 2 || idx >= wps.length - 1) return
-  routeStore.waypoints.value = [...wps, { ...wps[idx] }]
+  if (wps.length < 2 || idx >= wps.length - 1 || routeStore.lockedEnd.value) return
+  const copy = { ...wps[idx] }
+  delete copy.stage
+  routeStore.waypoints.value = [...wps, copy]
   deselectAll()
   refreshWaypointMarkers()
   emit('waypoints-changed')
@@ -1655,6 +1671,8 @@ function insertPositionForEdge(edgeIdx: number): number {
 // fournies. Cœur commun de l'insertion sur le tracé (« + », ou choix de passe).
 function insertWaypointAt(insertAt: number, lng: number, lat: number) {
   const next = routeStore.waypoints.value.slice()
+  if (routeStore.lockedEnd.value) insertAt = Math.min(insertAt, next.length - 1)
+  if (routeStore.lockedStart.value) insertAt = Math.max(insertAt, 1)
   next.splice(insertAt, 0, inheritsFree(next, insertAt) ? { lng, lat, free: true } : { lng, lat })
   routeStore.waypoints.value = next
   hideHoverMarker()
@@ -1743,12 +1761,17 @@ function showInsertChoicePopup(cands: Array<{ lng: number; lat: number; insertAt
        ${cands.length > 1 ? `<button type="button" class="insert-choice-eye" data-i="${i}" aria-label="${t('routes.insert_choice_preview')}" title="${t('routes.insert_choice_preview')}">
          <i class="fa-regular fa-eye" aria-hidden="true"></i>
        </button>` : ''}
-     </div>`).join('') + `<div class="insert-choice-row">
+     </div>`).join('') + (routeStore.dayInfo.value ? '' : `<div class="insert-choice-row">
+       <button type="button" class="wp-tooltip-action insert-choice-split">
+         <i class="fa-solid fa-campground" aria-hidden="true"></i>
+         <span>${t('routes.trip.split_here')}</span>
+       </button>
+     </div>`) + (routeStore.lockedEnd.value ? '' : `<div class="insert-choice-row">
        <button type="button" class="wp-tooltip-action insert-choice-end">
          <i class="fa-solid fa-right-left" aria-hidden="true"></i>
          <span>${t('routes.insert_at_end')}</span>
        </button>
-     </div>`
+     </div>`)
   wrap.innerHTML = `
     <div class="place-popup-header">
       <span class="place-popup-name">${t(cands.length > 1 ? 'routes.insert_choice_title' : 'routes.insert_choice_title_single')}</span>
@@ -1768,6 +1791,13 @@ function showInsertChoicePopup(cands: Array<{ lng: number; lat: number; insertAt
       if (c) insertWaypointAt(c.insertAt, c.lng, c.lat)
       closeInsertChoicePopup()
     })
+  })
+  wrap.querySelector('.insert-choice-split')?.addEventListener('click', (ev: any) => {
+    ev.stopPropagation()
+    closeInsertChoicePopup()
+    if (atWaypointLimit()) return
+    insertWaypointAt(anchor.insertAt, anchor.lng, anchor.lat)
+    toggleWaypointStage(anchor.insertAt)
   })
   wrap.querySelector('.insert-choice-end')?.addEventListener('click', (ev: any) => {
     ev.stopPropagation()
@@ -1888,6 +1918,7 @@ const { deselectAll, regroupWaypointMarkers, startClusterCycle, stopClusterCycle
   get suppressNextWpClick() { return suppressNextWpClick }, set suppressNextWpClick(v) { suppressNextWpClick = v },
   moveWaypoint,
   toggleWaypointFree,
+  toggleWaypointStage,
   followSwissPathTo,
   reverseWaypoints,
   rotateWaypointsToStart,

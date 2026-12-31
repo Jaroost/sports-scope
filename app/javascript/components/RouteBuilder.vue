@@ -40,7 +40,8 @@ import RouteLoopPanel from './RouteLoopPanel.vue'
 import RouteRoadbookDialog from './RouteRoadbookDialog.vue'
 import RouteDepartureDialog from './RouteDepartureDialog.vue'
 import RouteTransitDialog from './RouteTransitDialog.vue'
-import RouteStagesDialog from './RouteStagesDialog.vue'
+import TripDialog from './TripDialog.vue'
+import { dayStartsIdx, parseDay, stageCuts, DEFAULT_START } from '../trip'
 import { applyViewPreset } from '../viewPresets'
 import AvoidZonesDialog from './AvoidZonesDialog.vue'
 import { avoidAvailable } from '../avoidZones'
@@ -384,7 +385,8 @@ function isEditMode() {
 // relance le routage pour redessiner un tracé adapté (la rando emprunte des sentiers
 // refusés au vélo, etc.).
 function onChangeSport(sport: Sport) {
-  if (routeStore.readOnly.value) return
+  // Un jour suit le sport et le profil de son voyage.
+  if (routeStore.readOnly.value || routeStore.dayInfo.value) return
   if (sport === routeStore.sport.value) return
   routeStore.setSport(sport)
   if (routeStore.waypoints.value.length >= 2) recomputeRoute()
@@ -394,7 +396,7 @@ function onChangeSport(sport: Sport) {
 // relance le routage pour redessiner un tracé selon le nouveau profil (ex.
 // trekking → fastbike privilégie les grands axes).
 function onChangeProfile(profile: string) {
-  if (routeStore.readOnly.value) return
+  if (routeStore.readOnly.value || routeStore.dayInfo.value) return
   if (profile === routeStore.profile.value) return
   routeStore.setProfile(profile)
   if (routeStore.waypoints.value.length >= 2) recomputeRoute()
@@ -549,7 +551,11 @@ async function fetchRoute(id: number) {
     // Après setSport, qui a réaligné la vitesse sur le profil : on restaure celle
     // enregistrée avec l'itinéraire.
     routeStore.setAvgSpeedKmh(r.avg_speed_kmh)
+    // Avant les points : la remise d'aplomb des jalons dépend de la vue (voyage ou jour).
+    routeStore.dayInfo.value = r.parent ? { position: r.stage_position, parent: r.parent } : null
+    routeStore.savedDays.value = r.days || []
     routeStore.waypoints.value = Array.isArray(r.waypoints) ? r.waypoints : []
+    routeStore.lockEnds(!!r.locked_start, !!r.locked_end)
     routeStore.acceptedUturns.value = Array.isArray(r.accepted_uturns) ? r.accepted_uturns : []
     routeStore.geometry.value = Array.isArray(r.geometry) ? r.geometry : []
     routeStore.voiceHints.value = Array.isArray(r.voice_hints) ? r.voice_hints : []
@@ -961,6 +967,7 @@ function snapFlaggedWaypointsToRoute() {
     const w = next[s.idx]
     if (!w || w.free) continue
     const pos: LngLat = [w.lng, w.lat]
+    if ((s.idx === 0 && routeStore.lockedStart.value) || (s.idx === next.length - 1 && routeStore.lockedEnd.value)) continue
     const { point } = projectOnRoute(pos, geom, cum, nearestGeomIndex(pos, geom).idx)
     next[s.idx] = { ...w, lng: point[0], lat: point[1] }
   }
@@ -986,7 +993,12 @@ async function persist() {
       climbLocalities,
       routeStore.climbNames.value,
     )
+    // Un voyage et ses jours se réécrivent l'un l'autre : on dit de quelle version on part.
+    const linked = routeStore.savedDays.value.length > 0 || !!routeStore.dayInfo.value
     const body = JSON.stringify({
+      ...(dayStartsIdx(routeStore.waypoints.value).length && !routeStore.dayInfo.value
+        ? { stage_cuts: stageCuts(routeStore.waypoints.value, routeStore.geometry.value) } : {}),
+      ...(linked && routeUpdatedAt.value ? { base_updated_at: routeUpdatedAt.value } : {}),
       name: routeStore.name.value.trim(),
       waypoints: routeStore.waypoints.value,
       accepted_uturns: routeStore.acceptedUturns.value,
@@ -1019,9 +1031,12 @@ async function persist() {
       credentials: 'same-origin',
       body,
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    // Les refus d'un voyage (version périmée, dates, extrémité) disent pourquoi.
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `HTTP ${res.status}`)
     const payload = await res.json()
     const r = payload.route
+    routeStore.savedDays.value = r?.days || []
+    if (r?.parent) routeStore.dayInfo.value = { position: r.stage_position, parent: r.parent }
     // Mémorise le jeton de partage renvoyé pour activer le bouton de navigation
     // dès le premier enregistrement (un itinéraire neuf n'en avait pas encore).
     if (r?.share_token) routeShareToken.value = r.share_token
@@ -1202,7 +1217,26 @@ const showLoopPanel = ref(false)
 const showRoadbook = ref(false)
 const showDepartureWindows = ref(false)
 const showTransit = ref(false)
-const showStages = ref(false)
+const showTrip = ref(false)
+
+// L'heure de départ d'un voyage (ou d'un de ses jours) est celle de son premier jour.
+watch(() => {
+  const stage = routeStore.waypoints.value[0]?.stage
+  return stage?.date ? `${stage.date} ${stage.time ?? DEFAULT_START}` : null
+}, (when) => {
+  if (!when) return
+  const [date, time] = when.split(' ')
+  const d = parseDay(date)
+  const [h, m] = time.split(':').map(Number)
+  d.setHours(h, m)
+  sunStore.setDeparture(d)
+})
+const previousDay = computed(() => dayLink(-1))
+const nextDay = computed(() => dayLink(1))
+function dayLink(step: number) {
+  const info = routeStore.dayInfo.value
+  return info?.parent.days.find((d) => d.position === info.position + step) ?? null
+}
 const showAvoidZones = ref(false)
 
 // Cadre la carte sur une zone à éviter choisie dans sa liste.
@@ -1221,7 +1255,8 @@ function loopStart(): LngLat | null {
 
 // Pose (ou retire, avec une liste vide) la boucle choisie dans le panneau.
 function applyLoop(wps: Array<{ lng: number; lat: number }>, geometry: Coord[], profile: string) {
-  if (routeStore.readOnly.value) return
+  if (routeStore.readOnly.value || routeStore.dayInfo.value) return
+  if (routeStore.isTrip.value && !window.confirm(t('routes.trip.replace_confirm'))) return
   routeStore.setProfile(profile)
   routeStore.waypoints.value = wps.map((w) => ({ ...w }))
   mapRef.value?.refreshWaypointMarkers()
@@ -1229,6 +1264,12 @@ function applyLoop(wps: Array<{ lng: number; lat: number }>, geometry: Coord[], 
     const lngs = geometry.map((c) => c[0]), lats = geometry.map((c) => c[1])
     mapRef.value?.fitBounds([Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)], { padding: 60, duration: 600 })
   }
+  recomputeRoute()
+}
+
+// Jalons retouchés depuis la fenêtre du voyage : marqueurs et tracé à refaire.
+function onTripChanged() {
+  mapRef.value?.refreshWaypointMarkers()
   recomputeRoute()
 }
 
@@ -1267,7 +1308,9 @@ const menuGroups = computed<MenuGroup[]>(() => {
     groups.push({ key: 'plan', label: t('routes.group_plan'), items: [
       { key: 'windows', icon: 'fa-solid fa-calendar-check', label: t('routes.windows.title'), run: () => { showDepartureWindows.value = true } },
       { key: 'transit', icon: 'fa-solid fa-train', label: t('routes.transit.title'), run: () => { showTransit.value = true } },
-      { key: 'stages', icon: 'fa-solid fa-campground', label: t('routes.stages.title'), run: () => { showStages.value = true } },
+      ...(routeStore.dayInfo.value || routeStore.readOnly.value ? [] : [
+        { key: 'trip', icon: 'fa-solid fa-campground', label: t('routes.trip.title'), run: () => { showTrip.value = true } },
+      ]),
     ] })
   }
   groups.push({ key: 'view', label: t('routes.group_view'), items: [
@@ -1343,7 +1386,7 @@ const menuGroups = computed<MenuGroup[]>(() => {
   }
 
   // Le générateur de boucles tire des points au hasard : hors réseau à ski la plupart du temps.
-  if (!readOnly.value && !NETWORK_SPORTS.includes(routeStore.sport.value)) {
+  if (!readOnly.value && !routeStore.dayInfo.value && !NETWORK_SPORTS.includes(routeStore.sport.value)) {
     groups.push({
       key: 'loop',
       items: [{
@@ -1485,7 +1528,7 @@ function onHistoryKey(e: KeyboardEvent) {
 }
 
 function clearAll() {
-  if (!routeStore.waypoints.value.length) return
+  if (!routeStore.waypoints.value.length || routeStore.dayInfo.value) return
   if (!window.confirm(t('routes.clear_confirm'))) return
   routeStore.waypoints.value = []
   mapRef.value?.refreshWaypointMarkers()
@@ -1916,6 +1959,7 @@ onBeforeUnmount(() => {
                   <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>{{ t('routes.redo') }}
                 </button>
               </div>
+              <template v-if="!routeStore.dayInfo.value">
               <h6 class="actions-modal-group">{{ t('routes.wt_sport') }}</h6>
               <div v-for="season in SPORT_SEASONS" :key="season.key" class="d-flex align-items-center gap-2 mb-1">
                 <span class="small text-muted season-label">{{ t(`routes.season_${season.key}`) }}</span>
@@ -1945,6 +1989,7 @@ onBeforeUnmount(() => {
                 :sport="routeStore.sport.value"
                 @update:model-value="onChangeProfile"
               />
+              </template>
               <hr class="dropdown-divider">
             </template>
             <!-- Profil d'altitude (téléphone) : bandes affichées et heure de départ, dont
@@ -2011,6 +2056,26 @@ onBeforeUnmount(() => {
       <RouteBuilderChart ref="exportChartRef" no-surface-band />
     </div>
 
+    <!-- Itinéraire d'un jour : retour au voyage et jours voisins. -->
+    <nav v-if="routeStore.dayInfo.value" class="d-flex align-items-center gap-2 px-3 py-1 small border-bottom">
+      <a :href="`${localePrefix}/routes/${routeStore.dayInfo.value.parent.id}/edit`" class="text-truncate">
+        <i class="fa-solid fa-campground me-1" aria-hidden="true"></i>{{ routeStore.dayInfo.value.parent.name }}
+      </a>
+      <span class="fw-semibold text-nowrap">
+        {{ t('routes.trip.day_of', { day: routeStore.dayInfo.value.position + 1, count: routeStore.dayInfo.value.parent.days.length }) }}
+      </span>
+      <span class="ms-auto d-flex gap-1">
+        <a v-if="previousDay" :href="`${localePrefix}/routes/${previousDay.id}/edit`" class="btn btn-sm btn-outline-secondary py-0"
+          :title="t('routes.trip.previous_day')" :aria-label="t('routes.trip.previous_day')">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </a>
+        <a v-if="nextDay" :href="`${localePrefix}/routes/${nextDay.id}/edit`" class="btn btn-sm btn-outline-secondary py-0"
+          :title="t('routes.trip.next_day')" :aria-label="t('routes.trip.next_day')">
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </a>
+      </span>
+    </nav>
+
     <!-- Desktop header -->
     <div class="card shadow-sm border-0 d-none d-md-block route-builder-header-card">
       <div class="card-body d-flex align-items-center gap-2 py-1 px-3">
@@ -2036,6 +2101,10 @@ onBeforeUnmount(() => {
         </span>
         <!-- Heure de départ partagée (soleil, vent, météo, fermetures) : toujours à portée. -->
         <!-- Sous 1200 px le bandeau est déjà plein : la météo passe dans le menu ⋯. -->
+        <button v-if="routeStore.isTrip.value && !readOnly" type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0"
+          @click="showTrip = true" :title="t('routes.trip.title')" :aria-label="t('routes.trip.title')">
+          <i class="fa-solid fa-campground" aria-hidden="true"></i>
+        </button>
         <DepartureWeather class="flex-shrink-0 d-none d-xl-flex" />
         <DepartureField id="route-header-departure" compact class="flex-shrink-0 route-header-departure"
           :title="t('routes.sun.departure')" />
@@ -2050,7 +2119,7 @@ onBeforeUnmount(() => {
             :aria-label="t('routes.redo')">
             <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
           </button>
-          <button v-if="!readOnly" type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+          <button v-if="!readOnly && !routeStore.dayInfo.value" type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
             :disabled="!routeStore.hasGeometry.value" @click="clearAll" :title="t('routes.clear')">
             <i class="fa-solid fa-trash" aria-hidden="true"></i>
           </button>
@@ -2069,7 +2138,7 @@ onBeforeUnmount(() => {
             <ul class="dropdown-menu dropdown-menu-end route-actions-menu">
               <li class="d-xl-none"><DepartureWeather detailed class="px-3 py-1" /></li>
               <!-- Type d'itinéraire (sport + profil de routage), réservé à l'édition. -->
-              <template v-if="!readOnly">
+              <template v-if="!readOnly && !routeStore.dayInfo.value">
                 <li><h6 class="dropdown-header">{{ t('routes.wt_sport') }}</h6></li>
                 <li class="px-3 pb-2">
                   <div v-for="season in SPORT_SEASONS" :key="season.key" class="d-flex align-items-center gap-2 mb-1">
@@ -2488,7 +2557,7 @@ onBeforeUnmount(() => {
     <RouteRoadbookDialog :show="showRoadbook" @close="showRoadbook = false" @need-places="fetchImportantPlaces" />
     <RouteDepartureDialog :show="showDepartureWindows" @close="showDepartureWindows = false" />
     <RouteTransitDialog :show="showTransit" @close="showTransit = false" />
-    <RouteStagesDialog :show="showStages" @close="showStages = false" @need-places="fetchImportantPlaces" />
+    <TripDialog :show="showTrip" @close="showTrip = false" @need-places="fetchImportantPlaces" @changed="onTripChanged" />
     <AvoidZonesDialog :show="showAvoidZones" @close="showAvoidZones = false" @changed="recomputeRoute" @show-zone="showAvoidZone" />
 
     <ShareMapStyleDialog

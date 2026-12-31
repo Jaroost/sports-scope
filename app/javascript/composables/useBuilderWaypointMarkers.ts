@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { routeStore } from '../stores/routeStore'
+import { dayStartsIdx } from '../trip'
 import { bearingAlongRoute } from '../routeHelpers'
 import { streetViewUrl } from '../streetView'
 import { type LngLat } from '../routeHelpers'
@@ -21,6 +22,7 @@ interface Ctx {
   suppressNextWpClick: any
   moveWaypoint: (from: number, to: number) => any
   toggleWaypointFree: (idx: number) => any
+  toggleWaypointStage: (idx: number) => any
   followSwissPathTo: (idx: number) => Promise<any>
   reverseWaypoints: () => any
   rotateWaypointsToStart: (startIdx: number) => any
@@ -31,7 +33,12 @@ interface Ctx {
 }
 
 export function useBuilderWaypointMarkers(ctx: Ctx) {
-  const { waypointMarkers, REDUCED_MOTION, props, recomputeWaypointGeomIndices, waypointDisplayPos, moveWaypoint, toggleWaypointFree, followSwissPathTo, reverseWaypoints, rotateWaypointsToStart, addReturnTo, removeWaypoint, emit } = ctx
+  const { waypointMarkers, REDUCED_MOTION, props, recomputeWaypointGeomIndices, waypointDisplayPos, moveWaypoint, toggleWaypointFree, toggleWaypointStage, followSwissPathTo, reverseWaypoints, rotateWaypointsToStart, addReturnTo, removeWaypoint, emit } = ctx
+
+  function isLocked(idx: number) {
+    return (idx === 0 && routeStore.lockedStart.value) ||
+      (idx === routeStore.waypoints.value.length - 1 && routeStore.lockedEnd.value)
+  }
 
   // ─── Waypoint markers ─────────────────────────────────────────────────────────
 
@@ -258,9 +265,22 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
     if (ctx.displayHasOffset && ctx.waypointGeomIndices.length !== routeStore.waypoints.value.length) {
       recomputeWaypointGeomIndices()
     }
+    const dayStarts = dayStartsIdx(routeStore.waypoints.value)
     routeStore.waypoints.value.forEach((w, idx) => {
       const el = document.createElement('div')
       el.className = w.free ? 'wp-marker wp-marker--free' : 'wp-marker'
+      const locked = isLocked(idx)
+      if (locked) el.classList.add('wp-marker--locked')
+      const day = routeStore.dayInfo.value ? -1 : dayStarts.indexOf(idx)
+      if (day > 0) {
+        el.classList.add('wp-marker--stage')
+        el.dataset.stage = t('routes.trip.day_short', { day: day + 1 })
+      }
+      const stageBtn = idx === 0 || routeStore.dayInfo.value ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--stage">
+        <i class="fa-solid fa-campground" aria-hidden="true"></i>
+        <span>${w.stage ? t('routes.trip.remove_split') : t('routes.trip.split_here')}</span>
+      </button>`
+      const endsLocked = routeStore.lockedStart.value || routeStore.lockedEnd.value
       const isLast = idx === routeStore.waypoints.value.length - 1
       const isFirst = idx === 0
       const komootNeighbors = [
@@ -285,7 +305,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
         <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
         <span>${t('routes.reverse_route')}</span>
       </button>`
-      const returnBtn = isLast ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--return">
+      const returnBtn = isLast || routeStore.lockedEnd.value ? '' : `<button type="button" class="wp-tooltip-action wp-tooltip-action--return">
         <i class="fa-solid fa-right-left" aria-hidden="true"></i>
         <span>${t('routes.return_via_same_route')}</span>
       </button>`
@@ -335,7 +355,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
       // Groupe « Courant » : les actions les plus fréquentes, ouvert par défaut. Le demi-tour
       // assumé n'y est pas — il se gère dans l'alerte de virages suspects (cf. RouteBuilder.vue).
       const commonBody = `
-        ${ro ? '' : returnBtn + freeBtn + swissBtn}
+        ${ro ? '' : stageBtn + returnBtn + freeBtn + swissBtn}
         ${gmapsBtn}
         ${streetViewBtn}
         ${osmBtn}`
@@ -343,7 +363,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
       // Groupe « Autres » : replié par défaut. « Supprimer » n'y est pas — il reste
       // toujours visible sous les deux groupes.
       const moreBody = `
-        ${ro ? '' : setStartBtn + setFinishBtn + reverseBtn}
+        ${ro || endsLocked ? '' : setStartBtn + setFinishBtn + reverseBtn}
         ${komootBtn}
         ${osmEditBtn}
         ${coordsRow}`
@@ -351,18 +371,18 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
       el.innerHTML = `
         <div class="wp-tooltip">
           <div class="wp-tooltip-header">
-            <span class="wp-tooltip-title">Point&nbsp;${ro ? (idx + 1) : `<input type="number" class="wp-tooltip-num-input" min="1" max="${routeStore.waypoints.value.length}" value="${idx + 1}" title="${t('routes.reorder_waypoint')}" />`}</span>
+            <span class="wp-tooltip-title">Point&nbsp;${ro || locked ? (idx + 1) : `<input type="number" class="wp-tooltip-num-input" min="1" max="${routeStore.waypoints.value.length}" value="${idx + 1}" title="${t('routes.reorder_waypoint')}" />`}</span>
             <button type="button" class="wp-tooltip-close" aria-label="Fermer">×</button>
           </div>
           ${wpTooltipSection('common', t('routes.wp_group_common'), commonBody, wpOpenSections.has('common'))}
           ${wpTooltipSection('more', t('routes.wp_group_more'), moreBody, wpOpenSections.has('more'))}
-          ${ro ? '' : deleteBtn}
+          ${ro || locked ? '' : deleteBtn}
           <div class="wp-tooltip-arrow"></div>
         </div>
         <span class="wp-marker-num"><span class="wp-marker-num-text">${idx + 1}</span></span>
       `
       const marker = new ctx._maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(waypointDisplayPos(idx, w)).addTo(ctx.mapInstance)
-      if (!ro) attachWaypointDrag(el, marker, idx)
+      if (!ro && !locked) attachWaypointDrag(el, marker, idx)
       el.addEventListener('click', (ev: any) => {
         ev.stopPropagation()
         if (ctx.suppressNextWpClick) { ctx.suppressNextWpClick = false; return }
@@ -379,7 +399,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
         })
       })
       // Actions purement informatives : présentes aussi en lecture seule (vue partagée).
-      el.querySelectorAll('.wp-tooltip-action:not(.wp-tooltip-action--delete):not(.wp-tooltip-action--free):not(.wp-tooltip-action--swisspath):not(.wp-tooltip-action--copy):not(.wp-tooltip-action--reverse):not(.wp-tooltip-action--set-start):not(.wp-tooltip-action--set-finish)').forEach((a) => {
+      el.querySelectorAll('.wp-tooltip-action:not(.wp-tooltip-action--delete):not(.wp-tooltip-action--stage):not(.wp-tooltip-action--free):not(.wp-tooltip-action--swisspath):not(.wp-tooltip-action--copy):not(.wp-tooltip-action--reverse):not(.wp-tooltip-action--set-start):not(.wp-tooltip-action--set-finish)').forEach((a) => {
         a.addEventListener('click', (ev: any) => { ev.stopPropagation(); deselectAll() })
       })
       el.querySelectorAll('.wp-tooltip-action--copy').forEach((btn) => {
@@ -393,6 +413,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
         // Réordonnancement et actions d'édition : uniquement dans l'éditeur.
         const numInput = el.querySelector('.wp-tooltip-num-input') as HTMLInputElement
         const commitNum = () => {
+          if (!numInput) return
           const v = parseInt(numInput.value, 10)
           const total = routeStore.waypoints.value.length
           if (!Number.isFinite(v)) { numInput.value = String(idx + 1); return }
@@ -400,21 +421,24 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
           if (target === idx) { numInput.value = String(idx + 1); return }
           moveWaypoint(idx, target)
         }
-        numInput.addEventListener('click', (ev) => ev.stopPropagation())
-        numInput.addEventListener('mousedown', (ev) => ev.stopPropagation())
-        numInput.addEventListener('keydown', (ev: KeyboardEvent) => {
+        numInput?.addEventListener('click', (ev) => ev.stopPropagation())
+        numInput?.addEventListener('mousedown', (ev) => ev.stopPropagation())
+        numInput?.addEventListener('keydown', (ev: KeyboardEvent) => {
           ev.stopPropagation()
           if (ev.key === 'Enter') { ev.preventDefault(); numInput.blur() }
           else if (ev.key === 'Escape') { numInput.value = String(idx + 1); numInput.blur() }
         })
-        numInput.addEventListener('change', commitNum)
+        numInput?.addEventListener('change', commitNum)
         el.querySelector('.wp-tooltip-action--free')!.addEventListener('click', (ev: any) => {
           ev.stopPropagation(); ev.preventDefault(); toggleWaypointFree(idx)
         })
         el.querySelector('.wp-tooltip-action--swisspath')?.addEventListener('click', (ev: any) => {
           ev.stopPropagation(); ev.preventDefault(); followSwissPathTo(idx)
         })
-        el.querySelector('.wp-tooltip-action--reverse')!.addEventListener('click', (ev: any) => {
+        el.querySelector('.wp-tooltip-action--stage')?.addEventListener('click', (ev: any) => {
+          ev.stopPropagation(); ev.preventDefault(); toggleWaypointStage(idx)
+        })
+        el.querySelector('.wp-tooltip-action--reverse')?.addEventListener('click', (ev: any) => {
           ev.stopPropagation(); ev.preventDefault(); reverseWaypoints()
         })
         el.querySelector('.wp-tooltip-action--set-start')?.addEventListener('click', (ev: any) => {
@@ -426,7 +450,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
         el.querySelector('.wp-tooltip-action--return')?.addEventListener('click', (ev: any) => {
           ev.stopPropagation(); ev.preventDefault(); addReturnTo(idx)
         })
-        el.querySelector('.wp-tooltip-action--delete')!.addEventListener('click', (ev: any) => {
+        el.querySelector('.wp-tooltip-action--delete')?.addEventListener('click', (ev: any) => {
           ev.stopPropagation(); ev.preventDefault(); removeWaypoint(idx)
         })
         el.addEventListener('contextmenu', (ev: any) => { ev.preventDefault(); ev.stopPropagation(); removeWaypoint(idx) })
@@ -447,7 +471,8 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
     if (!from) return
     const dLng = lng - from.lng, dLat = lat - from.lat
     const next = wps.slice()
-    for (const i of members) {
+    if (isLocked(idx)) return
+    for (const i of members.filter((m) => !isLocked(m))) {
       next[i] = { ...next[i], lng: next[i].lng + dLng, lat: next[i].lat + dLat }
     }
     routeStore.waypoints.value = next

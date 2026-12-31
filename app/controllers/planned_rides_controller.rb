@@ -26,6 +26,8 @@ class PlannedRidesController < ApplicationController
     # l'itinéraire de quelqu'un d'autre à partir d'un id deviné.
     route = current_user.routes.find_by(id: params[:route_id])
     return head :not_found unless route
+    # La date d'un jour de voyage se règle dans le calendrier du voyage.
+    return render json: { error: t("routes.trip.error_plan_day") }, status: :unprocessable_entity if route.parent_id
 
     date = parse_date(params[:planned_on])
     return render json: { error: "planned_on invalide" }, status: :unprocessable_entity unless date
@@ -49,6 +51,11 @@ class PlannedRidesController < ApplicationController
     date = parse_date(params[:planned_on])
     return render json: { error: "planned_on invalide" }, status: :unprocessable_entity unless date
 
+    if plan.route.parent_id
+      TripSync.reschedule(plan.route, date) if plan.planned_on != date
+      return render json: { planned_ride: serialize(plan.reload) }
+    end
+
     # Changement de jour = on empile en fin du jour cible (sa place dans l'ancien jour
     # n'a plus de sens). Même jour (simple réordonnancement ailleurs) = position inchangée.
     attrs = { planned_on: date }
@@ -60,7 +67,7 @@ class PlannedRidesController < ApplicationController
     # déjà, ce plan-ci fait doublon → on le retire.
     plan.destroy
     head :no_content
-  rescue ActiveRecord::RecordInvalid => e
+  rescue ActiveRecord::RecordInvalid, TripSync::Invalid => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
@@ -83,8 +90,14 @@ class PlannedRidesController < ApplicationController
     plan = current_user.planned_rides.find_by(id: params[:id])
     return head :not_found unless plan
 
-    plan.destroy
+    if plan.route.parent_id
+      TripSync.reschedule(plan.route, nil)
+    else
+      plan.destroy
+    end
     head :no_content
+  rescue TripSync::Invalid => e
+    render json: { error: e.message }, status: :unprocessable_entity
   end
 
   private

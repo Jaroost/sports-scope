@@ -45,7 +45,7 @@ class WeatherStore {
     const geom = routeStore.geometry.value
     const departure = sunStore.departure.value
     try {
-      const field = await fetchWindField(geom, departure, routeStore.estimatedSeconds.value, abort.signal)
+      const field = await fetchWindField(geom, departure, routeStore.spanSeconds.value, abort.signal)
       if (abort.signal.aborted) return
       // Une réponse sans pluie ni température (cache d'avant l'ajout) ne dit rien du temps.
       if (!field || !field.points.some((p) => p.series.precip)) {

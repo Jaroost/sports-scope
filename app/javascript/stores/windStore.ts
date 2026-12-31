@@ -50,7 +50,7 @@ class WindStore {
     const departure = sunStore.departure.value
     const speed = routeStore.avgSpeedKmh.value
     try {
-      const duration = routeStore.estimatedSeconds.value
+      const duration = routeStore.spanSeconds.value
       const field = await fetchWindField(geom, departure, duration, abort.signal)
       if (abort.signal.aborted) return
       if (!field) {

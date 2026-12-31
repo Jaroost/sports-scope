@@ -25,7 +25,7 @@ watch(() => props.show, async (show) => {
   const candidates = departureCandidates(new Date())
   const geom = routeStore.geometry.value
   const span = (candidates[candidates.length - 1].valueOf() - candidates[0].valueOf()) / 1000
-  const field = await fetchWindField(geom, candidates[0], span + routeStore.estimatedSeconds.value)
+  const field = await fetchWindField(geom, candidates[0], span + routeStore.spanSeconds.value)
   if (gen !== generation) return
   const track = thinTrack(geom, routeStore.passageSeconds.value)
   if (field) {

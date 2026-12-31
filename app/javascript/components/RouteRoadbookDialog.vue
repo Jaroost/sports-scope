@@ -49,7 +49,7 @@ watch(
     weather.value = null
     if (!open || geom.length < 2) return
     try {
-      const field = await fetchWindField(geom, departure, routeStore.estimatedSeconds.value, new AbortController().signal)
+      const field = await fetchWindField(geom, departure, routeStore.spanSeconds.value, new AbortController().signal)
       if (gen !== generation || !field?.points.some((p) => p.series.precip)) return
       weather.value = computeWeatherExposure(geom, departure, routeStore.avgSpeedKmh.value, field, times)
     } catch {

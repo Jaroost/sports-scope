@@ -42,7 +42,7 @@ watch(() => props.show, async (show) => {
 const walkS = (side: 'start' | 'end') => (stations.value[side].find((s) => s.name === chosen.value[side])?.distanceM ?? 0) / WALK_MS
 // Présent à l'arrêt de départ avant de partir ; au retour, le temps de finir et de rejoindre l'arrêt.
 const arriveBy = computed(() => new Date(sunStore.departure.value.valueOf() - walkS('start') * 1000))
-const leaveAfter = computed(() => new Date(sunStore.departure.value.valueOf() + (routeStore.estimatedSeconds.value + walkS('end')) * 1000))
+const leaveAfter = computed(() => new Date(sunStore.departure.value.valueOf() + (routeStore.spanSeconds.value + walkS('end')) * 1000))
 
 async function search() {
   const from = home.value.trim()

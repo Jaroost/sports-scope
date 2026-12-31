@@ -9,13 +9,14 @@ import { t } from '../i18n'
 
 // Temps prévu au point de départ, à l'heure choisie (`sunStore.departure`).
 // `detailed` : libellé et vent toujours écrits (menu mobile, sans survol possible).
-const props = defineProps<{ detailed?: boolean }>()
+// `point` / `when` : un autre départ que celui du tracé en cours (jour d'un voyage).
+const props = defineProps<{ detailed?: boolean; point?: [number, number] | null; when?: Date }>()
 
 const DEBOUNCE_MS = 500
 
 // Arrondi comme le serveur (~1 km) : retoucher le tracé ne redemande pas la prévision.
 const start = computed(() => {
-  const p = routeStore.geometry.value[0]
+  const p = props.point !== undefined ? props.point : routeStore.geometry.value[0]
   return p ? `${p[1].toFixed(2)},${p[0].toFixed(2)}` : null
 })
 
@@ -57,7 +58,10 @@ async function load(point: string, departure: Date, gen: number) {
 
 // Sans attente à l'ouverture d'un menu ; les changements suivants (−3 h répétés) sont regroupés.
 let delay = 0
-watch([start, sunStore.departure], ([point, departure]) => {
+const at = computed(() => props.when ?? sunStore.departure.value)
+
+watch([start, () => at.value.valueOf()], ([point]) => {
+  const departure = at.value
   if (timer) clearTimeout(timer)
   const gen = ++generation
   forecast.value = null
@@ -96,7 +100,7 @@ const description = computed(() => {
 </script>
 
 <template>
-  <div v-if="forecast || unavailable" class="departure-weather align-items-center gap-2 small text-nowrap"
+  <div v-if="forecast || unavailable" class="departure-weather align-items-center gap-2 small" :class="{ 'text-nowrap': !props.detailed }"
     :title="description" role="img" :aria-label="description">
     <template v-if="forecast">
       <span class="d-flex align-items-center gap-1">
@@ -111,7 +115,9 @@ const description = computed(() => {
       </span>
     </template>
     <span v-else class="text-muted">
-      <i class="fa-solid fa-cloud" aria-hidden="true"></i> ?
+      <i class="fa-solid fa-cloud" aria-hidden="true"></i>
+      <span v-if="props.detailed" class="ms-1">{{ t('routes.weather.unavailable') }}</span>
+      <template v-else> ?</template>
     </span>
   </div>
 </template>

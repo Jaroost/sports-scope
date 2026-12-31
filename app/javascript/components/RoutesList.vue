@@ -12,6 +12,8 @@ import { parseGpxWaypoints, GpxImportError } from '../gpxImport'
 import { useStickyListHeader } from '../composables/useStickyListHeader'
 import { MAP_STYLES } from '../mapStyles'
 import NewRouteModal from './NewRouteModal.vue'
+import DepartureWeather from './DepartureWeather.vue'
+import { departures, parseDay, daysBetween, isoDay } from '../trip'
 import ShareMapStyleDialog from './ShareMapStyleDialog.vue'
 import ShareWithFriendsDialog from './ShareWithFriendsDialog.vue'
 import CompanionNavigateModal from './CompanionNavigateModal.vue'
@@ -29,6 +31,21 @@ const props = defineProps<{ canDense?: boolean }>()
 const { stickyEl } = useStickyListHeader()
 
 const routes = ref([]) // page courante renvoyée par le serveur
+
+// Voyages dépliés : leurs jours s'affichent en arborescence sous la ligne.
+const expanded = ref(new Set<number>())
+function toggleDays(id: number) {
+  const next = new Set(expanded.value)
+  if (!next.delete(id)) next.add(id)
+  expanded.value = next
+}
+const dayDate = (iso: string) => parseDay(iso).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+// Prévision : seulement pour les jours datés à venir, dans l'horizon du modèle (16 jours).
+function dayWeather(day: any): Date | null {
+  if (!day.date || !day.start) return null
+  const ahead = daysBetween(isoDay(new Date()), day.date)
+  return ahead >= 0 && ahead < 16 ? departures([{ key: '', date: day.date, time: day.time ?? undefined }], new Date())[0] : null
+}
 const loading = ref(true) // requête en cours (initiale ou refetch après filtre/page)
 const hasLoaded = ref(false) // au moins une requête réussie
 const error = ref(null)
@@ -1137,6 +1154,12 @@ onMounted(() => {
                 </div>
               </a>
               <div class="d-flex align-items-center gap-1 route-row-actions">
+                <button v-if="r.days?.length" type="button" class="btn btn-sm btn-outline-secondary text-nowrap"
+                  :aria-expanded="expanded.has(r.id)" :title="t('routes.trip.show_days')" :aria-label="t('routes.trip.show_days')"
+                  @click="toggleDays(r.id)">
+                  <i class="fa-solid" :class="expanded.has(r.id) ? 'fa-chevron-down' : 'fa-chevron-right'" aria-hidden="true"></i>
+                  {{ t('routes.trip.days_count', { count: r.days.length }) }}
+                </button>
                 <a
                   :href="`${localePrefix}/routes/${r.share_token}/navigate`"
                   class="btn btn-sm btn-outline-primary"
@@ -1149,7 +1172,7 @@ onMounted(() => {
                 <!-- Planifier : le flux décrit par l'utilisateur — créer un itinéraire,
                      lire son TSS, l'accrocher à un jour. Seuls les jours restants de la
                      semaine sont proposés ; le passé n'est plus planifiable. -->
-                <div v-if="canPlan" class="dropdown">
+                <div v-if="canPlan && !r.days?.length" class="dropdown">
                   <button
                     type="button"
                     class="btn btn-sm btn-outline-secondary"
@@ -1283,6 +1306,34 @@ onMounted(() => {
                 </button>
               </div>
             </div>
+            <ul v-if="r.days?.length && expanded.has(r.id)" class="list-unstyled route-days">
+              <li v-for="d in r.days" :key="d.id" class="d-flex flex-wrap align-items-center gap-2 py-1">
+                <a :href="`${localePrefix}/routes/${d.id}/edit`" class="flex-grow-1 min-width-0 text-decoration-none text-reset">
+                  <div class="text-truncate">
+                    <span class="badge text-bg-secondary me-1">{{ t('routes.trip.day_short', { day: d.position + 1 }) }}</span>{{ d.name }}
+                  </div>
+                  <small class="text-muted d-flex flex-wrap gap-2">
+                    <span>{{ d.date ? dayDate(d.date) : t('routes.trip.undated') }}</span>
+                    <span>{{ formatKm(d.distance_m) }}</span>
+                    <span v-if="d.elevation_gain_m != null">+{{ Math.round(d.elevation_gain_m) }} m</span>
+                    <span v-if="estimatedSecondsFor(d) > 0">{{ formatDuration(estimatedSecondsFor(d)) }}</span>
+                  </small>
+                </a>
+                <DepartureWeather v-if="dayWeather(d)" :point="d.start" :when="dayWeather(d)!" />
+                <a :href="`${localePrefix}/routes/${d.share_token}/navigate`" class="btn btn-sm btn-outline-primary"
+                  :title="t('routes.navigate')" :aria-label="t('routes.navigate')">
+                  <i class="fa-solid fa-location-arrow" aria-hidden="true"></i>
+                </a>
+                <a :href="`/api/routes/${d.id}/gpx`" class="btn btn-sm btn-outline-secondary" download
+                  :title="t('routes.export_gpx')" :aria-label="t('routes.export_gpx')">
+                  <i class="fa-solid fa-download" aria-hidden="true"></i>
+                </a>
+                <a :href="`${localePrefix}/routes/${d.share_token}`" class="btn btn-sm btn-outline-secondary"
+                  :title="t('routes.group_share')" :aria-label="t('routes.group_share')">
+                  <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                </a>
+              </li>
+            </ul>
           </li>
         </ul>
         <nav
@@ -1442,4 +1493,6 @@ onMounted(() => {
     padding-bottom: 0.4rem;
   }
 }
+/* Jours d'un voyage, en arborescence sous sa ligne. */
+.route-days { margin: 0 0 0.25rem 1.5rem; padding-left: 0.75rem; border-left: 2px solid var(--bs-border-color); }
 </style>

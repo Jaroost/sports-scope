@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carryStages, departures, moveDay, normalizeStages, reverseStages, splitAt, stageCuts, toggleStage, tripPassage, type TripWaypoint } from './trip'
+import { daySpans, carryStages, departures, moveDay, normalizeStages, reverseStages, splitAt, stageCuts, toggleStage, tripPassage, type TripWaypoint } from './trip'
 import type { Coord } from './routeHelpers'
 
 const geom: Coord[] = Array.from({ length: 31 }, (_, i) => [7 + i * 0.001, 47, 500])
@@ -64,5 +64,21 @@ describe('calendrier', () => {
   it('fait repartir chaque jour à son heure', () => {
     const starts = departures([{ key: 'a', date: '2027-05-01', time: '08:00' }, { key: 'b' }], new Date())
     expect(tripPassage([0, 100, 200, 300], [2], starts)).toEqual([0, 100, 200, 86_400 + 3600 + 100])
+  })
+})
+
+describe('daySpans', () => {
+  const geom: [number, number, number][] = [[6, 46, 400], [6.1, 46, 500], [6.2, 46, 450], [6.3, 46, 480]]
+  const cum = [0, 8, 16, 24]
+
+  it('donne l’étendue et le D+ de chaque jour', () => {
+    expect(daySpans([2], cum, geom)).toEqual([
+      { day: 0, fromKm: 0, toKm: 16, gain: 100 },
+      { day: 1, fromKm: 16, toKm: 24, gain: 30 },
+    ])
+  })
+
+  it('ignore un jalon posé sur l’arrivée', () => {
+    expect(daySpans([3], cum, geom)).toEqual([{ day: 0, fromKm: 0, toKm: 24, gain: 130 }])
   })
 })

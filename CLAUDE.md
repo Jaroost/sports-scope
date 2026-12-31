@@ -595,6 +595,9 @@ jour 1) : il suit le point (déplacement, annuler, brouillon). Logique pure : `t
 - `routeStore.passageSeconds` repart à l'heure de chaque jour (soleil, vent, météo, feuille de
   route) ; `estimatedSeconds` reste le temps roulé, `spanSeconds` va jusqu'à l'arrivée.
 - Les dates ne sont pas publiées sur un lien partagé.
+- Profil d'altitude du master : jalons, étiquette (km, D+) et teinte un jour sur deux (`daySpans`,
+  `RouteBuilderChart.vue`), masquables (réglage d'appareil `routeChartDays`). Clic sur une étiquette : ouvre le jour, ou
+  sélectionne son tronçon tant qu'il n'est pas enregistré.
 - UI : `TripDialog.vue` (calendrier, découpage à temps égal), arborescence dans `RoutesList.vue`.
 
 ## Base de données
@@ -603,6 +606,14 @@ PostgreSQL. Credentials par défaut en dev : `postgres/postgres` sur `localhost:
 
 `config/database.yml` déclare deux connexions par environnement : `primary` (l'app) et
 `osm` (les POI importés, `database_tasks: false` — hors migrations et hors `db/schema.rb`).
+
+## Accès à la production
+
+SSH : `ajaquet@ssh.logicraft.ch`. Le nom `jaroost-server`, valeur par défaut des scripts
+(`bin/deploy`, `script/push-apk.sh`, `script/pull-prod-db.sh`), ne se résout pas partout :
+surcharger alors `DEPLOY_HOST` / `PROD_SSH`. Base : conteneur `sports-scope-db-1`,
+`sports_scope_production` (app) et `osm_pois_production` (POI). Pour un diagnostic, lecture seule
+(`PGOPTIONS="-c default_transaction_read_only=on"`).
 
 ## Linting / CI
 

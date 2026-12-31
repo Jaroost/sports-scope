@@ -7,6 +7,34 @@ import { geometrySignature } from './routeHelpers'
 import { haversine, buildDistancesM, buildVertexGrid } from './routeHelpers'
 
 // Recherche des lieux le long du tracé.
+
+// Au-delà de cette distance parcourue hors de portée d'un lieu, y revenir est un nouveau
+// passage ; en deçà, c'est le même (lacets qui sortent brièvement du rayon).
+const PASS_GAP_M = 2000
+
+/**
+ * Un sommet par passage du tracé à portée du lieu, le plus proche de chacun : sur un
+ * aller-retour, une boulangerie sert à l'aller comme au retour. `indices` est croissant.
+ */
+function passagesOf(
+  geom: ReadonlyArray<ReadonlyArray<number>>,
+  distancesM: number[],
+  indices: number[],
+  point: [number, number],
+  maxM: number,
+): { idx: number; dist: number }[] {
+  const passes: { idx: number; dist: number }[] = []
+  let prev = -1
+  for (const i of indices) {
+    const dist = haversine(geom[i] as [number, number], point)
+    if (dist > maxM) continue
+    // `i > prev + 1` : le tracé est sorti du rayon (un long segment droit ne suffit pas).
+    if (prev < 0 || (i > prev + 1 && distancesM[i] - distancesM[prev] > PASS_GAP_M)) passes.push({ idx: i, dist })
+    else if (dist < passes[passes.length - 1].dist) passes[passes.length - 1] = { idx: i, dist }
+    prev = i
+  }
+  return passes
+}
 // ─── Places fetch ─────────────────────────────────────────────────────────────
 
 export async function fetchImportantPlaces() {
@@ -55,6 +83,7 @@ export async function fetchImportantPlaces() {
     const seen = new Set<string>()
     const results: any[] = []
 
+    // Une entrée par passage à portée (cf. passagesOf).
     // POI ponctuels (eau, boulangeries, cimetières…) : filtrés par le rayon
     // configurable, marqueur posé sur le lieu. Localités : accrochées au point le
     // plus proche du tracé.
@@ -70,23 +99,23 @@ export async function fetchImportantPlaces() {
         ? `${node.type}:${node.lat.toFixed(3)}:${node.lng.toFixed(3)}`
         : `${node.type ?? ''}:${node.name}`
       if (seen.has(seenKey)) continue
-      const nearestIdx = grid.nearest(node.lng, node.lat)
-      if (nearestIdx == null) continue
       const threshold = isPoi ? radiusM : THRESHOLD_M
-      const dist = haversine(geom[nearestIdx], [node.lng, node.lat])
-      if (dist > threshold) continue
+      const passes = passagesOf(geom, distancesM, grid.around(node.lng, node.lat), [node.lng, node.lat], threshold)
+      if (!passes.length) continue
       seen.add(seenKey)
-      results.push({
-        name: node.name,
-        type: node.type,
-        distanceM: distancesM[nearestIdx],
-        distFromRouteM: isPoi ? dist : 0,
-        lng: node.lng,
-        lat: node.lat,
-        markerLng: isPoi ? node.lng : geom[nearestIdx][0],
-        markerLat: isPoi ? node.lat : geom[nearestIdx][1],
-        openingHours: node.opening_hours ?? null,
-      })
+      for (const { idx, dist } of passes) {
+        results.push({
+          name: node.name,
+          type: node.type,
+          distanceM: distancesM[idx],
+          distFromRouteM: isPoi ? dist : 0,
+          lng: node.lng,
+          lat: node.lat,
+          markerLng: isPoi ? node.lng : geom[idx][0],
+          markerLat: isPoi ? node.lat : geom[idx][1],
+          openingHours: node.opening_hours ?? null,
+        })
+      }
     }
     results.sort((a, b) => a.distanceM - b.distanceM)
     if (token !== placesStore.token) return

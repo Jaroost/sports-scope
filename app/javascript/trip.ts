@@ -144,6 +144,30 @@ export function splitAt(wps: TripWaypoint[], geom: Coord[], cuts: number[]): Tri
   return out
 }
 
+export interface DaySpan {
+  day: number // rang du jour, 0 = premier
+  fromKm: number
+  toKm: number
+  gain: number
+}
+
+/**
+ * Étendue de chaque jour le long du tracé, pour le profil d'altitude. Un jalon encore sans
+ * tronçon (posé sur l'arrivée) ne donne pas de jour.
+ */
+export function daySpans(cuts: number[], cumDistKm: number[], geom: Coord[]): DaySpan[] {
+  const last = Math.min(cumDistKm.length, geom.length) - 1
+  if (last < 1) return []
+  const bounds = [0, ...cuts.map((c) => Math.min(c, last)), last]
+  return bounds.slice(1).flatMap((to, day) => {
+    const from = bounds[day]
+    if (to <= from) return []
+    let gain = 0
+    for (let i = from + 1; i <= to; i++) gain += Math.max(0, (geom[i][2] ?? 0) - (geom[i - 1][2] ?? geom[i][2] ?? 0))
+    return [{ day, fromKm: cumDistKm[from], toKm: cumDistKm[to], gain }]
+  })
+}
+
 // ─── Calendrier ─────────────────────────────────────────────────────────────────
 
 export const parseDay = (iso: string) => {

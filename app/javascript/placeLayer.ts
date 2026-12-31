@@ -130,6 +130,7 @@ export function createPlaceLayer(getMap: () => any) {
       const cat = categoryForType(place.type)
       if (!cat || !cat.point) continue
       const key = placeKey(place.markerLng, place.markerLat)
+      if (places.has(key)) continue // même lieu à un passage suivant : une seule pastille
       places.set(key, place)
       features.push({
         type: 'Feature',

@@ -70,6 +70,19 @@ export function buildVertexGrid(geom: Array<Coord | LngLat>, cellM: number) {
     else cells.set(k, [i])
   }
   return {
+    /** Sommets des 3 × 3 cellules autour du point, dans l'ordre du tracé : un sur-ensemble de
+     *  ceux à moins de `cellM`, à filtrer par la distance. */
+    around(lng: number, lat: number): number[] {
+      const cx = Math.floor(lng / cellLng)
+      const cy = Math.floor(lat / cellLat)
+      const out: number[] = []
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const i of cells.get(keyOf(cx + dx, cy + dy)) ?? []) out.push(i)
+        }
+      }
+      return out.sort((a, b) => a - b)
+    },
     nearest(lng: number, lat: number): number | null {
       const cx = Math.floor(lng / cellLng)
       const cy = Math.floor(lat / cellLat)

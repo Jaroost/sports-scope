@@ -1008,7 +1008,10 @@ async function persist() {
       // interrogées pour nommer les cols par défaut (RouteBuilderStats), même si
       // l'utilisateur n'a pas activé cet affichage — elles ne doivent pas pour
       // autant se retrouver enregistrées comme POI de l'itinéraire.
-      pois: placesStore.relevantPlaces.value.map(({ name, type, lat, lng }) => ({ name, type, lat, lng })),
+      // Un lieu croisé à chaque passage (aller-retour) n'est enregistré qu'une fois.
+      pois: [...new Map(placesStore.relevantPlaces.value.map(({ name, type, lat, lng }) => (
+        [`${type}:${name}:${lat}:${lng}`, { name, type, lat, lng }]
+      ))).values()],
       markers: routeStore.markers.value,
       climb_names: climbNamesToSave,
       distance_m: routeStore.distanceM.value,
@@ -1218,6 +1221,11 @@ const showRoadbook = ref(false)
 const showDepartureWindows = ref(false)
 const showTransit = ref(false)
 const showTrip = ref(false)
+
+// Étiquette d'un jour sur le profil : des retouches non enregistrées déclenchent l'avertissement habituel.
+function openDayRoute(id: number) {
+  window.location.assign(`${localePrefix}/routes/${id}/edit`)
+}
 
 // L'heure de départ d'un voyage (ou d'un de ses jours) est celle de son premier jour.
 watch(() => {
@@ -2466,6 +2474,7 @@ onBeforeUnmount(() => {
             @open-selection-in-komoot="openSelectionInKomoot"
             @propose-alternatives="proposeAlternatives"
             @collapse="onChartCollapse"
+            @open-day="openDayRoute"
           />
         </div>
 
@@ -2490,6 +2499,7 @@ onBeforeUnmount(() => {
             @open-selection-in-komoot="openSelectionInKomoot"
             @propose-alternatives="proposeAlternatives"
             @collapse="mobileSheetOpen = false"
+            @open-day="openDayRoute"
           />
           </div>
         </div>

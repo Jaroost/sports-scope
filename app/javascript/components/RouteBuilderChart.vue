@@ -23,6 +23,7 @@ import {
 } from '../routeHelpers'
 import { useAthleteState } from '../composables/useAthleteState'
 import { estimateRouteLoad } from '../routeLoad'
+import { dayStartsIdx, daySpans, type DaySpan } from '../trip'
 import { FEAS_COLOR } from '../composables/useTrainingPlan'
 
 // `noSurfaceBand` : graphique de l'export image, qui n'a pas de légende pour la lire.
@@ -56,7 +57,7 @@ let wheelRafPending = false
 let pendingWheel: { px: number; deltaY: number } | null = null
 // Gestes tactiles (mobile)
 let pinch: { idA: number; idB: number; vA: number; vB: number } | null = null
-let touchSelect: { id: number; startPx: number; moved: boolean } | null = null
+let touchSelect: { id: number; startPx: number; moved: boolean; day: DaySpan | null } | null = null
 let touchHandle: { id: number; fixedKm: number } | null = null
 const HANDLE_TOL_PX = 8
 const TOUCH_HANDLE_TOL_PX = 14
@@ -70,6 +71,7 @@ const emit = defineEmits<{
   'open-selection-in-komoot': []
   'propose-alternatives': []
   'collapse': []
+  'open-day': [routeId: number]
 }>()
 
 // ─── Computed ─────────────────────────────────────────────────────────────────
@@ -218,6 +220,118 @@ const supplyGapPlugin = {
       ctx.fillRect(x0, chartArea.top, x1 - x0, chartArea.bottom - chartArea.top)
       ctx.fillStyle = 'rgba(245, 158, 11, 0.9)'
       ctx.fillRect(x0, chartArea.top, Math.max(1, x1 - x0), 3)
+    }
+    ctx.restore()
+  },
+}
+
+// Voyage (itinéraire principal) : les jalons qui séparent les jours. Réglage d'appareil.
+const DAYS_KEY = 'routeChartDays'
+const DAY_COLOR = '#7c3aed'
+const daysOn = ref(localStorage.getItem(DAYS_KEY) !== '0')
+
+const tripSpans = computed<DaySpan[]>(() => {
+  const days = routeStore.tripDays.value
+  const geom = routeStore.geometry.value
+  if (!days || !daysOn.value || geom.length < 2) return []
+  const cum = [0]
+  for (let i = 1; i < geom.length; i++) cum.push(cum[i - 1] + haversine(geom[i - 1], geom[i]) / 1000)
+  return daySpans(days.cuts, cum, geom)
+})
+
+function dayName(day: number): string {
+  const wps = routeStore.waypoints.value
+  const title = wps[dayStartsIdx(wps)[day]]?.stage?.title
+  const name = t('routes.trip.day', { day: day + 1 })
+  return title ? `${name} – ${title}` : name
+}
+
+// Un jour sur deux est teinté, pour les distinguer même sans regarder les jalons.
+const dayTintPlugin = {
+  id: 'routeDayTint',
+  beforeDatasetsDraw(chart: any) {
+    const { ctx, chartArea } = chart
+    const xScale = chart.scales.x
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top)
+    ctx.clip()
+    ctx.fillStyle = DAY_COLOR + '14'
+    for (const s of tripSpans.value) {
+      if (s.day % 2 === 0) continue
+      const x0 = xScale.getPixelForValue(s.fromKm)
+      ctx.fillRect(x0, chartArea.top, xScale.getPixelForValue(s.toKm) - x0, chartArea.bottom - chartArea.top)
+    }
+    ctx.restore()
+  },
+}
+
+// Itinéraire enregistré d'un jour (même règle que la fenêtre du voyage), s'il existe.
+const savedDay = (day: number) => routeStore.savedDays.value.find((d) => d.share_token && d.position === day)
+
+// Zones cliquables des étiquettes, telles que dessinées en dernier.
+let dayHits: { x: number; y: number; w: number; h: number; span: DaySpan }[] = []
+const TOUCH_LABEL_TOL_PX = 8
+
+function dayLabelAt(x: number, y: number, tol = 0): DaySpan | null {
+  return dayHits.find((h) => x >= h.x - tol && x <= h.x + h.w + tol && y >= h.y - tol && y <= h.y + h.h + tol)?.span ?? null
+}
+
+// Ouvre le jour ; tant qu'il n'est pas enregistré, sélectionne son tronçon.
+function openDay(span: DaySpan) {
+  const saved = savedDay(span.day)
+  if (saved) { emit('open-day', saved.id); return }
+  selectionStore.selectionRange.value = { startKm: span.fromKm, endKm: span.toKm }
+  selectionStore.selectionPinned.value = true
+  chartInstance?.update('none')
+  emit('fit-to-selection')
+}
+
+// Trait à chaque jalon et étiquette au milieu de la partie visible du jour, aussi détaillée
+// que sa largeur le permet.
+const dayMarkerPlugin = {
+  id: 'routeDayMarkers',
+  afterDatasetsDraw(chart: any) {
+    dayHits = []
+    const spans = tripSpans.value
+    if (!spans.length) return
+    const { ctx, chartArea } = chart
+    const xScale = chart.scales.x
+    ctx.save()
+    ctx.font = '600 11px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (const s of spans) {
+      const x0 = xScale.getPixelForValue(s.fromKm)
+      const x1 = xScale.getPixelForValue(s.toKm)
+      if (s !== spans[0] && x0 >= chartArea.left && x0 <= chartArea.right) {
+        ctx.strokeStyle = DAY_COLOR
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(x0, chartArea.top)
+        ctx.lineTo(x0, chartArea.bottom)
+        ctx.stroke()
+      }
+      const a = Math.max(x0, chartArea.left)
+      const b = Math.min(x1, chartArea.right)
+      const short = t('routes.trip.day_short', { day: s.day + 1 })
+      const km = `${short} · ${Math.round(s.toKm - s.fromKm)} km`
+      // Le chevron signale un jour qui s'ouvre.
+      const more = savedDay(s.day) ? ' ›' : ''
+      const label = [`${km} · +${Math.round(s.gain)} m`, km, short]
+        .map((l) => l + more)
+        .find((l) => ctx.measureText(l).width + 14 <= b - a)
+      if (!label) continue
+      const w = ctx.measureText(label).width + 10
+      // Sous les liserés du ravitaillement et des fermetures.
+      const y = Math.max(0, Math.min(chartArea.top + 9, chartArea.bottom - 16))
+      ctx.fillStyle = DAY_COLOR
+      ctx.beginPath()
+      ctx.roundRect((a + b - w) / 2, y, w, 16, 4)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.fillText(label, (a + b) / 2, y + 8.5)
+      dayHits.push({ x: (a + b - w) / 2, y, w, h: 16, span: s })
     }
     ctx.restore()
   },
@@ -520,6 +634,9 @@ async function render() {
               const i = item.dataIndex
               const grade = segmentGrades[i] != null ? segmentGrades[i] : segmentGrades[Math.max(0, i - 1)]
               const out = [`${t('routes.altitude')}: ${alt} m`]
+              const km = selectionStore.cumDistKm[i] ?? item.parsed.x
+              const day = tripSpans.value.find((s) => km <= s.toKm)
+              if (day) out.unshift(dayName(day.day))
               const time = passageTime(i)
               if (time) out.push(t('routes.tooltip.passage', { time }))
               if (grade != null) {
@@ -550,7 +667,7 @@ async function render() {
         },
       },
     },
-    plugins: [supplyGapPlugin, closurePlugin, gradeFillPlugin, sunBandPlugin, selectionRectPlugin, hoverSyncPlugin, placeIndicatorPlugin],
+    plugins: [dayTintPlugin, supplyGapPlugin, closurePlugin, gradeFillPlugin, sunBandPlugin, dayMarkerPlugin, selectionRectPlugin, hoverSyncPlugin, placeIndicatorPlugin],
   })
   attachInteractionOnce(chartEl.value)
 }
@@ -738,7 +855,7 @@ function attachInteractionOnce(canvas: HTMLCanvasElement) {
       canvas.style.cursor = ''
       return
     }
-    canvas.style.cursor = detectHandle(x) ? 'ew-resize' : 'crosshair'
+    canvas.style.cursor = dayLabelAt(x, ev.clientY - r.top) ? 'pointer' : detectHandle(x) ? 'ew-resize' : 'crosshair'
     if (x >= area.left && x <= area.right && selectionStore.cumDistKm.length) {
       const km = chartInstance.scales.x.getValueForPixel(x)
       if (km != null && !Number.isNaN(km)) {
@@ -756,6 +873,16 @@ function attachInteractionOnce(canvas: HTMLCanvasElement) {
     const area = chartInstance.chartArea
     if (x < area.left - HANDLE_TOL_PX || x > area.right + HANDLE_TOL_PX) return
     ev.preventDefault()
+
+    const day = dayLabelAt(x, ev.clientY - rect.top)
+    if (day) {
+      // Au relâchement, et seulement si le curseur est resté sur l'étiquette.
+      window.addEventListener('mouseup', (e) => {
+        const r = canvas.getBoundingClientRect()
+        if (dayLabelAt(e.clientX - r.left, e.clientY - r.top) === day) openDay(day)
+      }, { once: true })
+      return
+    }
 
     const handle = detectHandle(x)
     if (handle) {
@@ -908,7 +1035,7 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
     }
 
     if (x < area.left || x > area.right) return
-    touchSelect = { id: touch.identifier, startPx: x, moved: false }
+    touchSelect = { id: touch.identifier, startPx: x, moved: false, day: dayLabelAt(x, touch.clientY - canvas.getBoundingClientRect().top, TOUCH_LABEL_TOL_PX) }
     chartDrag = { startPx: x, currentPx: x }
     chartInstance.update('none')
   }, { passive: false })
@@ -980,11 +1107,14 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
       if (findTouch(ev.touches, touchSelect.id)) return
       const startPx = touchSelect.startPx
       const moved = touchSelect.moved
+      const day = touchSelect.day
       const finalX = chartDrag ? chartDrag.currentPx : startPx
       touchSelect = null
       chartDrag = null
       const xScale = chartInstance.scales.x
-      if (moved) {
+      if (!moved && day) {
+        openDay(day)
+      } else if (moved) {
         const km1 = xScale.getValueForPixel(Math.min(startPx, finalX))
         const km2 = xScale.getValueForPixel(Math.max(startPx, finalX))
         selectionStore.selectionRange.value = { startKm: km1 as number, endKm: km2 as number }
@@ -1019,6 +1149,8 @@ function attachTouchInteraction(canvas: HTMLCanvasElement) {
 // ─── Watchers ─────────────────────────────────────────────────────────────────
 
 watch(selectionStore.hoverIdx, () => update())
+watch([tripSpans, routeStore.savedDays], () => update())
+watch(daysOn, (on) => localStorage.setItem(DAYS_KEY, on ? '1' : '0'))
 watch(selectionStore.selectionRange, () => update())
 watch([closureStore.hits, supplyStore.analysis, weatherStore.states, weatherStore.needed, sunStore.states, sunStore.needed, windStore.exposure, windStore.needed, surfaceStore.classes, surfaceStore.chartBand, surfaceStore.wayBand], () => update())
 
@@ -1067,6 +1199,18 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
             {{ t(`routes.tss.level_${routeLoad.level}`) }}
           </small>
         </span>
+        <button
+          v-if="routeStore.tripDays.value"
+          type="button"
+          class="btn btn-sm btn-outline-secondary flex-shrink-0"
+          :class="{ active: daysOn }"
+          :aria-pressed="daysOn"
+          :title="t('routes.trip.show_days')"
+          :aria-label="t('routes.trip.show_days')"
+          @click="daysOn = !daysOn"
+        >
+          <i class="fa-solid fa-campground" aria-hidden="true"></i>
+        </button>
         <RouteSurfaceBar />
       </div>
       <!-- Actions sur la sélection (mobile) : apparaissent dès qu'une plage est
@@ -1181,6 +1325,18 @@ defineExpose({ render, destroy, update, resize, resetZoom, clearSelection, zoomT
             @click="tooltipOn = !tooltipOn"
           >
             <i class="fa-solid fa-message" aria-hidden="true"></i>
+          </button>
+          <button
+            v-if="routeStore.hasGeometry.value && routeStore.tripDays.value"
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            :class="{ active: daysOn }"
+            :aria-pressed="daysOn"
+            :title="t('routes.trip.show_days')"
+            :aria-label="t('routes.trip.show_days')"
+            @click="daysOn = !daysOn"
+          >
+            <i class="fa-solid fa-campground" aria-hidden="true"></i>
           </button>
           <div v-if="routeStore.hasGeometry.value" class="btn-group btn-group-sm" role="group" :aria-label="t('routes.chart_bands')">
             <button type="button" class="btn btn-outline-secondary" :class="{ active: surfaceStore.chartBand.value }"

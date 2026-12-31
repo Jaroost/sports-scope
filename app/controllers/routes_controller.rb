@@ -9,7 +9,8 @@ class RoutesController < ApplicationController
   # activités : au-delà, le rendu MapLibre devient lourd.
   MAX_MAP_ROUTES = 500
   MAX_WAYPOINTS = 500
-  MAX_GEOMETRY_POINTS = 10_000
+  # Plafond de sécurité : au-delà le tracé est éclairci sur toute sa longueur, jamais coupé.
+  MAX_GEOMETRY_POINTS = 100_000
   MAX_NAME_LEN = 80
   # Profils de routage BRouter acceptés (profils de BASE : un profil personnalisé est
   # `base~variable=valeur`, validé par RoutingProfileSpec) — union du catalogue front (brouter.ts /
@@ -305,16 +306,17 @@ class RoutesController < ApplicationController
 
   def clean_geometry(raw)
     return [] unless raw.is_a?(Array)
-    raw.take(MAX_GEOMETRY_POINTS).map do |pt|
+    points = raw.map do |pt|
       next nil unless pt.is_a?(Array) && pt.length >= 2
       lng, lat, ele = pt[0], pt[1], pt[2]
       next nil unless lng.is_a?(Numeric) && lat.is_a?(Numeric)
       next nil if lat.abs > 90 || lng.abs > 180
       [lng.to_f, lat.to_f, ele.is_a?(Numeric) ? ele.to_f : nil]
     end.compact
+    Route.downsample(points, MAX_GEOMETRY_POINTS)
   end
 
-  MAX_VOICE_HINTS = 2_000
+  MAX_VOICE_HINTS = 20_000
   MAX_POIS = 2_000
   MAX_MARKERS = 50
   MAX_CLIMB_NAMES = 200

@@ -1595,6 +1595,10 @@ fr:
       ride_hint: "Vent, météo, soleil"
     windows:
       title: "Quand partir ?"
+      scope: "Période notée"
+      whole_trip: "Tout le voyage"
+      trip_hint: "La date est celle du premier jour ; les autres suivent, pauses comprises, à la même heure. Toucher une note date tout le voyage."
+      day_hint: "Toucher une note règle la date et l'heure de ce jour ; les jours suivants se décalent d'autant."
       loading: "Chargement de la prévision…"
       unavailable: "Prévision indisponible pour ce tracé (hors ligne ?)."
       head: "%{pct} % de face, vent %{speed} km/h"

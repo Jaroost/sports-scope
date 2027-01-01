@@ -235,7 +235,7 @@ const dateLabel = (iso: string) => parseDay(iso).toLocaleDateString([], { weekda
           <li v-if="restBefore(i) > 0" class="list-group-item small text-muted py-1">
             <i class="fa-solid fa-mug-hot me-1" aria-hidden="true"></i>{{ t('routes.trip.rest_days', { count: restBefore(i) }) }}
           </li>
-          <li class="list-group-item" :class="{ 'list-group-item-primary': selected === i }">
+          <li class="list-group-item" :class="{ 'list-group-item-primary': selected === i, 'trip-day--alt': i % 2 === 1 && selected !== i }">
             <div class="d-flex align-items-center gap-2">
               <button type="button" class="trip-chip border-0" draggable="true" @dragstart="onDrag($event, i)"
                 :aria-pressed="selected === i" :title="t('routes.trip.pick_date')" @click="selected = selected === i ? null : i">
@@ -295,6 +295,7 @@ const dateLabel = (iso: string) => parseDay(iso).toLocaleDateString([], { weekda
 .trip-cell--outside { opacity: 0.45; }
 .trip-cell--day { background: var(--bs-primary-bg-subtle); }
 .trip-cell--selected { outline: 2px solid var(--bs-primary); }
+.trip-day--alt { background: var(--bs-secondary-bg); }
 .trip-cell-number { font-size: 0.75rem; align-self: flex-start; }
 .trip-chip { padding: 0 0.4rem; border-radius: 0.375rem; background: #7c3aed; color: #fff; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
 </style>

@@ -1595,6 +1595,10 @@ en:
       ride_hint: "Wind, weather, sun"
     windows:
       title: "When to leave?"
+      scope: "Rated period"
+      whole_trip: "Whole trip"
+      trip_hint: "The date is that of the first day; the others follow, rest days included, at the same time. Tapping a score dates the whole trip."
+      day_hint: "Tapping a score sets the date and time of this day; the following days shift accordingly."
       loading: "Loading the forecast…"
       unavailable: "No forecast for this route (offline?)."
       head: "%{pct}% headwind, %{speed} km/h wind"

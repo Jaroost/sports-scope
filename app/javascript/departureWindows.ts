@@ -5,6 +5,7 @@ import type { WindField } from './windExposure'
 import { computeWeatherExposure } from './weatherExposure'
 import { sunPosition } from './sunExposure'
 import type { Coord } from './routeHelpers'
+import { addDays, isoDay, parseDay } from './trip'
 
 export const WINDOW_HOURS = [7, 9, 11, 13, 15, 17]
 export const WINDOW_DAYS = 7
@@ -72,4 +73,51 @@ export function rateWindow(geom: Coord[], times: number[], departure: Date, spee
     tempMax: weather.tempMax,
   }
   return { departure, ...base, score: scoreOf(base) }
+}
+
+export interface DayTrack {
+  geom: Coord[]
+  /** Secondes depuis le départ du jour. */
+  times: number[]
+  /** Jours après le premier (pauses comprises). */
+  offset: number
+}
+
+export interface TripWindow extends DepartureWindow {
+  days: DepartureWindow[]
+}
+
+/**
+ * Note un voyage entier commencé à `start`, chaque jour partant à la même heure. Moyennes
+ * pondérées par la durée des jours ; null si la prévision d'un jour manque.
+ */
+export function rateTrip(tracks: DayTrack[], start: Date, speedKmh: number, field: WindField): TripWindow | null {
+  const days: DepartureWindow[] = []
+  for (const track of tracks) {
+    const departure = parseDay(addDays(isoDay(start), track.offset))
+    departure.setHours(start.getHours(), start.getMinutes(), 0, 0)
+    const w = rateWindow(track.geom, track.times, departure, speedKmh, field)
+    if (!w) return null
+    days.push(w)
+  }
+  if (!days.length) return null
+  const weights = tracks.map((t) => t.times[t.times.length - 1])
+  const total = weights.reduce((a, b) => a + b, 0)
+  const mean = (value: (w: DepartureWindow) => number) =>
+    days.reduce((sum, w, i) => sum + value(w) * (total > 0 ? weights[i] / total : 1 / days.length), 0)
+  const temps = (values: Array<number | null>) => values.filter((v): v is number => v !== null)
+  const mins = temps(days.map((w) => w.tempMin))
+  const maxs = temps(days.map((w) => w.tempMax))
+  return {
+    departure: start,
+    headShare: mean((w) => w.headShare),
+    wind: mean((w) => w.wind),
+    wetShare: mean((w) => w.wetShare),
+    storm: days.some((w) => w.storm),
+    nightShare: mean((w) => w.nightShare),
+    tempMin: mins.length ? Math.min(...mins) : null,
+    tempMax: maxs.length ? Math.max(...maxs) : null,
+    score: Math.round(mean((w) => w.score)),
+    days,
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { departureCandidates, rateWindow, scoreOf, thinTrack, WINDOW_DAYS, WINDOW_HOURS } from './departureWindows'
+import { departureCandidates, rateTrip, rateWindow, scoreOf, thinTrack, WINDOW_DAYS, WINDOW_HOURS } from './departureWindows'
 import type { Coord } from './routeHelpers'
 
 const calm = { headShare: 0, wind: 0, wetShare: 0, storm: false, nightShare: 0, tempMin: 15, tempMax: 20 }
@@ -31,6 +31,20 @@ describe('departureWindows', () => {
   it('ne note pas un créneau sans prévision', () => {
     const noon = new Date(2026, 5, 15, 12)
     expect(rateWindow(geom, times, new Date(2026, 5, 20, 12), 22, field(noon, 0))).toBeNull()
+  })
+
+  it('note un voyage jour par jour, et pas sans la prévision de chacun', () => {
+    const noon = new Date(2026, 5, 15, 12)
+    const next = new Date(2026, 5, 16, 12)
+    const one = field(noon, 180)
+    const two = field(next, 0)
+    const series = one.points[0].series
+    for (const key of ['times', 'speed', 'direction', 'temp', 'precip', 'code'] as const) series[key].push(...two.points[0].series[key])
+    const days = [{ geom, times, offset: 0 }, { geom, times, offset: 1 }]
+    const trip = rateTrip(days, noon, 22, one)!
+    expect(trip.days[0].score).toBeGreaterThan(trip.days[1].score)
+    expect(trip.score).toBe(Math.round((trip.days[0].score + trip.days[1].score) / 2))
+    expect(rateTrip(days, next, 22, one)).toBeNull()
   })
 
   it('ne propose que des heures à venir', () => {

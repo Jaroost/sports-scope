@@ -70,4 +70,16 @@ class RoutesTripTest < ActionDispatch::IntegrationTest
     assert_equal({ "key" => "a" }, response.parsed_body.dig("route", "waypoints", 0, "stage"))
     assert_nil response.parsed_body.dig("route", "days")
   end
+
+  test "la page de partage d'un voyage liste les jours avec leurs liens" do
+    trip = create_trip
+    get "/routes/#{trip['share_token']}"
+
+    assert_response :success
+    assert_select ".route-summary-days tr", 3
+    trip["days"].each do |day|
+      assert_select "a[href=?]", "/api/routes/shared/#{day['share_token']}/gpx"
+    end
+    assert_includes response.body, "01.05.2027"
+  end
 end

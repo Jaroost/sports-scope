@@ -20,6 +20,7 @@ import DepartureWeather from './DepartureWeather.vue'
 import { POI_CATEGORIES, categoryForType } from '../poiCategories'
 import { geometrySignature, displayClimbName } from '../routeHelpers'
 import { buildFitCourse, COURSE_POINT } from '../fitCourse'
+import { downloadFit, fitTurnName, fitTurnType, FIT_MAX_POINTS } from '../routeFit'
 import type { CoursePointInput } from '../fitCourse'
 import { haversine, buildDistancesM, densifyGeometry, formatDistancePrecise, turnsFromVoiceHints, detectTurnAnomalies, detectUturnAnomalies, UTURN_ACCEPT_RADIUS_M, nearestGeomIndex, projectOnRoute, fillDefaultClimbNames } from '../routeHelpers'
 import { routeElevations } from '../terrainTiles'
@@ -1088,31 +1089,10 @@ function exportGpx() {
 // eau et ravitaillement à portée, virages annoncés par la navigation (indications BRouter et
 // embranchements swisstopo, déjà fondus dans voiceHints). Construit dans le navigateur, d'après
 // ce qu'on voit à l'écran : pas besoin d'enregistrer d'abord.
-const FIT_MAX_POINTS = 200
 const FIT_SUPPLY_MAX = 50
 const FIT_SUPPLY_RADIUS_M = 150
 const FIT_SUPPLY_TYPE: Record<string, number> = {
   water: COURSE_POINT.water, food: COURSE_POINT.food, bakery: COURSE_POINT.food, supermarket: COURSE_POINT.food,
-}
-
-function fitTurnType(turn: ReturnType<typeof turnsFromVoiceHints>[number]): number {
-  const left = turn.direction === 'left'
-  switch (turn.kind) {
-    case 'slight': return left ? COURSE_POINT.slightLeft : COURSE_POINT.slightRight
-    case 'sharp': return left ? COURSE_POINT.sharpLeft : COURSE_POINT.sharpRight
-    case 'keep': return left ? COURSE_POINT.leftFork : COURSE_POINT.rightFork
-    case 'uturn': return COURSE_POINT.uTurn
-    case 'roundabout': return COURSE_POINT.generic
-    default: return left ? COURSE_POINT.left : COURSE_POINT.right
-  }
-}
-
-// Nom du point de course : les compteurs en gardent 15 octets, d'où des libellés dédiés.
-function fitTurnName(turn: ReturnType<typeof turnsFromVoiceHints>[number]): string {
-  if (turn.kind === 'roundabout') return t('routes.fit_cue.roundabout', { exit: turn.exitNumber ?? 0 })
-  if (turn.kind === 'uturn') return t('routes.fit_cue.uturn')
-  const prefix = turn.kind === 'slight' ? 'slight_' : turn.kind === 'sharp' ? 'sharp_' : turn.kind === 'keep' ? 'keep_' : ''
-  return t(`routes.fit_cue.${prefix}${turn.direction}`)
 }
 
 function fitCoursePoints(): CoursePointInput[] {
@@ -1154,14 +1134,7 @@ function exportFit() {
     start: sunStore.departure.value,
     points: fitCoursePoints(),
   })
-  const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.ant.fit' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${(routeStore.name.value || 'route').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'route'}.fit`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  downloadFit(bytes, routeStore.name.value)
 }
 
 // ─── Navigation ─────────────────────────────────────────────────────────────────

@@ -1743,6 +1743,12 @@ fr:
     # Page de partage publique (pages#route_summary) — résumé lisible sans compte,
     # et source des balises Open Graph affichées par les messageries.
     summary:
+      days: "Les jours"
+      day: "Jour %{day}"
+      whole_trip: "Tracé complet"
+      fit: "Télécharger le FIT"
+      fit_error: "Échec du téléchargement, réessayer"
+      weekdays: ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."]
       distance: "Distance"
       elevation_gain: "Dénivelé +"
       duration: "Durée estimée"

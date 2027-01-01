@@ -45,6 +45,11 @@ module RouteSummaryHelper
     "#{number_with_delimiter(meters.to_f.round, delimiter: ' ')} m"
   end
 
+  # « sam. 01.05.2027 ». Pas de `l(date)` : le dépôt n'embarque pas les noms français.
+  def summary_date(date)
+    "#{t('routes.summary.weekdays')[date.wday]} #{date.strftime('%d.%m.%Y')}"
+  end
+
   # Durée en h/min — au-delà d'une heure les minutes seules ne parlent plus.
   def summary_duration(seconds)
     return "–" unless seconds.to_i.positive?

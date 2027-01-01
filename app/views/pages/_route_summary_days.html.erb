@@ -1,0 +1,44 @@
+<%# Voyage de plusieurs jours : le tracé complet puis un jour par ligne. Chaque jour est un
+    itinéraire à part entière, avec son propre jeton : voir, GPX, FIT et navigation passent
+    par les mêmes adresses que pour un itinéraire simple. %>
+<h2 class="h6 text-body-secondary"><%= t("routes.summary.days") %></h2>
+<div class="card mb-3">
+  <table class="table align-middle mb-0 route-summary-days">
+    <tbody>
+      <% [ nil, *days ].each_with_index do |day, i| %>
+        <% item = day || route %>
+        <% title = day ? day.waypoints.first.dig("stage", "title").presence : nil %>
+        <tr>
+          <th scope="row">
+            <span class="d-block">
+              <%= day ? t("routes.summary.day", day: i) : t("routes.summary.whole_trip") %><%= " · #{title}" if title %>
+            </span>
+            <small class="d-block fw-normal text-body-secondary">
+              <% if day&.stage_date %>
+                <span class="text-nowrap"><%= summary_date(day.stage_date) %></span> ·
+              <% end %>
+              <span class="text-nowrap"><%= summary_km(item.distance_m) %></span> ·
+              <span class="text-nowrap">D+ <%= summary_elevation(item.elevation_gain_m) %></span>
+            </small>
+          </th>
+          <td>
+            <div class="d-flex justify-content-end gap-1">
+              <%= link_to view_route_path(item.share_token), class: "btn btn-sm btn-outline-secondary",
+                    title: t("routes.summary.view"), "aria-label": t("routes.summary.view") do %>
+                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+              <% end %>
+              <%= link_to "GPX", "/api/routes/shared/#{item.share_token}/gpx",
+                    class: "btn btn-sm btn-outline-secondary", title: t("routes.summary.gpx") %>
+              <div data-vue-component="SharedRouteFitButton"
+                   data-vue-props='<%= { shareToken: item.share_token, speedKmh: item.avg_speed_kmh }.to_json %>'></div>
+              <%= link_to navigate_route_path(item.share_token), class: "btn btn-sm btn-warning",
+                    title: t("routes.summary.navigate"), "aria-label": t("routes.summary.navigate") do %>
+                <i class="fa-solid fa-location-arrow" aria-hidden="true"></i>
+              <% end %>
+            </div>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

@@ -1743,6 +1743,12 @@ en:
     # Public share page (pages#route_summary) — readable without an account, and the
     # source of the Open Graph tags messaging apps render as a preview card.
     summary:
+      days: "Days"
+      day: "Day %{day}"
+      whole_trip: "Full route"
+      fit: "Download FIT"
+      fit_error: "Download failed, try again"
+      weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
       distance: "Distance"
       elevation_gain: "Elevation gain"
       duration: "Estimated time"

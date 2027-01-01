@@ -457,6 +457,12 @@ li:nth-child(even) > .activity-row,
   font-size: 1.1rem;
   font-weight: 600;
 }
+/* Tableau des jours d'un voyage : le fond de la carte, et des boutons qui ne se replient pas. */
+.route-summary-days th { font-size: 0.95rem; }
+.route-summary-days td { width: 1%; white-space: nowrap; }
+.route-summary-days tr:last-child > * { border-bottom: 0; }
+.route-summary-days > tbody > tr > * { background: transparent; }
+
 /* Pastille de la page de partage — lieux traversés et type de repère. Une liste de
    12 noms séparés par des points se lit mal en paragraphe ; la pastille donne une
    frontière nette à chaque nom. */

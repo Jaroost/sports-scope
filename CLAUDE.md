@@ -594,7 +594,10 @@ jour 1) : il suit le point (déplacement, annuler, brouillon). Logique pure : `t
 - Jour daté = une `PlannedRide` ; la déplacer dans le planning change la date du jour.
 - `routeStore.passageSeconds` repart à l'heure de chaque jour (soleil, vent, météo, feuille de
   route) ; `estimatedSeconds` reste le temps roulé, `spanSeconds` va jusqu'à l'arrivée.
-- Les dates ne sont pas publiées sur un lien partagé.
+- La page de partage (`/routes/:token`) d'un voyage a un tableau des jours (`_route_summary_days.html.erb`) : nom,
+  date, voir, GPX, FIT (`SharedRouteFitButton.vue`, sans ravitaillement) et navigation, chaque jour par son
+  propre jeton. Les dates y sont **publiées** (choix voulu) ; le JSON partagé (`/api/routes/shared/:token`)
+  continue de les retirer.
 - Profil d'altitude du master : jalons, étiquette (km, D+) et teinte un jour sur deux (`daySpans`,
   `RouteBuilderChart.vue`), masquables (réglage d'appareil `routeChartDays`). Clic sur une étiquette : ouvre le jour, ou
   sélectionne son tronçon tant qu'il n'est pas enregistré.

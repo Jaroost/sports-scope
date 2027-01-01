@@ -352,6 +352,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .live-share { display: flex; flex-direction: column; height: 100dvh; }
 .live-map-wrap { position: relative; flex: 1; min-height: 0; }
+.live-map { position: absolute; inset: 0; }
 /* Sous les infobulles de Bootstrap (1070+), au-dessus de la carte et du profil. */
 .live-stats {
   position: fixed; inset: 0; z-index: 1050; display: flex; flex-direction: column;

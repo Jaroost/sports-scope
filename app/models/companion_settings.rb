@@ -118,9 +118,8 @@ module CompanionSettings
     # raison que `sleep`/`leave_ride` : un bouton, pas une mesure.
     "torch" => %w[full compact],
     # Démarre/arrête le partage de position en direct : un lien public qui montre
-    # où l'on est (page `/live/:token`, sans compte). C'est la page de navigation
-    # qui parle au site (elle a la session et le GPS), donc comme `resupply` rien
-    # sur home-trainer. Sans état côté profil : l'appli suit l'état réel du
+    # où l'on est (page `/live/:token`, sans compte). L'appli parle elle-même au
+    # site (clé du partage), carte ou pas. Sans état côté profil : l'appli suit l'état réel du
     # partage. Rien à sanitizer au-delà du mode, comme `torch`.
     "live_share" => %w[full compact],
     # Affiche et règle à la main le niveau du frein d'un vélo d'appartement qui

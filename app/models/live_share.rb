@@ -3,12 +3,15 @@
 # Garde-fous, parce que c'est une position en temps réel offerte à quiconque a le lien :
 # - démarré explicitement, jamais par défaut ;
 # - jeton tiré au hasard à chaque démarrage (l'ancien lien meurt) ;
-# - expire seul au bout de MAX_DURATION, arrêtable à tout moment ;
+# - arrêtable à tout moment, et expire seul après IDLE_TTL sans nouvelles (appli tuée,
+#   téléphone éteint) : tant qu'elle en donne, le lien reste valable, sans durée maximale ;
 # - ne garde que la dernière position et une traînée plafonnée, aucun historique.
 class LiveShare < ApplicationRecord
   belongs_to :user
 
-  MAX_DURATION = 12.hours
+  # Large exprès : une zone sans réseau ne doit pas tuer le lien. L'arrêt normal est
+  # explicite (bouton, fermeture de l'appli) ; ceci n'est que le filet.
+  IDLE_TTL = 4.hours
   TRAIL_MAX = 400
   # Un point de traînée au plus tous les 40 m : une sortie entière tient dans TRAIL_MAX.
   TRAIL_MIN_STEP_M = 40
@@ -23,6 +26,22 @@ class LiveShare < ApplicationRecord
     live.find_by(token: token.to_s)
   end
 
+  # La clé en clair n'existe qu'à la création (voir start_for!).
+  attr_reader :write_key
+
+  def self.digest(key)
+    Digest::SHA256.hexdigest(key.to_s)
+  end
+
+  def writable_by?(key)
+    write_key_digest.present? && ActiveSupport::SecurityUtils.secure_compare(write_key_digest, self.class.digest(key))
+  end
+
+  # Signe de vie sans position (pas de fix : tunnel, intérieur) : prolonge le lien.
+  def keep_alive!
+    update!(expires_at: Time.current + IDLE_TTL)
+  end
+
   # Démarre (ou redémarre) le partage de `user` : jeton neuf, traînée vide.
   def self.start_for!(user)
     share = find_or_initialize_by(user: user)
@@ -30,11 +49,13 @@ class LiveShare < ApplicationRecord
     share.assign_attributes(
       token: SecureRandom.urlsafe_base64(18),
       started_at: now,
-      expires_at: now + MAX_DURATION,
+      expires_at: now + IDLE_TTL,
       stopped_at: nil,
       lat: nil, lng: nil, speed_mps: nil, heading: nil, fix_at: nil,
       trail: [],
     )
+    share.instance_variable_set(:@write_key, SecureRandom.urlsafe_base64(24))
+    share.write_key_digest = digest(share.write_key)
     share.save!
     share
   end
@@ -66,6 +87,7 @@ class LiveShare < ApplicationRecord
     end
     update!(
       lat: lat, lng: lng, fix_at: at, trail: points,
+      expires_at: Time.current + IDLE_TTL,
       speed_mps: number_or_nil(speed_mps)&.clamp(0, 100),
       heading: number_or_nil(heading)&.then { |h| h % 360 },
     )

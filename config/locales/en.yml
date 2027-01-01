@@ -3116,7 +3116,7 @@ en:
         sleep: "Puts the map to sleep (black veil, minimal backlight) from a data page."
         leave_ride: "Leaves the ride and returns home — the same action as in the menu."
         torch: "Turns the phone's flashlight (torch) on or off."
-        live_share: "Share your live position: one tap creates a public link (no account needed) for someone to follow you on a map. Stops with a tap, or by itself after 12 h. A long press re-opens sharing of the link."
+        live_share: "Share your live position: one tap creates a public link (no account needed) for someone to follow you on a map. Valid until you stop it or close the app. A long press sends the link again."
         brake_level: "A brake level you set by hand (− / +) for an indoor bike that does not publish it — used to correct power from cadence."
         bell: "A bell / horn button — the sound is picked above."
         nav_state: "Navigation status: distance remaining, next turn."

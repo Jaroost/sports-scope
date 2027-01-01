@@ -3116,7 +3116,7 @@ fr:
         sleep: "Met la carte en veille (voile noir, rétroéclairage minimal) depuis une page de données."
         leave_ride: "Quitte la sortie et revient à l'accueil — le même geste que dans le menu."
         torch: "Allume ou éteint la lampe torche du téléphone (flash)."
-        live_share: "Partage ta position en direct : un tap crée un lien public (sans compte) à envoyer à un proche, qui voit où tu es sur une carte. Se coupe d'un tap, ou seul au bout de 12 h. Un appui long rouvre le partage du lien."
+        live_share: "Partage ta position en direct : un tap crée un lien public (sans compte) à envoyer à un proche, qui voit où tu es sur une carte. Valable jusqu'à ce qu'on l'arrête ou qu'on ferme l'appli. Un appui long renvoie le lien."
         brake_level: "Un niveau de frein réglable à la main (− / +) pour un vélo d'appartement qui ne le publie pas — sert à corriger la puissance selon la cadence."
         bell: "Un bouton sonnette / klaxon — le son se choisit ci-dessus."
         nav_state: "L'état de la navigation : distance restante, prochain virage."

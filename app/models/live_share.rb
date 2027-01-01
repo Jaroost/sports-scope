@@ -114,10 +114,13 @@ class LiveShare < ApplicationRecord
     end
   end
 
-  # L'itinéraire suivi (`[[lng, lat], …]`, vide = aucun). `key` identifie le tracé : la
+  # L'itinéraire suivi (`[[lng, lat, altitude?], …]`, vide = aucun). `key` identifie le tracé : la
   # page de navigation et le lecteur s'en servent pour ne pas le retransmettre.
   def follow_route!(points, key)
-    route = coordinates(points).first(ROUTE_MAX).map { |lng, lat, _| [lng, lat] }
+    route = coordinates(points).first(ROUTE_MAX).map do |lng, lat, ele|
+      ele = Float(ele, exception: false)
+      ele&.finite? ? [lng, lat, ele.round(1)] : [lng, lat]
+    end
     update!(route: route, route_key: route.empty? ? "" : key.to_s[0, 64])
   end
 

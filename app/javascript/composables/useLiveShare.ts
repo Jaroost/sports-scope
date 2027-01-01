@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { csrfToken } from '../csrf'
-import { simplifyTrack } from '../routeHelpers'
+import { routeForShare } from '../liveProgress'
 
 // Partage de position en direct, côté page de navigation (voir LiveSharesController). La page
 // est celle qui reçoit le GPS : c'est elle qui pousse la position à Rails, et l'appli (qui
@@ -14,15 +14,15 @@ const SEND_EVERY_MS = 10_000
 const SEND_MIN_MOVE_M = 15
 const HEARTBEAT_MS = 60_000
 const ROUTE_CHECK_MS = 30_000
-const ROUTE_MAX_POINTS = 2000
 
 // Identifie un tracé sans le comparer point par point ; vide = pas d'itinéraire.
-function routeKeyOf(points: [number, number][]): string {
+function routeKeyOf(points: number[][]): string {
   if (points.length === 0) return ''
   let h = 2166136261
-  for (const [lng, lat] of points) {
+  for (const [lng, lat, ele = 0] of points) {
     h = Math.imul(h ^ Math.round(lng * 1e5), 16777619)
     h = Math.imul(h ^ Math.round(lat * 1e5), 16777619)
+    h = Math.imul(h ^ Math.round(ele), 16777619)
   }
   return `${points.length}-${(h >>> 0).toString(36)}`
 }
@@ -54,7 +54,7 @@ export function useLiveShare(onChange: (state: LiveShareState) => void = () => {
   let lastSentPos: [number, number] | null = null
   let sending = false
 
-  let route: [number, number][] = []
+  let route: number[][] = []
   let routeKey = ''
   let routeCheckedAt = 0
   let syncingRoute = false
@@ -85,8 +85,8 @@ export function useLiveShare(onChange: (state: LiveShareState) => void = () => {
   }
 
   // À chaque changement de tracé (chargement, reroutage, abandon).
-  function setRoute(coords: readonly (readonly number[])[]) {
-    route = simplifyTrack(coords.map((c) => [c[0], c[1]] as [number, number]), 8, ROUTE_MAX_POINTS)
+  function setRoute(coords: readonly (readonly (number | null)[])[]) {
+    route = routeForShare(coords)
     routeKey = routeKeyOf(route)
     // Pris en compte au prochain fix : une page sans GPS n'a rien à dire du tracé.
     routeCheckedAt = 0

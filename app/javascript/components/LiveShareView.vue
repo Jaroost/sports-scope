@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { t } from '../i18n'
 import { mapStyleFor, MAP_STYLES } from '../mapStyles'
 import MapStyleDropdown from './MapStyleDropdown.vue'
+import LiveShareProfile from './LiveShareProfile.vue'
+import { NO_PROGRESS, advanceProgress } from '../liveProgress'
+import { buildDistancesM } from '../routeHelpers'
+import type { Coord, LngLat } from '../routeHelpers'
 
 // Page publique d'un partage de position en direct (LiveSharesController#page). Aucun compte :
 // le jeton du lien est le seul secret. Sondage du flux JSON toutes les POLL_MS ; un 404 veut
@@ -20,8 +24,8 @@ interface Feed {
   stale: boolean
   trail: [number, number][]
   route_key: string
-  // Absent quand on a déjà ce tracé (`?route=<route_key>`).
-  route?: [number, number][]
+  // Absent quand on a déjà ce tracé (`?route=<route_key>`). L'altitude peut manquer.
+  route?: number[][]
   expires_at: string
 }
 
@@ -54,8 +58,14 @@ let tick: ReturnType<typeof setInterval> | null = null
 let fittedOnce = false
 // L'itinéraire suivi, gardé hors du flux : il n'y revient que lorsqu'il change.
 let routeKey = ''
-let route: [number, number][] = []
-const hasRoute = ref(false)
+let route: Coord[] = []
+let routeDistM: number[] = []
+const profileRoute = shallowRef<Coord[]>([])
+const hasRoute = computed(() => profileRoute.value.length >= 2)
+const doneM = ref(0)
+// Avancement au dernier point de traînée traité, pour ne rejouer que les nouveaux.
+let progress = NO_PROGRESS
+let trailStart = ''
 
 const hasFix = computed(() => feed.value?.lat != null && feed.value?.lng != null)
 
@@ -79,17 +89,40 @@ async function poll() {
     if (!res.ok) { status.value = status.value === 'live' ? 'live' : 'error'; return }
     feed.value = (await res.json()) as Feed
     if (feed.value.route) {
-      route = feed.value.route
       routeKey = feed.value.route_key
-      hasRoute.value = route.length >= 2
+      route = feed.value.route.map(([lng, lat, ele]) => [lng, lat, ele ?? null])
+      routeDistM = buildDistancesM(route)
+      profileRoute.value = route
+      progress = NO_PROGRESS
+      trailStart = ''
       drawRoute()
     }
+    updateProgress(feed.value)
     status.value = 'live'
     draw()
   } catch {
     // Réseau coupé : on garde la dernière position affichée, le sondage suivant réessaiera.
     if (status.value === 'loading') status.value = 'error'
   }
+}
+
+// La traînée puis la position actuelle, rejouées sur l'itinéraire.
+function updateProgress(f: Feed) {
+  if (route.length < 2) { doneM.value = 0; return }
+  // La traînée change de début (trajet antérieur reçu) ou est éclaircie : on rejoue tout.
+  const start = String(f.trail[0] ?? '')
+  let from = 0
+  if (start === trailStart && progress.last) {
+    const [lng, lat] = progress.last
+    for (let i = f.trail.length - 1; i >= 0; i--) {
+      if (f.trail[i][0] === lng && f.trail[i][1] === lat) { from = i + 1; break }
+    }
+  }
+  if (from === 0) progress = NO_PROGRESS
+  trailStart = start
+  const step = (state: typeof progress, pos: LngLat) => advanceProgress(state, pos, route, routeDistM)
+  progress = f.trail.slice(from).reduce(step, progress)
+  doneM.value = (f.lat != null && f.lng != null ? step(progress, [f.lng, f.lat]) : progress).doneM
 }
 
 function stopPolling() {
@@ -122,7 +155,7 @@ function draw() {
   }
 }
 
-function line(coordinates: [number, number][]) {
+function line(coordinates: number[][]) {
   return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }
 }
 
@@ -204,48 +237,52 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="live-share">
-    <div ref="mapEl" class="live-map"></div>
+    <div class="live-map-wrap">
+      <div ref="mapEl" class="live-map"></div>
 
-    <div class="live-top">
-      <div class="live-card shadow">
-        <template v-if="status === 'loading'">
-          <span class="text-secondary">{{ t('live_share.loading') }}</span>
-        </template>
-        <template v-else-if="status === 'ended'">
-          <strong>{{ t('live_share.ended_title') }}</strong>
-          <div class="text-secondary small">{{ t('live_share.ended_hint') }}</div>
-        </template>
-        <template v-else-if="status === 'error'">
-          <strong>{{ t('live_share.error_title') }}</strong>
-          <div class="text-secondary small">{{ t('live_share.error_hint') }}</div>
-        </template>
-        <template v-else>
-          <div class="d-flex align-items-center gap-2">
-            <span class="live-dot" :class="{ 'live-dot-stale': feed?.stale || !hasFix }"></span>
-            <strong>{{ feed?.name ? t('live_share.title_named', { name: feed.name }) : t('live_share.title') }}</strong>
-          </div>
-          <div v-if="!hasFix" class="text-secondary small">{{ t('live_share.waiting_fix') }}</div>
-          <div v-else class="small" :class="feed?.stale ? 'text-warning-emphasis' : 'text-secondary'">
-            {{ ageLabel }}<template v-if="feed?.speed_kmh != null && !feed?.stale"> · {{ Math.round(feed.speed_kmh) }} km/h</template>
-          </div>
-          <div v-if="feed?.stale && hasFix" class="small text-warning-emphasis">{{ t('live_share.stale_hint') }}</div>
-          <div class="d-flex flex-wrap column-gap-3 small text-secondary">
-            <span><span class="live-key live-key-trail"></span>{{ t('live_share.legend_trail') }}</span>
-            <span v-if="hasRoute"><span class="live-key live-key-route"></span>{{ t('live_share.legend_route') }}</span>
-          </div>
-        </template>
+      <div class="live-top">
+        <div class="live-card shadow">
+          <template v-if="status === 'loading'">
+            <span class="text-secondary">{{ t('live_share.loading') }}</span>
+          </template>
+          <template v-else-if="status === 'ended'">
+            <strong>{{ t('live_share.ended_title') }}</strong>
+            <div class="text-secondary small">{{ t('live_share.ended_hint') }}</div>
+          </template>
+          <template v-else-if="status === 'error'">
+            <strong>{{ t('live_share.error_title') }}</strong>
+            <div class="text-secondary small">{{ t('live_share.error_hint') }}</div>
+          </template>
+          <template v-else>
+            <div class="d-flex align-items-center gap-2">
+              <span class="live-dot" :class="{ 'live-dot-stale': feed?.stale || !hasFix }"></span>
+              <strong>{{ feed?.name ? t('live_share.title_named', { name: feed.name }) : t('live_share.title') }}</strong>
+            </div>
+            <div v-if="!hasFix" class="text-secondary small">{{ t('live_share.waiting_fix') }}</div>
+            <div v-else class="small" :class="feed?.stale ? 'text-warning-emphasis' : 'text-secondary'">
+              {{ ageLabel }}<template v-if="feed?.speed_kmh != null && !feed?.stale"> · {{ Math.round(feed.speed_kmh) }} km/h</template>
+            </div>
+            <div v-if="feed?.stale && hasFix" class="small text-warning-emphasis">{{ t('live_share.stale_hint') }}</div>
+            <div class="d-flex flex-wrap column-gap-3 small text-secondary">
+              <span><span class="live-key live-key-trail"></span>{{ t('live_share.legend_trail') }}</span>
+              <span v-if="hasRoute"><span class="live-key live-key-route"></span>{{ t('live_share.legend_route') }}</span>
+            </div>
+          </template>
+        </div>
+        <MapStyleDropdown :model-value="mapStyleId" @update:model-value="setMapStyle" />
       </div>
-      <MapStyleDropdown :model-value="mapStyleId" @update:model-value="setMapStyle" />
-    </div>
 
-    <button v-if="status === 'live' && hasFix && !following" type="button" class="btn btn-light shadow live-recenter" @click="recenter">
-      <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> {{ t('live_share.recenter') }}
-    </button>
+      <button v-if="status === 'live' && hasFix && !following" type="button" class="btn btn-light shadow live-recenter" @click="recenter">
+        <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> {{ t('live_share.recenter') }}
+      </button>
+    </div>
+    <LiveShareProfile v-if="status !== 'ended' && hasRoute" :route="profileRoute" :done-m="doneM" />
   </div>
 </template>
 
 <style scoped>
-.live-share { position: relative; height: 100dvh; }
+.live-share { display: flex; flex-direction: column; height: 100dvh; }
+.live-map-wrap { position: relative; flex: 1; min-height: 0; }
 .live-map { position: absolute; inset: 0; }
 .live-top {
   position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 3;
@@ -261,7 +298,7 @@ onBeforeUnmount(() => {
 .live-key { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .live-key-trail { background: #0d6efd; }
 .live-key-route { background: #f97316; }
-.live-recenter { position: absolute; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom)); }
+.live-recenter { position: absolute; right: 12px; bottom: 40px; }
 .live-dot { width: 10px; height: 10px; border-radius: 50%; background: #198754; box-shadow: 0 0 0 0 rgba(25, 135, 84, .6); animation: live-pulse 1.8s infinite; }
 .live-dot-stale { background: #ffc107; animation: none; }
 @keyframes live-pulse { 70% { box-shadow: 0 0 0 10px rgba(25, 135, 84, 0); } 100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); } }

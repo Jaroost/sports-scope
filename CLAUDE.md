@@ -530,6 +530,10 @@ ouvre la feuille de partage système, un appui long (actif) la rouvre, un tap ar
   `noindex`. `public_json` ne rend qu'un **prénom** (le `display_name` retombe parfois sur
   l'e-mail : reconnu à son « @ »), jamais d'identifiant de compte.
 - Îlot `LiveShareView.vue` (sondage 10 s, `credentials: 'omit'`).
+- Profil d'altitude repliable (`LiveShareProfile.vue`, seulement avec un itinéraire) : la page de
+  navigation envoie le tracé en `[lng, lat, altitude]` (`routeForShare`, un point au moins tous les
+  `max(50 m, total/900)`) ; km et D+ faits / restants par `liveProgress.ts`, qui rejoue la traînée
+  sur le tracé (boucles, allers-retours).
 
 ## Soleil à venir et autonomie du téléphone (appli compagnon)
 

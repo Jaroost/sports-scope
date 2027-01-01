@@ -862,7 +862,7 @@ export function buildOffsetDisplayLine(
 // route vertices). `p` is the origin (0,0) in that projection, so we clamp its
 // projection parameter `s` onto the segment to [0,1]; because the projection is
 // affine, that same `s` lerps back to lng/lat for the snapped point.
-function closestOnSegment(p: LngLat, a: Coord | LngLat, b: Coord | LngLat): { point: LngLat; distM: number; s: number } {
+export function closestOnSegment(p: LngLat, a: Coord | LngLat, b: Coord | LngLat): { point: LngLat; distM: number; s: number } {
   const R = 6371000
   const cosLat = Math.cos((p[1] * Math.PI) / 180)
   const toXY = (c: Coord | LngLat): [number, number] => [

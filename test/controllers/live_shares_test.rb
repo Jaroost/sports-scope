@@ -75,6 +75,11 @@ class LiveSharesTest < ActionDispatch::IntegrationTest
     assert_equal [], response.parsed_body["route"]
   end
 
+  test "l'itinéraire garde son altitude quand il en a une" do
+    @share.follow_route!([[6.9, 46.9, 512.34], [7.0, 47.0, nil], [7.1, 47.1, "x"]], "k1")
+    assert_equal [[6.9, 46.9, 512.3], [7.0, 47.0], [7.1, 47.1]], @share.reload.route
+  end
+
   test "l'arrêt avec la clé coupe le flux public" do
     delete "/api/live/#{@share.token}", headers: { "X-Live-Key" => @key }
     assert_response :success

@@ -64,7 +64,7 @@ class LiveSharesController < ApplicationController
     record_position(share)
   end
 
-  # POST /api/live_share/route { key, route: [[lng, lat], …] } — l'itinéraire suivi.
+  # POST /api/live_share/route { key, route: [[lng, lat, altitude?], …] } — l'itinéraire suivi.
   def route
     share = current_user.live_share
     return render json: { active: false }, status: :gone unless share&.live?

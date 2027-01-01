@@ -3722,6 +3722,17 @@ en:
     ended_hint: "This link no longer shares a location: sharing was stopped, has expired, or the link is wrong."
     error_title: "Couldn't load the location"
     error_hint: "Check your connection, the page will retry by itself."
+    sensors:
+      distance: "Distance"
+      moving_time: "Moving time"
+      elevation_gain: "Elevation gain"
+      speed: "Speed"
+      heartrate: "Heart rate"
+      power: "Power"
+      cadence: "Cadence"
+      average: "avg %{value}"
+      max: "max %{value}"
+      elapsed: "elapsed %{value}"
   swim:
     title: "Swimming"
     strokes_unit: "strokes"

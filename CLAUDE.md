@@ -509,27 +509,42 @@ simplifié via `displayRoute.idx`. Après un changement de l'algorithme, relance
 
 ## Partage de position en direct
 
-Bloc `live_share` de l'appli compagnon → lien public `/live/:token` (sans compte) qui montre
-où l'on est. Le téléphone n'a pas d'identifiants : l'appli donne l'ordre (`setLiveShare(on)`,
-`companionBridge.ts`), c'est **la page de navigation** (session + GPS) qui parle à Rails
-(`useLiveShare.ts`, une position / 10 s si ≥ 15 m, battement 60 s à l'arrêt) et répond par un
-message `live_share` (`{active, url, error}`). Côté Dart : `LiveShareController`
-(`lib/ride/live_share.dart`), porté par `MetricSources.liveShare` ; un tap démarre puis
-ouvre la feuille de partage système, un appui long (actif) la rouvre, un tap arrête.
+Lien public `/live/:token` (sans compte) qui montre où l'on est. Il part de l'accueil de
+l'appli compagnon ou du bloc `live_share` d'un profil ; il vit au niveau de l'application et
+non d'une sortie.
 
+- **C'est l'appli qui envoie** (`LiveShareController`, `lib/live_share/`, dépôt voisin) : elle
+  ouvre le partage avec la session (WebView hors écran) puis pousse positions et arrêt avec la
+  seule **clé d'écriture** du partage (en-tête `X-Live-Key`), donc sans cookie, carte fermée
+  comprise. Une position / 10 s si ≥ 15 m, signe de vie par minute, connexion réutilisée.
+  `LiveShareGuard` coupe quand l'appli est fermée. La page de navigation
+  (`useLiveShare.ts`, session + GPS) garde le même protocole et transmet l'itinéraire suivi.
 - Modèle `LiveShare` (une ligne par compte, `has_one` sur `User`) : démarrer **renouvelle le
-  jeton** (l'ancien lien meurt), expiration 12 h, `stop!` ; dernière position + traînée
-  plafonnée (`TRAIL_MAX`, un point / 40 m) dans la ligne même, aucun historique.
-- `LiveSharesController` : gestion par le compte (`/api/live_share`, `…/position`, 401 si pas
-  connecté, 410 sur `position` si arrêté) ; public : `page` (toujours 200, un jeton inconnu et
-  un partage terminé se ressemblent) et `feed` (`/api/live/:token`, 404 = terminé, **session
-  coupée**, comme `/api/companion_version`).
+  jeton** (l'ancien lien meurt), expiration après 4 h sans nouvelles (`IDLE_TTL`), `stop!` ;
+  dernière position + traînée (`TRAIL_MAX`, un point / 40 m, éclaircie sans perdre le départ)
+  dans la ligne même, aucun historique.
+- **Capteurs, sur demande** (interrupteur « Partager aussi mes capteurs » de la feuille de
+  partage, éteint par défaut) : pendant un enregistrement, les points sont envoyés par lots
+  toutes les 30 s (`POST …/:token/samples`, `[epoch, lat, lng, alt, distance, vitesse, cardio,
+  puissance, cadence]`, lecture incrémentale du `points.jsonl` par `RideStore.pointsAfter`,
+  `reset` quand la sortie change). Table `live_share_samples` (une ligne par lot),
+  idempotente sur l'instant. **Effacés** quand on coupe l'interrupteur, à l'arrêt et au
+  redémarrage ; ceux d'un partage expiré le sont au prochain démarrage de n'importe qui.
+- `LiveSharesController` : gestion par le compte (`/api/live_share`, `…/position`, `…/route`),
+  écritures par clé (`…/:token/position|trail|samples`), public : `page` (toujours 200, un
+  jeton inconnu et un partage terminé se ressemblent), `feed` (`/api/live/:token`, 404 =
+  terminé) et `sample_feed` (`…/samples?since=<epoch>`), **session coupée**.
 - **Fuite du jeton** : la page porte le secret dans son URL, donc `Referrer-Policy:
   no-referrer` (en-tête + `<meta>`) et `referrerPolicy` sur les tuiles MapLibre — sinon chaque
   tuile le donnerait en `Referer` aux serveurs de fonds de carte. `Cache-Control: no-store`,
   `noindex`. `public_json` ne rend qu'un **prénom** (le `display_name` retombe parfois sur
   l'e-mail : reconnu à son « @ »), jamais d'identifiant de compte.
-- Îlot `LiveShareView.vue` (sondage 10 s, `credentials: 'omit'`).
+- Îlot `LiveShareView.vue` (sondage 10 s, `credentials: 'omit'`). Le `feed` ne rend que
+  `samples_from` / `samples_at` : les mesures sont demandées à part, seulement la suite.
+- Avec des mesures, la page défile et charge `LiveActivityPanel.vue` : tuiles du moment, puis
+  `ActivityCharts` (`public-view` : pas de préréglages de compte, redessinés à chaque
+  arrivage) et `ActivityStats`, nourris par `liveActivity.ts`. Rien de ce qui dépend d'un
+  compte (zones, TSS, records, segments). Le sport n'est pas connu : traité comme du vélo.
 - Profil d'altitude repliable (`LiveShareProfile.vue`, seulement avec un itinéraire) : la page de
   navigation envoie le tracé en `[lng, lat, altitude]` (`routeForShare`, un point au moins tous les
   `max(50 m, total/900)`) ; km et D+ faits / restants par `liveProgress.ts`, qui rejoue la traînée

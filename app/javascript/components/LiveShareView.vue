@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { t } from '../i18n'
 import { mapStyleFor, MAP_STYLES } from '../mapStyles'
 import MapStyleDropdown from './MapStyleDropdown.vue'
@@ -7,6 +7,10 @@ import LiveShareProfile from './LiveShareProfile.vue'
 import { NO_PROGRESS, advanceProgress } from '../liveProgress'
 import { buildDistancesM } from '../routeHelpers'
 import type { Coord, LngLat } from '../routeHelpers'
+import type { LiveSample } from '../liveActivity'
+
+// Chargé seulement si la personne suivie partage ses capteurs (Chart.js et stats d'activité).
+const LiveActivityPanel = defineAsyncComponent(() => import('./LiveActivityPanel.vue'))
 
 // Page publique d'un partage de position en direct (LiveSharesController#page). Aucun compte :
 // le jeton du lien est le seul secret. Sondage du flux JSON toutes les POLL_MS ; un 404 veut
@@ -27,6 +31,9 @@ interface Feed {
   // Absent quand on a déjà ce tracé (`?route=<route_key>`). L'altitude peut manquer.
   route?: number[][]
   expires_at: string
+  // Mesures des capteurs, nulles tant qu'elles ne sont pas partagées.
+  samples_from: number | null
+  samples_at: number | null
 }
 
 const POLL_MS = 10_000
@@ -66,6 +73,9 @@ const doneM = ref(0)
 // Avancement au dernier point de traînée traité, pour ne rejouer que les nouveaux.
 let progress = NO_PROGRESS
 let trailStart = ''
+const samples = shallowRef<LiveSample[]>([])
+let samplesFrom: number | null = null
+let fetchingSamples = false
 
 const hasFix = computed(() => feed.value?.lat != null && feed.value?.lng != null)
 
@@ -100,9 +110,46 @@ async function poll() {
     updateProgress(feed.value)
     status.value = 'live'
     draw()
+    void fetchSamples()
   } catch {
     // Réseau coupé : on garde la dernière position affichée, le sondage suivant réessaiera.
     if (status.value === 'loading') status.value = 'error'
+  }
+}
+
+// Seulement ce qui manque : une sortie de plusieurs heures pèserait des centaines de Ko à
+// chaque sondage. `samples_from` change quand la série repart de zéro (nouvelle sortie,
+// capteurs coupés puis réactivés) ; nul, les mesures ont été effacées.
+async function fetchSamples() {
+  if (fetchingSamples) return
+  const from = feed.value?.samples_from ?? null
+  const until = feed.value?.samples_at ?? null
+  if (from !== samplesFrom) {
+    samplesFrom = from
+    samples.value = []
+  }
+  if (until == null) return
+
+  fetchingSamples = true
+  try {
+    let received = samples.value
+    for (;;) {
+      const since = (received.at(-1)?.[0] as number | undefined) ?? 0
+      if (since >= until) break
+      const res = await fetch(`/api/live/${encodeURIComponent(props.token)}/samples?since=${since}`, {
+        credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+      })
+      if (!res.ok) break
+      const page = (await res.json()) as { from: number | null; points: LiveSample[]; more: boolean }
+      if (page.from !== from || page.points.length === 0) break
+      received = received.concat(page.points)
+      if (!page.more) break
+    }
+    if (received !== samples.value && samplesFrom === from) samples.value = received
+  } catch {
+    // Le sondage suivant réessaiera.
+  } finally {
+    fetchingSamples = false
   }
 }
 
@@ -236,7 +283,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live-share">
+  <div class="live-share" :class="{ 'live-share-scroll': samples.length > 0 && status !== 'ended' }">
     <div class="live-map-wrap">
       <div ref="mapEl" class="live-map"></div>
 
@@ -277,12 +324,17 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <LiveShareProfile v-if="status !== 'ended' && hasRoute" :route="profileRoute" :done-m="doneM" />
+    <LiveActivityPanel v-if="status !== 'ended' && samples.length > 0" :samples="samples" />
   </div>
 </template>
 
 <style scoped>
 .live-share { display: flex; flex-direction: column; height: 100dvh; }
 .live-map-wrap { position: relative; flex: 1; min-height: 0; }
+/* Avec les capteurs, la page défile : la carte garde le haut, le reste suit. */
+.live-share-scroll { overflow-y: auto; }
+.live-share-scroll > * { flex-shrink: 0; }
+.live-share-scroll > .live-map-wrap { flex: none; height: 60dvh; }
 .live-map { position: absolute; inset: 0; }
 .live-top {
   position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 3;

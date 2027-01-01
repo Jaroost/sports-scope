@@ -66,6 +66,9 @@ const props = defineProps({
   // carte (ActivityMapCard). Quand elle est active, le remplissage sous la courbe
   // d'altitude est teinté par bucket de pente, comme le tracé de la carte.
   showGrade: { type: Boolean, default: false },
+  // Page sans compte (partage en direct) : pas de préréglages enregistrés, et les flux
+  // s'allongent en cours de route, donc on redessine à chaque nouvel arrivage.
+  publicView: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -1626,6 +1629,7 @@ function loadPreset(rawId) {
 }
 
 async function setLastUsed(id) {
+  if (props.publicView) return
   try {
     await fetch('/preferences/chart_layouts/last_used', {
       method: 'POST',
@@ -2246,7 +2250,7 @@ watch(() => props.laps, (val) => {
 // reconcile the layout against the streams actually available, and render.
 onMounted(async () => {
   fetchZones() // best-effort, indépendant du reste — pilote juste les pastilles
-  await fetchSavedLayouts()
+  if (!props.publicView) await fetchSavedLayouts()
   if (lastUsedId.value != null) applyPresetById(lastUsedId.value)
   syncLayoutWithStreams()
   if (props.streams && availableLayout.value.length > 0) {
@@ -2259,10 +2263,14 @@ onMounted(async () => {
 // When the parent fetches `streams` asynchronously, we may mount with
 // `streams=null`. Watch for the first non-null assignment and render.
 watch(() => props.streams, async (val, old) => {
-  if (val && !old) {
+  if (val && (!old || props.publicView)) {
     syncLayoutWithStreams()
     await nextTick()
     await renderCharts()
+    if (props.publicView) {
+      applyZoomToCharts()
+      applySelectionToCharts()
+    }
   }
 })
 
@@ -2372,7 +2380,7 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- GROUPE 2 : Préférence (preset nommé) -->
-            <div class="control-group" :title="t('strava.layout.title')">
+            <div v-if="!publicView" class="control-group" :title="t('strava.layout.title')">
               <span class="control-group-label">{{ t('strava.layout.preset_label') }}</span>
               <select
                 class="form-select form-select-sm preset-select"

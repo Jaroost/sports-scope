@@ -76,6 +76,9 @@ Rails.application.routes.draw do
   # L'appli compagnon écrit avec la clé du partage, sans session.
   post "/api/live/:token/position", to: "live_shares#push", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
   post "/api/live/:token/trail", to: "live_shares#history", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
+  get "/api/live/:token/samples", to: "live_shares#sample_feed", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
+  post "/api/live/:token/samples", to: "live_shares#samples", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
+  delete "/api/live/:token/samples", to: "live_shares#clear_samples", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
   delete "/api/live/:token", to: "live_shares#finish", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
   get "/api/live_share", to: "live_shares#show"
   post "/api/live_share", to: "live_shares#create"

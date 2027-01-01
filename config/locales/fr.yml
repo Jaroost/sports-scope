@@ -3722,6 +3722,17 @@ fr:
     ended_hint: "Ce lien ne partage plus de position : le partage a été arrêté, a expiré, ou le lien est inexact."
     error_title: "Impossible de charger la position"
     error_hint: "Vérifie ta connexion, la page réessaiera toute seule."
+    sensors:
+      distance: "Distance"
+      moving_time: "Temps roulé"
+      elevation_gain: "D+"
+      speed: "Vitesse"
+      heartrate: "Cardio"
+      power: "Puissance"
+      cadence: "Cadence"
+      average: "moy. %{value}"
+      max: "max %{value}"
+      elapsed: "écoulé %{value}"
   swim:
     title: "Natation"
     strokes_unit: "coups de bras"

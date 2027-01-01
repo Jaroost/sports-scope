@@ -86,4 +86,52 @@ class LiveSharesTest < ActionDispatch::IntegrationTest
     get "/api/live/#{@share.token}"
     assert_response :not_found
   end
+
+  def sample(at, hr: 140)
+    [at, 46.99, 6.93, 500, 100, 5, hr, 200, 85]
+  end
+
+  def push_samples(points, **params)
+    post "/api/live/#{@share.token}/samples", params: { points: points, **params }, as: :json,
+         headers: { "X-Live-Key" => @key }
+    assert_response :no_content
+  end
+
+  def read_samples(since = 0)
+    get "/api/live/#{@share.token}/samples?since=#{since}"
+    response.parsed_body
+  end
+
+  test "les mesures ne se dédoublent pas et se lisent à la suite" do
+    push_samples([sample(100), sample(101)])
+    push_samples([sample(101), sample(102), ["x"], nil])
+    assert_equal [100, 101, 102], read_samples["points"].map(&:first)
+    assert_equal [102], read_samples(101)["points"].map(&:first)
+    assert_equal 100, read_samples["from"]
+  end
+
+  test "reset repart de zéro" do
+    push_samples([sample(100)])
+    push_samples([sample(50)], reset: true)
+    assert_equal [50], read_samples["points"].map(&:first)
+  end
+
+  test "couper les capteurs ou arrêter le partage efface les mesures" do
+    push_samples([sample(100)])
+    delete "/api/live/#{@share.token}/samples", headers: { "X-Live-Key" => @key }
+    assert_response :no_content
+    assert_equal 0, LiveShareSample.count
+    assert_nil @share.reload.samples_at
+
+    push_samples([sample(200)])
+    @share.stop!
+    assert_equal 0, LiveShareSample.count
+  end
+
+  test "une mauvaise clé n'écrit pas de mesures" do
+    post "/api/live/#{@share.token}/samples", params: { points: [sample(100)] }, as: :json,
+         headers: { "X-Live-Key" => "autre" }
+    assert_response :not_found
+    assert_equal 0, LiveShareSample.count
+  end
 end

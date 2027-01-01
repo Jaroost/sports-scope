@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -112,6 +112,14 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.index ["user_id"], name: "index_imported_activities_on_user_id"
   end
 
+  create_table "live_share_samples", force: :cascade do |t|
+    t.bigint "live_share_id", null: false
+    t.bigint "first_at", null: false
+    t.bigint "last_at", null: false
+    t.jsonb "points", default: [], null: false
+    t.index ["live_share_id"], name: "index_live_share_samples_on_live_share_id"
+  end
+
   create_table "live_shares", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.datetime "expires_at", null: false
@@ -129,6 +137,9 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.jsonb "route", default: [], null: false
     t.string "route_key", default: "", null: false
     t.string "write_key_digest"
+    t.bigint "samples_from"
+    t.bigint "samples_at"
+    t.integer "samples_count", default: 0, null: false
     t.index ["token"], name: "index_live_shares_on_token", unique: true
     t.index ["user_id"], name: "index_live_shares_on_user_id", unique: true
   end
@@ -422,6 +433,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
   add_foreign_key "friendships", "users", column: "addressee_id"
   add_foreign_key "friendships", "users", column: "requester_id"
   add_foreign_key "imported_activities", "users"
+  add_foreign_key "live_share_samples", "live_shares", on_delete: :cascade
   add_foreign_key "live_shares", "users"
   add_foreign_key "named_segments", "users"
   add_foreign_key "opened_routes", "routes"

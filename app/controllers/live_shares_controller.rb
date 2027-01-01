@@ -9,11 +9,11 @@ class LiveSharesController < ApplicationController
   before_action :no_store
   # Le flux public ne rend qu'une position : on n'ouvre pas de session (pas de Set-Cookie
   # sur une réponse que rien ne doit mettre en cache, et rien à y lier).
-  before_action :skip_session, only: %i[feed push history finish]
+  before_action :skip_session, only: %i[feed push history finish samples clear_samples sample_feed]
   # Pas de session ici : la clé du partage, en en-tête, fait foi. Un site tiers ne la
   # connaît pas, le jeton CSRF n'aurait rien à protéger.
-  skip_forgery_protection only: %i[push history finish]
-  before_action :require_write_key!, only: %i[push history finish]
+  skip_forgery_protection only: %i[push history finish samples clear_samples]
+  before_action :require_write_key!, only: %i[push history finish samples clear_samples]
 
   # GET /api/live_share — l'état du partage du compte (ou { active: false }).
   def show
@@ -41,6 +41,21 @@ class LiveSharesController < ApplicationController
     return render json: { active: false }, status: :gone unless @share.live?
 
     @share.prepend_trail!(params[:points])
+    head :no_content
+  end
+
+  # POST /api/live/:token/samples { points: [...], reset? } — mesures des capteurs
+  # (format : LiveShare::SAMPLE_SIZE), envoyées seulement si l'appli les partage.
+  def samples
+    return render json: { active: false }, status: :gone unless @share.live?
+
+    @share.record_samples!(params[:points], reset: params[:reset] == true)
+    head :no_content
+  end
+
+  # DELETE /api/live/:token/samples — capteurs coupés : on efface ce qui a été reçu.
+  def clear_samples
+    @share.clear_samples! if @share.live?
     head :no_content
   end
 
@@ -85,6 +100,14 @@ class LiveSharesController < ApplicationController
     return render json: { error: "ended" }, status: :not_found unless share
 
     render json: share.public_json(known_route: params[:route])
+  end
+
+  # GET /api/live/:token/samples?since=<epoch>
+  def sample_feed
+    share = LiveShare.find_live(params[:token])
+    return render json: { error: "ended" }, status: :not_found unless share
+
+    render json: share.samples_since(params[:since].to_i)
   end
 
   private

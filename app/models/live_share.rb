@@ -6,9 +6,12 @@
 # - arrêtable à tout moment, et expire seul après IDLE_TTL sans nouvelles (appli tuée,
 #   téléphone éteint) : tant qu'elle en donne, le lien reste valable, sans durée maximale ;
 # - ne garde que la dernière position, le trajet de la sortie et l'itinéraire suivi (un
-#   seul partage par compte, écrasé au suivant : aucun historique).
+#   seul partage par compte, écrasé au suivant : aucun historique) ;
+# - les mesures des capteurs (cardio, puissance…) ne partent que si l'appli le demande, et
+#   sont effacées dès qu'on les coupe, qu'on arrête ou qu'on redémarre le partage.
 class LiveShare < ApplicationRecord
   belongs_to :user
+  has_many :samples, class_name: "LiveShareSample", dependent: :delete_all
 
   # Large exprès : une zone sans réseau ne doit pas tuer le lien. L'arrêt normal est
   # explicite (bouton, fermeture de l'appli) ; ceci n'est que le filet.
@@ -20,6 +23,13 @@ class LiveShare < ApplicationRecord
   TRAIL_MIN_STEP_M = 40
   # Au-delà, la dernière position est trop vieille pour être montrée comme « en direct ».
   STALE_AFTER = 30.minutes
+  # Une mesure : [epoch, lat, lng, altitude, distance_m, vitesse_mps, cardio, puissance, cadence].
+  SAMPLE_SIZE = 9
+  # Au plus par envoi, et par partage (~14 h à une mesure par seconde).
+  SAMPLE_BATCH_MAX = 2000
+  SAMPLES_MAX = 50_000
+  # Au plus par lecture : le lecteur redemande la suite.
+  SAMPLE_PAGE = 5000
 
   validates :token, presence: true, uniqueness: true
 
@@ -48,6 +58,9 @@ class LiveShare < ApplicationRecord
   # Démarre (ou redémarre) le partage de `user` : jeton neuf, traînée vide.
   def self.start_for!(user)
     share = find_or_initialize_by(user: user)
+    share.clear_samples! if share.persisted?
+    # Les partages expirés sans avoir été arrêtés gardent leurs mesures : on passe les effacer.
+    LiveShareSample.where(live_share_id: where(expires_at: ...Time.current).select(:id)).delete_all
     now = Time.current
     share.assign_attributes(
       token: SecureRandom.urlsafe_base64(18),
@@ -68,7 +81,54 @@ class LiveShare < ApplicationRecord
   end
 
   def stop!
-    update!(stopped_at: Time.current)
+    transaction do
+      clear_samples!
+      update!(stopped_at: Time.current)
+    end
+  end
+
+  # Range un lot de mesures. Les instants déjà reçus sont ignorés : un envoi rejoué après une
+  # coupure est sans effet. `reset` repart de zéro (nouvelle sortie, capteurs réactivés).
+  def record_samples!(points, reset: false)
+    with_lock do
+      clear_samples! if reset
+      last = samples_at
+      rows = Array(points).first(SAMPLE_BATCH_MAX).filter_map do |point|
+        row = sample_row(point)
+        next unless row && (last.nil? || row[0] > last)
+
+        last = row[0]
+        row
+      end
+      rows = rows.first([SAMPLES_MAX - samples_count, 0].max)
+      if rows.any?
+        samples.create!(first_at: rows.first[0], last_at: rows.last[0], points: rows)
+        self.samples_from ||= rows.first[0]
+        self.samples_at = rows.last[0]
+        self.samples_count += rows.size
+      end
+      self.expires_at = Time.current + IDLE_TTL
+      save!
+    end
+  end
+
+  def clear_samples!
+    samples.delete_all
+    update!(samples_from: nil, samples_at: nil, samples_count: 0)
+  end
+
+  # Les mesures postérieures à `since` (epoch), par lots entiers jusqu'à SAMPLE_PAGE.
+  def samples_since(since)
+    rows = []
+    more = false
+    samples.where("last_at > ?", since).order(:first_at).each do |chunk|
+      if rows.size >= SAMPLE_PAGE
+        more = true
+        break
+      end
+      rows.concat(chunk.points.select { |row| row[0] > since })
+    end
+    { from: samples_from, points: rows, more: more }
   end
 
   def stale?
@@ -135,6 +195,8 @@ class LiveShare < ApplicationRecord
       fix_at: fix_at&.iso8601, stale: stale?,
       trail: trail.map { |lng_, lat_, _t| [lng_, lat_] },
       expires_at: expires_at.iso8601,
+      # Nuls tant que les capteurs ne sont pas partagés ; `from` change quand ils repartent de zéro.
+      samples_from: samples_from, samples_at: samples_at,
     }
     # Le tracé est lourd et ne bouge guère : seulement quand le lecteur n'a pas celui-là.
     json[:route] = route unless known_route == route_key
@@ -153,6 +215,20 @@ class LiveShare < ApplicationRecord
   def compact(points)
     points = points.each_slice(2).map(&:first) | [points.last] while points.size > TRAIL_MAX
     points
+  end
+
+  def sample_row(point)
+    return unless point.is_a?(Array) && point.size == SAMPLE_SIZE
+
+    row = point.map do |value|
+      number = Float(value, exception: false) unless value.nil?
+      number if number&.finite?
+    end
+    return unless row[0]&.positive?
+
+    row[0] = row[0].to_i
+    row[1] = row[2] = nil unless row[1]&.between?(-90, 90) && row[2]&.between?(-180, 180)
+    row
   end
 
   # Points reçus d'un client : on écarte ce qui n'est pas une coordonnée.

@@ -299,6 +299,10 @@
 .wp-tooltip-group-chevron { width: 10px; font-size: 0.6rem; text-align: center; transition: transform 0.12s; }
 .wp-tooltip-group[open] > .wp-tooltip-group-summary .wp-tooltip-group-chevron { transform: rotate(90deg); }
 .wp-tooltip-group-body { display: flex; flex-direction: column; gap: 2px; }
+/* `width: 0` + `min-width: 100%` : une adresse longue passe à la ligne sans élargir l'infobulle. */
+.wp-tooltip-address { white-space: normal; text-align: left; }
+.wp-tooltip-address span { flex: 1 1 auto; width: 0; }
+.wp-tooltip-address:disabled { cursor: default; color: var(--bs-secondary-color); }
 .wp-tooltip-coords-row { display: flex; gap: 0.25rem; }
 .wp-tooltip-coords-row .wp-tooltip-action { width: auto; flex: 1 1 0; min-width: 0; gap: 0.4rem; padding-right: 0.45rem; }
 /* Popup de choix d'insertion (tracé qui repasse plusieurs fois au même endroit) : bouton

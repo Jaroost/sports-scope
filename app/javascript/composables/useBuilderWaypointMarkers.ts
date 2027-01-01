@@ -6,6 +6,7 @@ import { streetViewUrl } from '../streetView'
 import { type LngLat } from '../routeHelpers'
 import { mergeOverlappingMarkers, MARKER_SCALE_VAR } from '../mapMarkerGroup'
 import { googleMapsUrl, osmEditUrl, osmUrl } from '../placePopup'
+import { reverseGeocode } from './usePlaceSearch'
 
 // Marqueurs des points d'étape : bulles, amas, glisser et reroutage en direct.
 interface Ctx {
@@ -60,6 +61,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
       const el = waypointMarkers[idx].getElement()
       el.classList.add('wp-marker--selected')
       el.style.zIndex = '9999'
+      loadAddress(el)
     }
     // Le point sélectionné doit rester visible : il prend la tête de son amas.
     regroupWaypointMarkers()
@@ -247,6 +249,29 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
     </details>`
   }
 
+  // Adresse du point, demandée à Nominatim seulement quand on la regarde (point ouvert et
+  // section « Autres » dépliée) : les marqueurs sont reconstruits à chaque retouche du tracé.
+  const addresses = new Map<string, Promise<string | null>>()
+
+  async function loadAddress(el: HTMLElement) {
+    if (!el.classList.contains('wp-marker--selected')) return
+    const btn = el.querySelector<HTMLButtonElement>('.wp-tooltip-address')
+    const section = btn?.closest('details')
+    if (!btn || !section?.open || btn.dataset.coord) return
+    const key = btn.dataset.at!
+    const [lat, lng] = key.split(',').map(Number)
+    let pending = addresses.get(key)
+    if (!pending) {
+      pending = reverseGeocode(lat, lng)
+      addresses.set(key, pending)
+    }
+    const address = await pending
+    // Un échec ne reste pas en mémoire : la prochaine ouverture réessaie.
+    if (!address) addresses.delete(key)
+    btn.querySelector('span')!.textContent = address ?? t('routes.address_unavailable')
+    if (address) { btn.dataset.coord = address; btn.disabled = false }
+  }
+
   function refreshWaypointMarkers() {
     if (!ctx._maplibregl || !ctx.mapInstance) return
     waypointMarkers.forEach((m) => m.remove()); waypointMarkers.length = 0
@@ -352,6 +377,11 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
         </button>
       </div>`
 
+      const addressRow = `<button type="button" class="wp-tooltip-action wp-tooltip-action--copy wp-tooltip-address" data-at="${w.lat.toFixed(6)},${w.lng.toFixed(6)}" title="${t('routes.copy_address')}" disabled>
+        <i class="fa-regular fa-copy" aria-hidden="true"></i>
+        <span>${t('routes.address_loading')}</span>
+      </button>`
+
       // Groupe « Courant » : les actions les plus fréquentes, ouvert par défaut. Le demi-tour
       // assumé n'y est pas — il se gère dans l'alerte de virages suspects (cf. RouteBuilder.vue).
       const commonBody = `
@@ -366,6 +396,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
         ${ro || endsLocked ? '' : setStartBtn + setFinishBtn + reverseBtn}
         ${komootBtn}
         ${osmEditBtn}
+        ${addressRow}
         ${coordsRow}`
 
       el.innerHTML = `
@@ -394,7 +425,7 @@ export function useBuilderWaypointMarkers(ctx: Ctx) {
         d.addEventListener('toggle', () => {
           const key = (d as HTMLElement).dataset.section
           if (!key) return
-          if ((d as HTMLDetailsElement).open) wpOpenSections.add(key)
+          if ((d as HTMLDetailsElement).open) { wpOpenSections.add(key); loadAddress(el) }
           else wpOpenSections.delete(key)
         })
       })

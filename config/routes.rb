@@ -75,11 +75,13 @@ Rails.application.routes.draw do
   get "/api/live/:token", to: "live_shares#feed", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
   # L'appli compagnon écrit avec la clé du partage, sans session.
   post "/api/live/:token/position", to: "live_shares#push", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
+  post "/api/live/:token/trail", to: "live_shares#history", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
   delete "/api/live/:token", to: "live_shares#finish", constraints: { token: /[A-Za-z0-9_-]{16,64}/ }
   get "/api/live_share", to: "live_shares#show"
   post "/api/live_share", to: "live_shares#create"
   delete "/api/live_share", to: "live_shares#destroy"
   post "/api/live_share/position", to: "live_shares#position"
+  post "/api/live_share/route", to: "live_shares#route"
 
   # Masque des forêts (soleil / ombre des itinéraires). Sans préfixe de langue : des
   # tuiles, lues à URL fixe par le front (cf. ForestTilesController).

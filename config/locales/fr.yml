@@ -3710,6 +3710,8 @@ fr:
     hours_ago: "Il y a %{count} h"
     stale_hint: "Pas de nouvelle position depuis un moment (zone sans réseau, pause ou batterie ?). La dernière connue reste affichée."
     recenter: "Recentrer"
+    legend_trail: "Trajet parcouru"
+    legend_route: "Itinéraire prévu"
     ended_title: "Partage terminé"
     ended_hint: "Ce lien ne partage plus de position : le partage a été arrêté, a expiré, ou le lien est inexact."
     error_title: "Impossible de charger la position"

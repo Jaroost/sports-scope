@@ -44,6 +44,37 @@ class LiveSharesTest < ActionDispatch::IntegrationTest
     assert @share.reload.live?
   end
 
+  test "le trajet déjà fait se place avant la traînée, une seule fois" do
+    push({ lat: 46.99, lng: 6.93, at: Time.current.to_i })
+    before = 1.hour.ago.to_i
+    2.times do
+      post "/api/live/#{@share.token}/trail", as: :json, headers: { "X-Live-Key" => @key },
+           params: { points: [[6.90, 46.98, before], [6.91, 46.985, before + 60], ["x", 1, before]] }
+      assert_response :no_content
+    end
+    assert_equal [6.9, 6.91, 6.93], @share.reload.trail.map(&:first)
+  end
+
+  test "une longue traînée garde son départ" do
+    old = 1.day.ago.to_i
+    @share.prepend_trail!(Array.new(LiveShare::TRAIL_MAX + 500) { |i| [6.0 + i * 0.001, 46.0, old + i] })
+    trail = @share.reload.trail
+    assert_operator trail.size, :<=, LiveShare::TRAIL_MAX
+    assert_equal old, trail.first.last
+    assert_equal old + LiveShare::TRAIL_MAX + 499, trail.last.last
+  end
+
+  test "le flux ne rend l'itinéraire qu'à qui ne l'a pas" do
+    @share.follow_route!([[6.9, 46.9], [7.0, 47.0]], "k1")
+    get "/api/live/#{@share.token}"
+    assert_equal [[6.9, 46.9], [7.0, 47.0]], response.parsed_body["route"]
+    get "/api/live/#{@share.token}?route=k1"
+    assert_not response.parsed_body.key?("route")
+    @share.follow_route!([], "k2")
+    get "/api/live/#{@share.token}?route=k1"
+    assert_equal [], response.parsed_body["route"]
+  end
+
   test "l'arrêt avec la clé coupe le flux public" do
     delete "/api/live/#{@share.token}", headers: { "X-Live-Key" => @key }
     assert_response :success

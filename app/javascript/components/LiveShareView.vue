@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { t } from '../i18n'
-import { mapStyleFor } from '../mapStyles'
+import { mapStyleFor, MAP_STYLES } from '../mapStyles'
+import MapStyleDropdown from './MapStyleDropdown.vue'
 
 // Page publique d'un partage de position en direct (LiveSharesController#page). Aucun compte :
 // le jeton du lien est le seul secret. Sondage du flux JSON toutes les POLL_MS ; un 404 veut
@@ -18,15 +19,31 @@ interface Feed {
   fix_at: string | null
   stale: boolean
   trail: [number, number][]
+  route_key: string
+  // Absent quand on a déjà ce tracé (`?route=<route_key>`).
+  route?: [number, number][]
   expires_at: string
 }
 
 const POLL_MS = 10_000
+// Fond choisi par le lecteur : pas de compte ici, on le retient dans son navigateur.
+const STYLE_KEY = 'sportsScope.liveMapStyle'
+
+function storedStyle(): string {
+  try {
+    const id = localStorage.getItem(STYLE_KEY)
+    if (id && MAP_STYLES.some((s) => s.id === id)) return id
+  } catch {
+    // Stockage refusé (navigation privée) : le fond par défaut.
+  }
+  return 'cyclosm'
+}
 
 const mapEl = useTemplateRef<HTMLDivElement>('mapEl')
 const feed = ref<Feed | null>(null)
 const status = ref<'loading' | 'live' | 'ended' | 'error'>('loading')
 const following = ref(true)
+const mapStyleId = ref(storedStyle())
 // Rafraîchit « il y a X min » entre deux sondages.
 const now = ref(Date.now())
 
@@ -34,8 +51,11 @@ let map: any = null
 let marker: any = null
 let timer: ReturnType<typeof setInterval> | null = null
 let tick: ReturnType<typeof setInterval> | null = null
-let mapReady = false
 let fittedOnce = false
+// L'itinéraire suivi, gardé hors du flux : il n'y revient que lorsqu'il change.
+let routeKey = ''
+let route: [number, number][] = []
+const hasRoute = ref(false)
 
 const hasFix = computed(() => feed.value?.lat != null && feed.value?.lng != null)
 
@@ -52,12 +72,18 @@ const ageLabel = computed(() => {
 async function poll() {
   try {
     // `omit` : pas de cookie, pas de session — le flux est public.
-    const res = await fetch(`/api/live/${encodeURIComponent(props.token)}`, {
+    const res = await fetch(`/api/live/${encodeURIComponent(props.token)}?route=${encodeURIComponent(routeKey)}`, {
       credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     })
     if (res.status === 404) { status.value = 'ended'; stopPolling(); return }
     if (!res.ok) { status.value = status.value === 'live' ? 'live' : 'error'; return }
     feed.value = (await res.json()) as Feed
+    if (feed.value.route) {
+      route = feed.value.route
+      routeKey = feed.value.route_key
+      hasRoute.value = route.length >= 2
+      drawRoute()
+    }
     status.value = 'live'
     draw()
   } catch {
@@ -72,7 +98,7 @@ function stopPolling() {
 
 function draw() {
   const f = feed.value
-  if (!map || !mapReady || !f || f.lat == null || f.lng == null) return
+  if (!map || !f || f.lat == null || f.lng == null) return
   const pos: [number, number] = [f.lng, f.lat]
 
   const src = map.getSource('trail')
@@ -96,6 +122,44 @@ function draw() {
   }
 }
 
+function line(coordinates: [number, number][]) {
+  return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }
+}
+
+function drawRoute() {
+  map?.getSource('route')?.setData(route.length >= 2 ? line(route) : { type: 'FeatureCollection', features: [] })
+}
+
+// Sources et couches des tracés : `setStyle` les emporte, il faut les reposer à chaque fond.
+// Le marqueur, élément DOM, survit au changement.
+function installTrail() {
+  if (map.getSource('trail')) return
+  // L'itinéraire d'abord, dessous : le trajet parcouru le recouvre à mesure.
+  map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  map.addLayer({
+    id: 'route-line', type: 'line', source: 'route',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#f97316', 'line-width': 7, 'line-opacity': 0.75 },
+  })
+  map.addSource('trail', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  map.addLayer({
+    id: 'trail-line', type: 'line', source: 'trail',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#0d6efd', 'line-width': 4, 'line-opacity': 0.9 },
+  })
+  drawRoute()
+  draw()
+}
+
+function setMapStyle(id: string) {
+  if (id === mapStyleId.value) return
+  mapStyleId.value = id
+  try { localStorage.setItem(STYLE_KEY, id) } catch { /* le choix vaudra pour cette visite */ }
+  if (!map) return
+  map.setStyle(mapStyleFor(id) as any, { diff: false })
+  map.once('style.load', installTrail)
+}
+
 function recenter() {
   following.value = true
   const f = feed.value
@@ -108,31 +172,21 @@ onMounted(async () => {
   if (!mapEl.value) return
   map = new maplibregl.Map({
     container: mapEl.value,
-    style: mapStyleFor('cyclosm') as any,
+    style: mapStyleFor(mapStyleId.value) as any,
     center: [8.2, 46.8],
     zoom: 6,
     attributionControl: { compact: true },
     // Le jeton est dans l'URL de la page : jamais en `Referer` vers les serveurs de tuiles.
     transformRequest: (url: string) => ({ url, referrerPolicy: 'no-referrer' } as any),
   })
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
   const el = document.createElement('div')
   el.className = 'live-marker'
   marker = new maplibregl.Marker({ element: el })
 
-  map.on('load', () => {
-    map.addSource('trail', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-    map.addLayer({
-      id: 'trail-line', type: 'line', source: 'trail',
-      layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#0d6efd', 'line-width': 5, 'line-opacity': 0.8 },
-    })
-    marker.setLngLat([8.2, 46.8]).addTo(map)
-    marker.getElement().style.display = 'none'
-    mapReady = true
-    draw()
-  })
+  marker.setLngLat([8.2, 46.8]).addTo(map)
+  el.style.display = 'none'
+  map.on('load', installTrail)
   // Un geste de l'utilisateur détache le suivi (le bouton « Recentrer » le rend).
   map.on('dragstart', () => { following.value = false })
 
@@ -152,29 +206,36 @@ onBeforeUnmount(() => {
   <div class="live-share">
     <div ref="mapEl" class="live-map"></div>
 
-    <div class="live-card shadow">
-      <template v-if="status === 'loading'">
-        <span class="text-secondary">{{ t('live_share.loading') }}</span>
-      </template>
-      <template v-else-if="status === 'ended'">
-        <strong>{{ t('live_share.ended_title') }}</strong>
-        <div class="text-secondary small">{{ t('live_share.ended_hint') }}</div>
-      </template>
-      <template v-else-if="status === 'error'">
-        <strong>{{ t('live_share.error_title') }}</strong>
-        <div class="text-secondary small">{{ t('live_share.error_hint') }}</div>
-      </template>
-      <template v-else>
-        <div class="d-flex align-items-center gap-2">
-          <span class="live-dot" :class="{ 'live-dot-stale': feed?.stale || !hasFix }"></span>
-          <strong>{{ feed?.name ? t('live_share.title_named', { name: feed.name }) : t('live_share.title') }}</strong>
-        </div>
-        <div v-if="!hasFix" class="text-secondary small">{{ t('live_share.waiting_fix') }}</div>
-        <div v-else class="small" :class="feed?.stale ? 'text-warning-emphasis' : 'text-secondary'">
-          {{ ageLabel }}<template v-if="feed?.speed_kmh != null && !feed?.stale"> · {{ Math.round(feed.speed_kmh) }} km/h</template>
-        </div>
-        <div v-if="feed?.stale && hasFix" class="small text-warning-emphasis">{{ t('live_share.stale_hint') }}</div>
-      </template>
+    <div class="live-top">
+      <div class="live-card shadow">
+        <template v-if="status === 'loading'">
+          <span class="text-secondary">{{ t('live_share.loading') }}</span>
+        </template>
+        <template v-else-if="status === 'ended'">
+          <strong>{{ t('live_share.ended_title') }}</strong>
+          <div class="text-secondary small">{{ t('live_share.ended_hint') }}</div>
+        </template>
+        <template v-else-if="status === 'error'">
+          <strong>{{ t('live_share.error_title') }}</strong>
+          <div class="text-secondary small">{{ t('live_share.error_hint') }}</div>
+        </template>
+        <template v-else>
+          <div class="d-flex align-items-center gap-2">
+            <span class="live-dot" :class="{ 'live-dot-stale': feed?.stale || !hasFix }"></span>
+            <strong>{{ feed?.name ? t('live_share.title_named', { name: feed.name }) : t('live_share.title') }}</strong>
+          </div>
+          <div v-if="!hasFix" class="text-secondary small">{{ t('live_share.waiting_fix') }}</div>
+          <div v-else class="small" :class="feed?.stale ? 'text-warning-emphasis' : 'text-secondary'">
+            {{ ageLabel }}<template v-if="feed?.speed_kmh != null && !feed?.stale"> · {{ Math.round(feed.speed_kmh) }} km/h</template>
+          </div>
+          <div v-if="feed?.stale && hasFix" class="small text-warning-emphasis">{{ t('live_share.stale_hint') }}</div>
+          <div class="d-flex flex-wrap column-gap-3 small text-secondary">
+            <span><span class="live-key live-key-trail"></span>{{ t('live_share.legend_trail') }}</span>
+            <span v-if="hasRoute"><span class="live-key live-key-route"></span>{{ t('live_share.legend_route') }}</span>
+          </div>
+        </template>
+      </div>
+      <MapStyleDropdown :model-value="mapStyleId" @update:model-value="setMapStyle" />
     </div>
 
     <button v-if="status === 'live' && hasFix && !following" type="button" class="btn btn-light shadow live-recenter" @click="recenter">
@@ -186,11 +247,20 @@ onBeforeUnmount(() => {
 <style scoped>
 .live-share { position: relative; height: 100dvh; }
 .live-map { position: absolute; inset: 0; }
+.live-top {
+  position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 3;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  /* La colonne ne doit pas prendre les gestes destinés à la carte à côté du bouton. */
+  pointer-events: none;
+}
+.live-top > * { pointer-events: auto; }
 .live-card {
-  position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top));
-  max-width: 420px; padding: 10px 14px; border-radius: 12px;
+  align-self: stretch; max-width: 420px; padding: 10px 14px; border-radius: 12px;
   background: rgba(var(--bs-body-bg-rgb), 0.94); color: var(--bs-body-color);
 }
+.live-key { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.live-key-trail { background: #0d6efd; }
+.live-key-route { background: #f97316; }
 .live-recenter { position: absolute; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom)); }
 .live-dot { width: 10px; height: 10px; border-radius: 50%; background: #198754; box-shadow: 0 0 0 0 rgba(25, 135, 84, .6); animation: live-pulse 1.8s infinite; }
 .live-dot-stale { background: #ffc107; animation: none; }

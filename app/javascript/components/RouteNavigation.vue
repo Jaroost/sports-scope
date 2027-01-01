@@ -1457,6 +1457,7 @@ async function loadSharedRouteData(token: string) {
 // le reroutage (applyReroute), qui remplacent tous deux la géométrie entière.
 function rebuildRouteState(newGeometry: Coord[], hints: VoiceHint[]) {
   geometry = newGeometry
+  liveShare.setRoute(geometry)
   rawHints = hints
   offlineCoords.value = geometry.map(([lng, lat]) => [lng, lat])
   alts = geometry.map((c) => c[2] ?? null)
@@ -1804,6 +1805,7 @@ function unloadRoute() {
   clearNavSession()
   void syncOfflineState()
   geometry = []
+  liveShare.setRoute(geometry)
   displayLine = []
   displayWScale = []
   alts = []

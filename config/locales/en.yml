@@ -3710,6 +3710,8 @@ en:
     hours_ago: "%{count} h ago"
     stale_hint: "No new position for a while (no signal, a break, or low battery?). The last known one stays on screen."
     recenter: "Re-center"
+    legend_trail: "Ridden so far"
+    legend_route: "Planned route"
     ended_title: "Sharing ended"
     ended_hint: "This link no longer shares a location: sharing was stopped, has expired, or the link is wrong."
     error_title: "Couldn't load the location"

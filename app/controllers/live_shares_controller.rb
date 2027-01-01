@@ -5,15 +5,15 @@
 #   clé du partage (`push`, `finish`) : sans cookie, donc aussi sans carte et en arrière-plan ;
 # - n'importe qui avec le lien lit la page (`page`) et son flux JSON (`feed`), sans compte.
 class LiveSharesController < ApplicationController
-  before_action :require_login!, only: %i[show create destroy position]
+  before_action :require_login!, only: %i[show create destroy position route]
   before_action :no_store
   # Le flux public ne rend qu'une position : on n'ouvre pas de session (pas de Set-Cookie
   # sur une réponse que rien ne doit mettre en cache, et rien à y lier).
-  before_action :skip_session, only: %i[feed push finish]
+  before_action :skip_session, only: %i[feed push history finish]
   # Pas de session ici : la clé du partage, en en-tête, fait foi. Un site tiers ne la
   # connaît pas, le jeton CSRF n'aurait rien à protéger.
-  skip_forgery_protection only: %i[push finish]
-  before_action :require_write_key!, only: %i[push finish]
+  skip_forgery_protection only: %i[push history finish]
+  before_action :require_write_key!, only: %i[push history finish]
 
   # GET /api/live_share — l'état du partage du compte (ou { active: false }).
   def show
@@ -36,6 +36,14 @@ class LiveSharesController < ApplicationController
     record_position(@share)
   end
 
+  # POST /api/live/:token/trail { points: [[lng, lat, epoch], …] } — le trajet déjà fait.
+  def history
+    return render json: { active: false }, status: :gone unless @share.live?
+
+    @share.prepend_trail!(params[:points])
+    head :no_content
+  end
+
   # DELETE /api/live/:token
   def finish
     @share.stop! if @share.live?
@@ -56,6 +64,15 @@ class LiveSharesController < ApplicationController
     record_position(share)
   end
 
+  # POST /api/live_share/route { key, route: [[lng, lat], …] } — l'itinéraire suivi.
+  def route
+    share = current_user.live_share
+    return render json: { active: false }, status: :gone unless share&.live?
+
+    share.follow_route!(params[:route], params[:key])
+    head :no_content
+  end
+
   # GET /live/:token — la page publique (carte). Toujours 200 : un jeton inconnu et un
   # partage terminé se ressemblent, la page le dit via le flux.
   def page
@@ -67,7 +84,7 @@ class LiveSharesController < ApplicationController
     share = LiveShare.find_live(params[:token])
     return render json: { error: "ended" }, status: :not_found unless share
 
-    render json: share.public_json
+    render json: share.public_json(known_route: params[:route])
   end
 
   private
@@ -103,6 +120,6 @@ class LiveSharesController < ApplicationController
     return { active: false } unless share&.live?
 
     { active: true, url: live_share_page_url(token: share.token), expires_at: share.expires_at.iso8601,
-      last_fix_at: share.fix_at&.iso8601 }
+      last_fix_at: share.fix_at&.iso8601, route_key: share.route_key }
   end
 end

@@ -119,7 +119,7 @@ function sharedForecast(url: string): Promise<Series[] | null> {
   forecasts.set(url, { at: Date.now(), promise })
   // Un échec ne reste pas en mémoire : le prochain essai refait la requête.
   promise.then((r) => { if (!r) forecasts.delete(url) })
-  if (forecasts.size > 8) forecasts.delete(forecasts.keys().next().value as string)
+  if (forecasts.size > 32) forecasts.delete(forecasts.keys().next().value as string)
   return promise
 }
 

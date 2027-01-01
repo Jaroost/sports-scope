@@ -15,6 +15,7 @@ import {
   addDays, dayStartsIdx, daysBetween, departures, earliestDate, isoDay, moveDay, parseDay, splitAt, stageCuts, withDates,
   DEFAULT_START, type Stage as DayStage,
 } from '../trip'
+import type { Effort } from '../climbPlan'
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ close: []; 'need-places': []; changed: [] }>()
@@ -85,6 +86,7 @@ function setStage(i: number, patch: Partial<DayStage>) {
     const stage = { ...w.stage, ...patch }
     if (!stage.title) delete stage.title
     if (!stage.time) delete stage.time
+    if (!stage.effort) delete stage.effort
     return { ...w, stage }
   }))
 }
@@ -178,6 +180,9 @@ function download(segment: Stage, i: number) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const arrival = (i: number, durationS: number) =>
+  new Date(departureTimes.value[i].valueOf() + durationS * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
 const dateLabel = (iso: string) => parseDay(iso).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
 </script>
 
@@ -215,12 +220,15 @@ const dateLabel = (iso: string) => parseDay(iso).toLocaleDateString([], { weekda
           @dragover.prevent @drop.prevent="onDrop($event, c.iso)" @click="onCell(c)">
           <span class="trip-cell-number">{{ c.number }}</span>
           <span v-if="c.day >= 0" class="trip-chip">{{ t('routes.trip.day_short', { day: c.day + 1 }) }}</span>
+          <DepartureWeather v-if="c.day >= 0 && days[c.day]?.point" compact reliability
+            :point="days[c.day].point" :when="departureTimes[c.day]" />
           <span v-else-if="c.rest" class="small text-muted">{{ t('routes.trip.rest') }}</span>
         </button>
       </div>
       <p class="small mb-2" :class="refused ? 'text-danger' : 'text-muted'">
         {{ refused ? t('routes.trip.error_dates') : t('routes.trip.calendar_hint') }}
       </p>
+      <p v-if="dates.some(Boolean)" class="small text-muted mb-2">{{ t('routes.trip.weather_hint') }}</p>
 
       <ul class="list-group">
         <template v-for="(d, i) in days" :key="d.stage.key">
@@ -247,12 +255,20 @@ const dateLabel = (iso: string) => parseDay(iso).toLocaleDateString([], { weekda
                 @change="($event.target as HTMLInputElement).value && place(i, ($event.target as HTMLInputElement).value)" />
               <input type="time" class="form-control form-control-sm w-auto" :value="d.stage.time ?? DEFAULT_START"
                 :aria-label="t('routes.sun.departure')" @change="setStage(i, { time: ($event.target as HTMLInputElement).value })" />
-              <DepartureWeather v-if="d.stage.date && d.point" detailed :point="d.point" :when="departureTimes[i]" />
+              <select class="form-select form-select-sm w-auto" :value="d.stage.effort ?? ''" :aria-label="t('routes.trip.effort')"
+                :title="t('routes.trip.effort_hint')"
+                @change="setStage(i, { effort: (($event.target as HTMLSelectElement).value || undefined) as Effort | undefined })">
+                <option value="">{{ t('routes.trip.effort_usual') }}</option>
+                <option value="easy">{{ t('routes.trip.effort_easy') }}</option>
+                <option value="hard">{{ t('routes.trip.effort_hard') }}</option>
+              </select>
+              <DepartureWeather v-if="d.stage.date && d.point" detailed reliability :point="d.point" :when="departureTimes[i]" />
             </div>
             <template v-if="d.segment">
               <div class="small mt-1">
                 {{ formatDistanceShort(d.segment.toM - d.segment.fromM) }} · +{{ Math.round(d.segment.gain) }} m ·
-                −{{ Math.round(d.segment.loss) }} m · {{ formatDuration(d.segment.durationS) }}
+                −{{ Math.round(d.segment.loss) }} m · {{ formatDuration(d.segment.durationS) }} ·
+                {{ t('routes.trip.arrival', { time: arrival(i, d.segment.durationS) }) }}
                 <span class="text-muted">{{ placeAt(d.segment.toM) }}</span>
               </div>
               <div class="d-flex gap-2 mt-1">

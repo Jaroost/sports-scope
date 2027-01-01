@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue'
-import { dayStartsIdx, departures, isTrip, normalizeStages, stageCuts, tripPassage } from '../trip'
+import { dayStartsIdx, departures, isTrip, normalizeStages, stageCuts, tripPassage, effortSeconds } from '../trip'
 import type { TripWaypoint } from '../trip'
 import { haversine, detectClimbs, attachClimbNames, CLIMB_NAME_ANCHOR_M, CLIMB_NAME_KM_TOLERANCE, computeGainLoss, buildDistancesM, formatDuration } from '../routeHelpers'
 import type { Coord, Climb, ClimbName, VoiceHint } from '../routeHelpers'
@@ -121,6 +121,7 @@ class RouteStore {
     return {
       cuts: stageCuts(wps, this.geometry.value),
       starts: departures(dayStartsIdx(wps).map((i) => wps[i].stage), new Date()),
+      efforts: dayStartsIdx(wps).map((i) => wps[i].stage?.effort),
     }
   })
 
@@ -133,8 +134,13 @@ class RouteStore {
   readonly ridingSeconds = computed(() => {
     const v = this.avgSpeedKmh.value
     if (!Number.isFinite(v) || v <= 0) return []
-    return passageSeconds(this.geometry.value, v, speedModelFor(this.sport.value))
+    const times = passageSeconds(this.geometry.value, v, speedModelFor(this.sport.value))
+    const days = this.tripDays.value
+    return days ? effortSeconds(times, days.cuts, days.efforts) : effortSeconds(times, [], [this.singleDayEffort.value])
   })
+
+  // Vue d'un jour : son effort. Valeur simple, pour ne pas tout recalculer à chaque point retouché.
+  private readonly singleDayEffort = computed(() => this.waypoints.value[0]?.stage?.effort)
 
   // Comme ridingSeconds, mais chaque jour d'un voyage repart à son heure de départ.
   readonly passageSeconds = computed(() => {

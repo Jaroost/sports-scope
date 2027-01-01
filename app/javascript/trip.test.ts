@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daySpans, carryStages, departures, moveDay, normalizeStages, reverseStages, splitAt, stageCuts, toggleStage, tripPassage, type TripWaypoint } from './trip'
+import { effortSeconds, daySpans, carryStages, departures, moveDay, normalizeStages, reverseStages, splitAt, stageCuts, toggleStage, tripPassage, type TripWaypoint } from './trip'
 import type { Coord } from './routeHelpers'
 
 const geom: Coord[] = Array.from({ length: 31 }, (_, i) => [7 + i * 0.001, 47, 500])
@@ -80,5 +80,13 @@ describe('daySpans', () => {
 
   it('ignore un jalon posé sur l’arrivée', () => {
     expect(daySpans([3], cum, geom)).toEqual([{ day: 0, fromKm: 0, toKm: 24, gain: 130 }])
+  })
+})
+
+describe('effortSeconds', () => {
+  it('ne corrige que les jours dont l’effort est réglé', () => {
+    const out = effortSeconds([0, 100, 200, 300], [1], [undefined, 'easy'])
+    expect(out[1]).toBe(100)
+    expect(out[3]).toBeCloseTo(100 + 200 / 0.9)
   })
 })

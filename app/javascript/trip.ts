@@ -4,12 +4,14 @@
 import { assignWaypointGeomIndices, waypointPosForVertex } from './routeInsert'
 import { haversine } from './routeHelpers'
 import type { Coord } from './routeHelpers'
+import type { Effort } from './climbPlan'
 
 export interface Stage {
   key: string
   date?: string // YYYY-MM-DD
   time?: string // HH:MM
   title?: string
+  effort?: Effort // absent : effort habituel
 }
 
 export interface TripWaypoint {
@@ -236,6 +238,26 @@ export function departures(stages: Array<Stage | undefined>, fallback: Date): Da
     d.setHours(h, m, 0, 0)
     return d
   })
+}
+
+/** Allure selon l'effort, rapportée à l'habituelle. Estimé, non calibré. */
+export const EFFORT_SPEED: Record<Effort, number> = { easy: 0.9, normal: 1, hard: 1.08 }
+
+/** Jour (rang) du sommet `i` : le sommet du jalon est l'arrivée de la veille. */
+export function dayOfVertex(i: number, cuts: number[]): number {
+  let day = 0
+  while (day < cuts.length && i > cuts[day]) day++
+  return day
+}
+
+/** Temps roulé corrigé de l'effort de chaque jour. */
+export function effortSeconds(riding: number[], cuts: number[], efforts: Array<Effort | undefined>): number[] {
+  if (efforts.every((e) => !e || e === 'normal')) return riding
+  const out = riding.slice(0, 1)
+  for (let i = 1; i < riding.length; i++) {
+    out.push(out[i - 1] + (riding[i] - riding[i - 1]) / EFFORT_SPEED[efforts[dayOfVertex(i, cuts)] ?? 'normal'])
+  }
+  return out
 }
 
 /** Temps de passage (s depuis le départ du jour 1) : chaque jour repart à son heure. */

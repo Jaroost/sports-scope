@@ -349,6 +349,7 @@ class RoutesController < ApplicationController
     stage["time"] = h["time"] if h["time"].to_s.match?(/\A([01]\d|2[0-3]):[0-5]\d\z/)
     title = h["title"].to_s.strip.first(MAX_NAME_LEN)
     stage["title"] = title if title.present?
+    stage["effort"] = h["effort"] if %w[easy hard].include?(h["effort"])
     stage
   end
 

@@ -15,6 +15,7 @@ import type {
   CompanionRouteProfile,
 } from './navHelpers'
 import { csrfToken } from './csrf'
+import { createSkiLive } from './skiLive'
 import {
   useTrainingPlan,
   athleteFromSummary,
@@ -258,6 +259,10 @@ export function companionLiveShare(state: { active: boolean; url: string | null;
 // demande que si son profil porte le bloc `sun_ahead` (`setSunAhead`, rejoué à
 // chaque `ready`). Faux tant qu'elle n'a rien dit — hors appli, rien ne se calcule.
 export const sunAheadEnabled = ref(false)
+
+const skiLive = createSkiLive((day) => {
+  channel()?.postMessage(JSON.stringify({ type: 'ski_day', ...day }))
+})
 
 // ─── POI : commandes venues de l'appli ───────────────────────────────────────
 //
@@ -564,6 +569,7 @@ export function installCompanionBridge(): void {
       setFreeClimbProfile(enabled: boolean): void
       setFreeClimbDetect(enabled: boolean): void
       setSunAhead(enabled: boolean): void
+      pushSkiSamples(rows: unknown, reset: boolean): void
       setLiveShare(on: boolean): void
       liveShareStatus(): void
       setMapControls(raw: unknown): void
@@ -666,6 +672,10 @@ export function installCompanionBridge(): void {
       } catch {
         // Idem.
       }
+    },
+    // Trace de la journée de ski, cumulée et analysée par le serveur (`skiLive.ts`).
+    pushSkiSamples(rows: unknown, reset: boolean) {
+      void skiLive.push(rows, reset === true)
     },
     // Seul `true` allume : le calcul est coûteux, éteint par défaut.
     setSunAhead(enabled: boolean) {

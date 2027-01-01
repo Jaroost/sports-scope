@@ -1303,6 +1303,12 @@ const METRIC_SAMPLES: Record<string, MetricSample> = {
   // signée — négative, le téléphone sera à plat avant l'arrivée.
   phone_autonomy: { value: '03:20', name: 'Autonomie du téléphone', unit: '', icon: 'fa-solid fa-battery-three-quarters' },
   battery_margin: { value: '+01:12', name: 'Marge batterie', unit: '', icon: 'fa-solid fa-battery-quarter' },
+  // Journée de ski, calculée par le site. Les attentes sont en minutes:secondes.
+  ski_runs: { value: '12', name: 'Descentes', unit: '', icon: 'fa-solid fa-person-skiing' },
+  ski_descent: { value: '4820', name: 'D− à ski', unit: 'm', icon: 'fa-solid fa-person-skiing' },
+  ski_wait_last: { value: '3:40', name: 'Dernière attente', unit: '', icon: 'fa-solid fa-person-skiing' },
+  ski_wait_total: { value: '28:15', name: 'Attente totale', unit: '', icon: 'fa-solid fa-person-skiing' },
+  ski_wait_avg: { value: '2:21', name: 'Attente moyenne', unit: '', icon: 'fa-solid fa-person-skiing' },
   // Réserve W′ en kJ, avec jauge dynamique 0 → W′₀ (voir
   // `DYNAMIC_GAUGE_METRICS`). `numeric` sert à situer le curseur de la
   // vignette.

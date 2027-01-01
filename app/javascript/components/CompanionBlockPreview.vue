@@ -1692,6 +1692,18 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
       <div class="cbp-line">Au soleil · sous les arbres dans 3,0 km</div>
     </div>
 
+    <!-- Répartition des pistes (ski) : D− par couleur. Valeurs inventées ici. -->
+    <div v-else-if="block.kind === 'ski_pistes'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Pistes</div>
+      <div class="cbp-sunbar">
+        <span style="flex: 35; background: #0d6efd"></span>
+        <span style="flex: 45; background: #dc3545"></span>
+        <span style="flex: 12; background: #212529"></span>
+        <span style="flex: 8; background: #8a94a6"></span>
+      </div>
+      <div class="cbp-line">Bleue 35 % · Rouge 45 % · Noire 12 %</div>
+    </div>
+
     <!-- Profil du col ---------------------------------------------------
          Le graphique gradué complet du col en cours (D+ restant, pente
          colorée, curseur de progression) — même dessin que la carte de col

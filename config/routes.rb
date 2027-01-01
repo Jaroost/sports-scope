@@ -178,6 +178,9 @@ Rails.application.routes.draw do
   # (cf. TrainingBudgetsController).
   patch "/api/training_budget", to: "training_budgets#update"
 
+  # Chiffres de ski de la journée en cours, pour l'appli compagnon (cf. SkiLiveController).
+  post "/api/ski_live", to: "ski_live#create"
+
   # Seuils physiologiques de l'athlète (FTP manuelle, poids — JSON pour Vue)
   patch "/api/athlete", to: "profiles#update_athlete"
 

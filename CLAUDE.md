@@ -438,6 +438,15 @@ les pistes parcourues (`domain` : même nom à moins de 3 km = même piste).
 Pistes et remontées : `ski.sh` (`pistes_network`, `ski_ways.py`) → table `ski_ways` de la base
 `osm`. Image `poi-sync` à rebuilder après une modification de ces scripts.
 
+### Journée en cours sur le tableau de bord (appli compagnon)
+
+Mesures `ski_runs`, `ski_descent`, `ski_wait_last|total|avg` et composant `ski_pistes` (D− par
+couleur). L'appli (`lib/ride/ski_day.dart`) pousse chaque minute les points nouveaux à la page
+de navigation (`pushSkiSamples`, un point / 2 s), `skiLive.ts` cumule la trace et la poste
+gzippée à `POST /api/ski_live` (`SkiLive`, même `SkiAnalysis`, sans rien enregistrer), puis renvoie
+le message `ski_day`. Donc **carte dans le profil et réseau requis** ; sans réseau le dernier
+résultat reste. L'attente d'une remontée n'apparaît qu'une fois la montée détectée.
+
 ## Ski de randonnée : analyse d'une sortie
 
 `TourAnalysis` (Ruby, pur) découpe en montées / descentes (zigzag sur l'altitude, 40 m) et

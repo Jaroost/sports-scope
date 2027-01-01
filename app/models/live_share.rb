@@ -121,7 +121,11 @@ class LiveShare < ApplicationRecord
 
   # Les mesures à la forme des flux d'une activité, pour les analyses côté serveur.
   def streams
-    rows = samples.order(:first_at).flat_map(&:points)
+    self.class.streams_from(samples.order(:first_at).flat_map(&:points))
+  end
+
+  # Lignes `[epoch, lat, lng, alt, distance, vitesse, cardio, …]` → flux Strava.
+  def self.streams_from(rows)
     return {} if rows.empty?
 
     start = rows.first[0]

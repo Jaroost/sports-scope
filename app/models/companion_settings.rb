@@ -262,6 +262,10 @@ module CompanionSettings
     # home-trainer, comme `resupply`. La page ne fait ce calcul coûteux que si
     # le profil porte ce bloc. Un seul mode : une bande et une phrase.
     "sun_ahead" => [],
+    # Répartition du D− de la journée par couleur de piste. Comme les mesures `ski_*`,
+    # calculée par le site (`SkiLive`) sur la trace que la page de navigation lui envoie :
+    # rien sans carte dans le profil. Un seul mode : une barre et sa légende.
+    "ski_pistes" => [],
     # Le profil gradué du col en cours, en graphique (D+ restant, pente colorée,
     # curseur de progression) — même dessin que la carte dépliée sur la carte de
     # l'appli (tap du badge de col), posable comme un bloc de page ordinaire.
@@ -367,6 +371,7 @@ module CompanionSettings
     route_remaining route_remaining_gain route_eta route_arrival_time
     daylight_remaining efficiency_factor variability_index decoupling
     wprime_balance phone_autonomy battery_margin
+    ski_runs ski_descent ski_wait_last ski_wait_total ski_wait_avg
   ].freeze
 
   # Commandes de la carte (zoom, déplacement, recentrage), partagées par les

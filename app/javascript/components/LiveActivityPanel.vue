@@ -3,11 +3,11 @@ import { computed, markRaw, ref } from 'vue'
 import { t } from '../i18n'
 import {
   PEAK_POWER_DURATIONS, POWER_CURVE_DURATIONS, aerobicDecoupling, computeSplits, detectIntervals,
-  efficiencyFactor, formatHMS, peakPowerCurve, segmentStats,
+  efficiencyFactor, formatHMS, formatPace, gradeAdjustedPace, isRun, paceMinPerKm, peakPowerCurve, segmentStats,
 } from '../activityHelpers'
 import { detectClimbs } from '../routeHelpers'
 import { detectRideEfforts } from '../rideEfforts'
-import { liveActivity, liveStreams, liveSummary, type LiveSample } from '../liveActivity'
+import { liveActivity, liveStreams, liveStreamsFor, liveSummary, type LiveSample } from '../liveActivity'
 import { isDownhillSnow, type SkiReport } from '../skiRuns'
 import ActivityStats from './ActivityStats.vue'
 import ActivityCharts from './ActivityCharts.vue'
@@ -24,7 +24,7 @@ const props = defineProps<{
   ski?: SkiReport['analysis'] | null
 }>()
 
-const streams = computed(() => markRaw(liveStreams(props.samples)))
+const streams = computed(() => markRaw(liveStreamsFor(liveStreams(props.samples), props.sport ?? null)))
 const summary = computed(() => liveSummary(props.samples, streams.value)!)
 const activity = computed(() => liveActivity(props.samples, summary.value, props.sport))
 // À ski, cols (les remontées), splits, intervalles et efficience n'ont pas de sens.
@@ -67,8 +67,17 @@ const trainingMetrics = computed(() => {
 const splits = computed(() => (downhill.value ? [] : computeSplits(streams.value as any, activity.value)))
 const intervals = computed(() => (downhill.value ? [] : detectIntervals(streams.value as any, activity.value)))
 const rideEfforts = computed(() => detectRideEfforts(streams.value, activity.value, props.thresholds))
-const decoupling = computed(() => (downhill.value ? null : aerobicDecoupling(streams.value as any)))
-const efficiency = computed(() => (downhill.value ? null : efficiencyFactor(streams.value as any)))
+const running = computed(() => isRun(activity.value))
+// En vélo électrique sans capteur de puissance, le rapport vitesse / cardio mesure le moteur.
+const aerobic = computed(() => !downhill.value && !(props.sport === 'ebike' && !streams.value.watts))
+const decoupling = computed(() => (aerobic.value ? aerobicDecoupling(streams.value as any) : null))
+const efficiency = computed(() => (aerobic.value ? efficiencyFactor(streams.value as any) : null))
+const gradeAdjusted = computed(() => {
+  if (!running.value) return null
+  const gap = gradeAdjustedPace(streams.value as any)
+  const speed = summary.value.averageSpeedMps
+  return gap == null ? null : { gap, actual: speed != null && speed >= 0.5 ? paceMinPerKm(speed) : null }
+})
 const powerCurve = computed(() => peakPowerCurve(streams.value as any, POWER_CURVE_DURATIONS))
 const peakPowers = computed(() => powerCurve.value.filter((p) => PEAK_POWER_DURATIONS.includes(p.duration)))
 const segmentSummary = computed(() => selection.value
@@ -93,6 +102,8 @@ const tiles = computed<Tile[]>(() => {
   const bpm = (v: number) => `${Math.round(v)} bpm`
   const watts = (v: number) => `${Math.round(v)} W`
   const rpm = (v: number) => `${Math.round(v)} rpm`
+  // À la course, une allure ; à l'arrêt elle n'a pas de sens.
+  const pace = (mps: number) => (mps >= 0.5 ? `${formatPace(paceMinPerKm(mps))} /km` : '–')
   const hint = (pairs: [string, number | null, (v: number) => string][]) => pairs
     .filter(([, v]) => v != null)
     .map(([key, v, format]) => t(`live_share.sensors.${key}`, { value: format(v!) }))
@@ -113,10 +124,13 @@ const tiles = computed<Tile[]>(() => {
       ? [tile('runs', String(skiReport.value.analysis.totals.runs)),
         tile('drop', `${Math.round(skiReport.value.analysis.totals.drop)} m`)]
       : s.elevationGainM == null ? [] : [tile('elevation_gain', `${Math.round(s.elevationGainM)} m`)]),
-    ...sensor('speed', s.current.speedMps, s.averageSpeedMps, s.maxSpeedMps, kmh),
+    ...(running.value
+      ? sensor('pace', s.current.speedMps, s.averageSpeedMps, s.maxSpeedMps, pace)
+      : sensor('speed', s.current.speedMps, s.averageSpeedMps, s.maxSpeedMps, kmh)),
     ...sensor('heartrate', s.current.heartrate, s.averageHeartrate, s.maxHeartrate, bpm),
     ...sensor('power', s.current.watts, s.averageWatts, s.maxWatts, watts),
-    ...sensor('cadence', s.current.cadence, s.averageCadence, null, rpm),
+    // À pied, le flux est écarté (`liveStreamsFor`) : la tuile suit.
+    ...(streams.value.cadence ? sensor('cadence', s.current.cadence, s.averageCadence, null, rpm) : []),
   ]
 })
 </script>
@@ -150,6 +164,7 @@ const tiles = computed<Tile[]>(() => {
       :training-metrics="trainingMetrics"
       :decoupling="decoupling"
       :efficiency="efficiency"
+      :grade-adjusted="gradeAdjusted"
       :segment-summary="segmentSummary"
       :ski-report="skiReport"
       :splits="splits"

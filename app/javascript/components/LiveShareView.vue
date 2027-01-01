@@ -6,6 +6,7 @@ import MapStyleDropdown from './MapStyleDropdown.vue'
 import LiveShareProfile from './LiveShareProfile.vue'
 import { NO_PROGRESS, advanceProgress } from '../liveProgress'
 import { buildDistancesM } from '../routeHelpers'
+import { formatPace } from '../activityHelpers'
 import type { Coord, LngLat } from '../routeHelpers'
 import type { LiveSample } from '../liveActivity'
 import { pisteColor, type SkiReport } from '../skiRuns'
@@ -87,6 +88,15 @@ let samplesFrom: number | null = null
 let fetchingSamples = false
 
 const hasFix = computed(() => feed.value?.lat != null && feed.value?.lng != null)
+
+// La vitesse de l'encart : une allure pour qui court.
+const speedLabel = computed(() => {
+  const kmh = feed.value?.speed_kmh
+  if (kmh == null) return null
+  const sport = feed.value?.sport
+  if (sport !== 'running' && sport !== 'trail') return `${Math.round(kmh)} km/h`
+  return kmh >= 1.8 ? `${formatPace(60 / kmh)} /km` : null
+})
 
 const ageLabel = computed(() => {
   const at = feed.value?.fix_at
@@ -370,7 +380,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="!hasFix" class="text-secondary small">{{ t('live_share.waiting_fix') }}</div>
             <div v-else class="small" :class="feed?.stale ? 'text-warning-emphasis' : 'text-secondary'">
-              {{ ageLabel }}<template v-if="feed?.speed_kmh != null && !feed?.stale"> · {{ Math.round(feed.speed_kmh) }} km/h</template>
+              {{ ageLabel }}<template v-if="speedLabel && !feed?.stale"> · {{ speedLabel }}</template>
             </div>
             <div v-if="feed?.stale && hasFix" class="small text-warning-emphasis">{{ t('live_share.stale_hint') }}</div>
             <div class="d-flex flex-wrap column-gap-3 small text-secondary">

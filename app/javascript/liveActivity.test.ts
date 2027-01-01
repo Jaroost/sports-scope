@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liveActivity, liveStreams, liveSummary } from './liveActivity'
+import { liveActivity, liveStreams, liveStreamsFor, liveSummary } from './liveActivity'
 import type { LiveSample } from './liveActivity'
 
 // 60 s à 5 m/s puis 10 s à l'arrêt, sans capteur de puissance.
@@ -14,6 +14,11 @@ describe('liveStreams', () => {
     expect(streams.altitude.data[0]).toBe(500)
     expect(streams.watts).toBeUndefined()
     expect(streams.grade_smooth.data).toHaveLength(70)
+  })
+
+  it('écarte la cadence à pied', () => {
+    expect(liveStreamsFor(liveStreams(samples), 'trail').cadence).toBeUndefined()
+    expect(liveStreamsFor(liveStreams(samples), 'ebike').cadence).toBeDefined()
   })
 
   it('ne rend rien sans mesure', () => {

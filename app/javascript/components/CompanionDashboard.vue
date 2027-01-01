@@ -3,6 +3,7 @@ import { computed, reactive, ref, toRaw, watch } from 'vue'
 import { t } from '../i18n'
 import { csrfToken } from '../csrf'
 import CompanionBlockPicker from './CompanionBlockPicker.vue'
+import CompanionIconPicker from './CompanionIconPicker.vue'
 import CompanionBlockPreview from './CompanionBlockPreview.vue'
 import CompanionColorPicker from './CompanionColorPicker.vue'
 import SearchSelect from './SearchSelect.vue'
@@ -1971,18 +1972,10 @@ async function save() {
                choix (carte si le profil a une carte, maison sinon). -->
           <div class="mb-3">
             <label class="form-label small mb-1">{{ t('companion.settings.preset_icon_label') }}</label>
-            <div class="cdb-icons">
-              <button type="button" class="cdb-icon-btn cdb-icon-btn--default"
-                      :class="{ 'cdb-icon-btn--selected': !preset.icon }"
-                      :title="t('companion.settings.default_icon')"
-                      @click="setPresetIcon(undefined)">
-                <i :class="presetDefaultIcon" aria-hidden="true"></i>
-              </button>
-              <button v-for="ic in catalog.icons" :key="ic" type="button"
-                      class="cdb-icon-btn" :class="{ 'cdb-icon-btn--selected': preset.icon === ic }"
-                      @click="setPresetIcon(ic)">
-                <i :class="ic" aria-hidden="true"></i>
-              </button>
+            <div>
+              <CompanionIconPicker :model-value="preset.icon" :icons="catalog.icons" :default-icon="presetDefaultIcon"
+                                   :title="t('companion.settings.preset_icon_label')"
+                                   @update:model-value="setPresetIcon" />
             </div>
             <p class="text-body-secondary small mb-0">{{ t('companion.settings.preset_icon_help') }}</p>
           </div>
@@ -2154,22 +2147,10 @@ async function save() {
                    être rangée plus tard sans repasser par ici. -->
               <div class="mb-2">
                 <label class="small mb-1 d-block">{{ t('companion.settings.page_icon_label') }}</label>
-                <div class="cdb-icons">
-                  <!-- « Icône par défaut » : on dessine l'icône déduite du genre
-                       de page (celle que l'appli prendra faute de choix), pas son
-                       libellé — qui débordait de la case. Le point dans le coin
-                       et l'infobulle disent que c'est le choix qui suit le genre. -->
-                  <button type="button" class="cdb-icon-btn cdb-icon-btn--default"
-                          :class="{ 'cdb-icon-btn--selected': !page.icon }"
-                          :title="t('companion.settings.default_icon')"
-                          @click="setPageIcon(page, undefined)">
-                    <i :class="pageDefaultIcon(page)" aria-hidden="true"></i>
-                  </button>
-                  <button v-for="ic in catalog.icons" :key="ic" type="button"
-                          class="cdb-icon-btn" :class="{ 'cdb-icon-btn--selected': page.icon === ic }"
-                          @click="setPageIcon(page, ic)">
-                    <i :class="ic" aria-hidden="true"></i>
-                  </button>
+                <div>
+                  <CompanionIconPicker :model-value="page.icon" :icons="catalog.icons" :default-icon="pageDefaultIcon(page)"
+                                       :title="t('companion.settings.page_icon_label')"
+                                       @update:model-value="setPageIcon(page, $event)" />
                 </div>
                 <p class="text-body-secondary small mb-0">{{ t('companion.settings.page_icon_help') }}</p>
               </div>
@@ -3034,17 +3015,10 @@ async function save() {
                 </select>
             </div>
             <label class="form-label small mb-1">{{ t('companion.settings.button_set_icon') }}</label>
-            <div class="cdb-icons">
-              <button type="button" class="cdb-icon-btn" :class="{ 'cdb-icon-btn--selected': !activeSet.icon }"
-                      :title="t('companion.settings.default_icon')"
-                      @click="setButtonSetField('icon', null)">
-                <i class="fa-solid fa-ban" aria-hidden="true"></i>
-              </button>
-              <button v-for="ic in catalog.icons" :key="ic" type="button"
-                      class="cdb-icon-btn" :class="{ 'cdb-icon-btn--selected': activeSet.icon === ic }"
-                      @click="setButtonSetField('icon', ic)">
-                <i :class="ic" aria-hidden="true"></i>
-              </button>
+            <div>
+              <CompanionIconPicker :model-value="activeSet.icon" :icons="catalog.icons" default-icon="fa-solid fa-ban"
+                                   :title="t('companion.settings.button_set_icon')"
+                                   @update:model-value="setButtonSetField('icon', $event ?? null)" />
             </div>
           </div>
         </div>
@@ -3981,46 +3955,5 @@ async function save() {
   align-items: center;
   justify-content: center;
   font-size: 0.75rem;
-}
-
-/* Même dessin que le sélecteur d'icône d'un composant `metric`
-   (`CompanionBlockPicker.cbpk-icons`) — une seule grille de vignettes, pour
-   qu'apprendre l'un vaille pour l'autre. Dupliqué plutôt que partagé : les
-   deux composants n'ont aujourd'hui rien d'autre en commun qui justifie un
-   fichier de styles à eux deux. */
-.cdb-icons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-.cdb-icon-btn {
-  position: relative;
-  width: 2.2rem;
-  height: 2.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--bs-border-color);
-  border-radius: 0.4rem;
-  background: transparent;
-  font-size: 1rem;
-  padding: 0;
-}
-.cdb-icon-btn--selected {
-  border-color: var(--bs-primary);
-  outline: 2px solid var(--bs-primary);
-  outline-offset: -2px;
-}
-/* Le bouton « suit le genre de page » : même traitement que les autres, un
-   point dans le coin pour le distinguer d'un choix explicite de la même icône. */
-.cdb-icon-btn--default::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 50%;
-  background: var(--bs-primary);
 }
 </style>

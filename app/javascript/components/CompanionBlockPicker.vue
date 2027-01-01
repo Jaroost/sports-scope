@@ -29,6 +29,7 @@ import { t } from '../i18n'
 import CompanionBlockPreview from './CompanionBlockPreview.vue'
 import CompanionColorPicker from './CompanionColorPicker.vue'
 import SearchSelect from './SearchSelect.vue'
+import CompanionIconPicker from './CompanionIconPicker.vue'
 import {
   blockChoices, blockFor, defaultGaugeThresholds, gaugeThresholdBandIndex, gaugeThresholdColor, isChoiceOf,
   isDurationMetric, isDynamicGaugeMetric, isRangeGaugeMetric, isWindowableMetric,
@@ -1350,30 +1351,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </button>
             </div>
 
-            <div v-if="currentLayout.icon" class="cbpk-icons">
-              <!-- « Icône par défaut » : on dessine l'icône réelle de la mesure
-                   (celle que l'appli prendra faute de choix), pas son libellé —
-                   qui débordait de la case. Le point dans le coin (`--default`)
-                   et l'infobulle disent que c'est le choix qui suit la mesure. -->
-              <button
-                type="button"
-                class="cbpk-icon-btn cbpk-icon-btn--default"
-                :class="{ 'cbpk-icon-btn--selected': !iconChoice }"
-                :title="t('companion.settings.default_icon')"
-                @click="iconChoice = undefined"
-              >
-                <i :class="metricSample(metric).icon" aria-hidden="true"></i>
-              </button>
-              <button
-                v-for="ic in catalog.icons"
-                :key="ic"
-                type="button"
-                class="cbpk-icon-btn"
-                :class="{ 'cbpk-icon-btn--selected': iconChoice === ic }"
-                @click="iconChoice = ic"
-              >
-                <i :class="ic" aria-hidden="true"></i>
-              </button>
+            <div v-if="currentLayout.icon" class="mb-2">
+              <CompanionIconPicker v-model="iconChoice" :icons="catalog.icons" :default-icon="metricSample(metric).icon"
+                                   :title="t('companion.settings.metric_icon_label')" />
             </div>
 
             <!-- Les annotations de coin : une mesure dérivée (min/moyenne/max)
@@ -1959,42 +1939,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   background: var(--bs-primary);
   color: #fff;
   opacity: 1;
-}
-
-.cbpk-icons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-.cbpk-icon-btn {
-  position: relative;
-  width: 2.2rem;
-  height: 2.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--bs-border-color);
-  border-radius: 0.4rem;
-  background: transparent;
-  font-size: 1rem;
-  padding: 0;
-}
-.cbpk-icon-btn--selected {
-  border-color: var(--bs-primary);
-  outline: 2px solid var(--bs-primary);
-  outline-offset: -2px;
-}
-/* Le bouton « suit la mesure » : même icône que la valeur par défaut, un point
-   dans le coin pour le distinguer d'un choix explicite de la même icône. */
-.cbpk-icon-btn--default::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 50%;
-  background: var(--bs-primary);
 }
 
 /* Une annotation déjà posée, avec sa propre taille à côté — même disposition

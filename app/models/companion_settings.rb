@@ -739,6 +739,8 @@ module CompanionSettings
     fa-solid\ fa-sun fa-solid\ fa-moon fa-solid\ fa-droplet fa-solid\ fa-battery-full
     fa-solid\ fa-trophy fa-solid\ fa-route fa-solid\ fa-bicycle fa-solid\ fa-map
     fa-solid\ fa-person-running fa-solid\ fa-person-hiking
+    fa-solid\ fa-person-skiing fa-solid\ fa-mountain-sun
+    fa-solid\ fa-person-skiing-nordic fa-solid\ fa-person-snowboarding
   ].freeze
 
   SENSORS = %w[gps barometer light compass radar power heart_rate cadence gears].freeze
@@ -750,7 +752,7 @@ module CompanionSettings
 
   # Le sport d'un profil, transmis au partage en direct (page publique : analyse par descente
   # à ski, par exemple). Absent : l'appli le déduit d'un type d'itinéraire unique.
-  SPORTS = %w[cycling mtb running hiking snowshoe nordic skitour alpine_ski snowboard].freeze
+  SPORTS = %w[cycling gravel mtb ebike running trail walking hiking snowshoe nordic skitour alpine_ski snowboard].freeze
 
   # Quatre cases au bandeau : au-delà, les chiffres deviennent trop petits pour
   # être lus d'un coup d'œil en roulant, ce qui est son seul usage.

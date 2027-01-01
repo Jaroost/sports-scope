@@ -111,8 +111,16 @@ export function liveSummary(samples: LiveSample[], streams: Record<string, LiveS
 // La fiche « activité » qu'attendent les composants. `start_date_local` suit la convention
 // Strava (heure locale suffixée Z), ici celle de qui regarde.
 const ACTIVITY_TYPES: Record<string, string> = {
-  cycling: 'Ride', mtb: 'MountainBikeRide', running: 'Run', hiking: 'Hike', snowshoe: 'Snowshoe',
+  cycling: 'Ride', gravel: 'GravelRide', mtb: 'MountainBikeRide', ebike: 'EBikeRide', running: 'Run', trail: 'TrailRun', walking: 'Walk', hiking: 'Hike', snowshoe: 'Snowshoe',
   nordic: 'NordicSki', skitour: 'BackcountrySki', alpine_ski: 'AlpineSki', snowboard: 'Snowboard',
+}
+
+// À pied, la cadence ne viendrait que d'un capteur de vélo resté connecté : l'appli n'en lit
+// aucun pour la course.
+export function liveStreamsFor(streams: Record<string, LiveStream>, sport: string | null) {
+  if (!['running', 'trail', 'walking', 'hiking'].includes(sport ?? '')) return streams
+  const { cadence: _cadence, ...rest } = streams
+  return rest
 }
 
 // `sport` : celui du profil de sortie de l'appli ; inconnu, le vélo.

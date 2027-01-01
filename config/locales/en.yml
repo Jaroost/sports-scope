@@ -3723,6 +3723,8 @@ en:
     error_title: "Couldn't load the location"
     error_hint: "Check your connection, the page will retry by itself."
     sensors:
+      open: "Charts and stats"
+      close: "Close"
       distance: "Distance"
       moving_time: "Moving time"
       elevation_gain: "Elevation gain"

@@ -74,6 +74,8 @@ const doneM = ref(0)
 let progress = NO_PROGRESS
 let trailStart = ''
 const samples = shallowRef<LiveSample[]>([])
+const statsOpen = ref(false)
+const hasStats = computed(() => status.value !== 'ended' && samples.value.length > 0)
 let samplesFrom: number | null = null
 let fetchingSamples = false
 
@@ -246,7 +248,12 @@ function recenter() {
   if (map && f?.lat != null && f?.lng != null) map.easeTo({ center: [f.lng, f.lat], duration: 500 })
 }
 
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') statsOpen.value = false
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', onKeydown)
   const maplibregl = (await import('maplibre-gl')).default
   await import('maplibre-gl/dist/maplibre-gl.css')
   if (!mapEl.value) return
@@ -276,6 +283,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
   stopPolling()
   if (tick) clearInterval(tick)
   map?.remove()
@@ -283,7 +291,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live-share" :class="{ 'live-share-scroll': samples.length > 0 && status !== 'ended' }">
+  <div class="live-share">
     <div class="live-map-wrap">
       <div ref="mapEl" class="live-map"></div>
 
@@ -314,6 +322,9 @@ onBeforeUnmount(() => {
               <span><span class="live-key live-key-trail"></span>{{ t('live_share.legend_trail') }}</span>
               <span v-if="hasRoute"><span class="live-key live-key-route"></span>{{ t('live_share.legend_route') }}</span>
             </div>
+            <button v-if="hasStats" type="button" class="btn btn-sm btn-primary mt-2" @click="statsOpen = true">
+              <i class="fa-solid fa-chart-line me-1" aria-hidden="true"></i>{{ t('live_share.sensors.open') }}
+            </button>
           </template>
         </div>
         <MapStyleDropdown :model-value="mapStyleId" @update:model-value="setMapStyle" />
@@ -324,18 +335,35 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <LiveShareProfile v-if="status !== 'ended' && hasRoute" :route="profileRoute" :done-m="doneM" />
-    <LiveActivityPanel v-if="status !== 'ended' && samples.length > 0" :samples="samples" />
+
+    <div v-if="statsOpen && hasStats" class="live-stats" role="dialog" aria-modal="true" :aria-label="t('live_share.sensors.open')">
+      <div class="live-stats-header border-bottom">
+        <strong>{{ feed?.name ? t('live_share.title_named', { name: feed.name }) : t('live_share.title') }}</strong>
+        <span class="small text-secondary">{{ ageLabel }}</span>
+        <button type="button" class="btn-close ms-auto" :aria-label="t('live_share.sensors.close')" @click="statsOpen = false"></button>
+      </div>
+      <div class="live-stats-body">
+        <LiveActivityPanel :samples="samples" />
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .live-share { display: flex; flex-direction: column; height: 100dvh; }
 .live-map-wrap { position: relative; flex: 1; min-height: 0; }
-/* Avec les capteurs, la page défile : la carte garde le haut, le reste suit. */
-.live-share-scroll { overflow-y: auto; }
-.live-share-scroll > * { flex-shrink: 0; }
-.live-share-scroll > .live-map-wrap { flex: none; height: 60dvh; }
-.live-map { position: absolute; inset: 0; }
+/* Sous les infobulles de Bootstrap (1070+), au-dessus de la carte et du profil. */
+.live-stats {
+  position: fixed; inset: 0; z-index: 1050; display: flex; flex-direction: column;
+  background: var(--bs-body-bg); color: var(--bs-body-color);
+}
+.live-stats-header {
+  display: flex; align-items: center; gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+}
+.live-stats-body { flex: 1; min-height: 0; overflow-y: auto; }
+/* Pas de barre de navigation ici : l'en-tête des graphiques colle au haut de la fenêtre. */
+.live-stats-body :deep(.charts-sticky-header) { top: 0; }
 .live-top {
   position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 3;
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;

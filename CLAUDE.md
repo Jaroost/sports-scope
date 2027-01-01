@@ -541,7 +541,8 @@ non d'une sortie.
   l'e-mail : reconnu à son « @ »), jamais d'identifiant de compte.
 - Îlot `LiveShareView.vue` (sondage 10 s, `credentials: 'omit'`). Le `feed` ne rend que
   `samples_from` / `samples_at` : les mesures sont demandées à part, seulement la suite.
-- Avec des mesures, la page défile et charge `LiveActivityPanel.vue` : tuiles du moment, puis
+- Avec des mesures, un bouton « Graphiques et stats » de l'encart d'en-tête ouvre une fenêtre
+  plein écran (`LiveActivityPanel.vue`, chargé à la demande) : tuiles du moment, puis
   `ActivityCharts` (`public-view` : pas de préréglages de compte, redessinés à chaque
   arrivage) et `ActivityStats`, nourris par `liveActivity.ts`. Rien de ce qui dépend d'un
   compte (zones, TSS, records, segments). Le sport n'est pas connu : traité comme du vélo.

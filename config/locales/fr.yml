@@ -3723,6 +3723,8 @@ fr:
     error_title: "Impossible de charger la position"
     error_hint: "Vérifie ta connexion, la page réessaiera toute seule."
     sensors:
+      open: "Graphiques et stats"
+      close: "Fermer"
       distance: "Distance"
       moving_time: "Temps roulé"
       elevation_gain: "D+"

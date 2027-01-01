@@ -6,19 +6,37 @@ import {
   efficiencyFactor, formatHMS, peakPowerCurve, segmentStats,
 } from '../activityHelpers'
 import { detectClimbs } from '../routeHelpers'
+import { detectRideEfforts } from '../rideEfforts'
 import { liveActivity, liveStreams, liveSummary, type LiveSample } from '../liveActivity'
+import { isDownhillSnow, type SkiReport } from '../skiRuns'
 import ActivityStats from './ActivityStats.vue'
 import ActivityCharts from './ActivityCharts.vue'
 
 // Stats et graphiques d'une sortie partagée en direct : les composants de la page d'activité,
-// nourris par les mesures reçues. Rien de ce qui dépend d'un compte (seuils, zones, records,
-// segments).
+// nourris par les mesures reçues. Des données du compte, seuls les seuils accompagnent les
+// mesures (classement des efforts) : ni zones, ni records, ni segments.
 
-const props = defineProps<{ samples: LiveSample[] }>()
+const props = defineProps<{
+  samples: LiveSample[]
+  thresholds?: { ftp: number | null; lthr: number | null } | null
+  sport?: string | null
+  // Ski alpin / snowboard : les descentes, analysées par le site.
+  ski?: SkiReport['analysis'] | null
+}>()
 
 const streams = computed(() => markRaw(liveStreams(props.samples)))
 const summary = computed(() => liveSummary(props.samples, streams.value)!)
-const activity = computed(() => liveActivity(props.samples, summary.value))
+const activity = computed(() => liveActivity(props.samples, summary.value, props.sport))
+// À ski, cols (les remontées), splits, intervalles et efficience n'ont pas de sens.
+const downhill = computed(() => isDownhillSnow(activity.value))
+// Pas d'historique sans compte : ni saisons, ni records, ni comparaisons.
+const noRecords = { dayDrop: null, longestRun: null, maxSpeed: null }
+const skiReport = computed<SkiReport | null>(() => (downhill.value && props.ski
+  ? {
+      analysis: props.ski, season: null, seasons: [], history: {}, runBests: {},
+      records: { season: noRecords, all: noRecords }, domain: null, missing: 0,
+    }
+  : null))
 
 const selection = ref<{ startIdx: number; endIdx: number } | null>(null)
 const xAxis = ref('distance')
@@ -40,16 +58,17 @@ const movingStats = computed(() => {
 })
 const globalVam = computed(() => {
   const { elevationGainM: gain, movingS } = summary.value
-  return gain && movingS > 0 ? (gain / movingS) * 3600 : null
+  return !downhill.value && gain && movingS > 0 ? (gain / movingS) * 3600 : null
 })
 const trainingMetrics = computed(() => {
   const { normalizedPowerW: np, averageWatts: avg } = summary.value
   return np == null ? null : { np, intensity: null, tss: null, tssSource: null, vi: avg ? np / avg : null }
 })
-const splits = computed(() => computeSplits(streams.value as any, activity.value))
-const intervals = computed(() => detectIntervals(streams.value as any, activity.value))
-const decoupling = computed(() => aerobicDecoupling(streams.value as any))
-const efficiency = computed(() => efficiencyFactor(streams.value as any))
+const splits = computed(() => (downhill.value ? [] : computeSplits(streams.value as any, activity.value)))
+const intervals = computed(() => (downhill.value ? [] : detectIntervals(streams.value as any, activity.value)))
+const rideEfforts = computed(() => detectRideEfforts(streams.value, activity.value, props.thresholds))
+const decoupling = computed(() => (downhill.value ? null : aerobicDecoupling(streams.value as any)))
+const efficiency = computed(() => (downhill.value ? null : efficiencyFactor(streams.value as any)))
 const powerCurve = computed(() => peakPowerCurve(streams.value as any, POWER_CURVE_DURATIONS))
 const peakPowers = computed(() => powerCurve.value.filter((p) => PEAK_POWER_DURATIONS.includes(p.duration)))
 const segmentSummary = computed(() => selection.value
@@ -58,7 +77,7 @@ const segmentSummary = computed(() => selection.value
 const climbs = computed(() => {
   const alt = streams.value.altitude?.data as number[] | undefined
   const dist = streams.value.distance?.data as number[] | undefined
-  if (!alt || !dist) return []
+  if (downhill.value || !alt || !dist) return []
   const time = streams.value.time.data as number[]
   return detectClimbs(alt, dist).map((c) => {
     const duration = Math.max(0, time[c.endIdx] - time[c.startIdx])
@@ -90,7 +109,10 @@ const tiles = computed<Tile[]>(() => {
   return [
     tile('distance', `${(s.distanceM / 1000).toFixed(1)} km`),
     tile('moving_time', formatHMS(s.movingS), t('live_share.sensors.elapsed', { value: formatHMS(s.elapsedS) })),
-    ...(s.elevationGainM == null ? [] : [tile('elevation_gain', `${Math.round(s.elevationGainM)} m`)]),
+    ...(skiReport.value
+      ? [tile('runs', String(skiReport.value.analysis.totals.runs)),
+        tile('drop', `${Math.round(skiReport.value.analysis.totals.drop)} m`)]
+      : s.elevationGainM == null ? [] : [tile('elevation_gain', `${Math.round(s.elevationGainM)} m`)]),
     ...sensor('speed', s.current.speedMps, s.averageSpeedMps, s.maxSpeedMps, kmh),
     ...sensor('heartrate', s.current.heartrate, s.averageHeartrate, s.maxHeartrate, bpm),
     ...sensor('power', s.current.watts, s.averageWatts, s.maxWatts, watts),
@@ -123,16 +145,18 @@ const tiles = computed<Tile[]>(() => {
     />
 
     <ActivityStats
-      :moving-stats="movingStats"
+      :moving-stats="downhill ? null : movingStats"
       :global-vam="globalVam"
       :training-metrics="trainingMetrics"
       :decoupling="decoupling"
       :efficiency="efficiency"
       :segment-summary="segmentSummary"
+      :ski-report="skiReport"
       :splits="splits"
       :streams="streams"
       :climbs-with-vam="climbs"
       :intervals="intervals"
+      :ride-efforts="rideEfforts"
       :peak-powers="peakPowers"
       :power-curve="powerCurve"
       :avg-watts="summary.averageWatts"

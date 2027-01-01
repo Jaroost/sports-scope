@@ -68,7 +68,7 @@ class LiveShare < ApplicationRecord
       expires_at: now + IDLE_TTL,
       stopped_at: nil,
       lat: nil, lng: nil, speed_mps: nil, heading: nil, fix_at: nil,
-      trail: [], route: [], route_key: "",
+      trail: [], route: [], route_key: "", sport: nil,
     )
     share.instance_variable_set(:@write_key, SecureRandom.urlsafe_base64(24))
     share.write_key_digest = digest(share.write_key)
@@ -89,9 +89,10 @@ class LiveShare < ApplicationRecord
 
   # Range un lot de mesures. Les instants déjà reçus sont ignorés : un envoi rejoué après une
   # coupure est sans effet. `reset` repart de zéro (nouvelle sortie, capteurs réactivés).
-  def record_samples!(points, reset: false)
+  def record_samples!(points, reset: false, sport: nil)
     with_lock do
       clear_samples! if reset
+      self.sport = (sport if CompanionSettings::SPORTS.include?(sport))
       last = samples_at
       rows = Array(points).first(SAMPLE_BATCH_MAX).filter_map do |point|
         row = sample_row(point)
@@ -110,6 +111,42 @@ class LiveShare < ApplicationRecord
       self.expires_at = Time.current + IDLE_TTL
       save!
     end
+  end
+
+  DOWNHILL_SPORTS = %w[alpine_ski snowboard].freeze
+
+  def downhill?
+    DOWNHILL_SPORTS.include?(sport)
+  end
+
+  # Les mesures à la forme des flux d'une activité, pour les analyses côté serveur.
+  def streams
+    rows = samples.order(:first_at).flat_map(&:points)
+    return {} if rows.empty?
+
+    start = rows.first[0]
+    {
+      "time" => rows.map { |r| r[0] - start },
+      "latlng" => rows.map { |r| r[1] && r[2] && [ r[1], r[2] ] },
+      "altitude" => rows.map { |r| r[3] },
+      "distance" => rows.map { |r| r[4] },
+      "velocity_smooth" => rows.map { |r| r[5] },
+      "moving" => rows.map { |r| r[5].nil? || r[5] > 0.5 },
+      "heartrate" => rows.map { |r| r[6] }
+    }.transform_values { |data| { "data" => data } }
+  end
+
+  # Descentes, remontées et pistes (`SkiAnalysis`), avec l'heure de chacune.
+  def ski_analysis
+    data = streams
+    return SkiAnalysis.empty_result if data.empty?
+
+    analysis = SkiAnalysis.compute(data)
+    time = data["time"]["data"]
+    dated = analysis.slice("runs", "lifts", "stops").transform_values do |list|
+      list.map { |item| item.merge("startedAt" => Time.zone.at(samples_from + time[item["startIdx"]]).iso8601) }
+    end
+    analysis.merge(dated)
   end
 
   def clear_samples!
@@ -196,7 +233,7 @@ class LiveShare < ApplicationRecord
       trail: trail.map { |lng_, lat_, _t| [lng_, lat_] },
       expires_at: expires_at.iso8601,
       # Nuls tant que les capteurs ne sont pas partagés ; `from` change quand ils repartent de zéro.
-      samples_from: samples_from, samples_at: samples_at,
+      samples_from: samples_from, samples_at: samples_at, sport: sport,
     }
     # Le tracé est lourd et ne bouge guère : seulement quand le lecteur n'a pas celui-là.
     json[:route] = route unless known_route == route_key

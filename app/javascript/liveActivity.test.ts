@@ -37,5 +37,7 @@ describe('liveSummary', () => {
 
   it('donne une fiche d’activité', () => {
     expect(liveActivity(samples, summary).start_date).toBe(new Date(1_000_000).toISOString())
+    expect(liveActivity(samples, summary).type).toBe('Ride')
+    expect(liveActivity(samples, summary, 'alpine_ski').type).toBe('AlpineSki')
   })
 })

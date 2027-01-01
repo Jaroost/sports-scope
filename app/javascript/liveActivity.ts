@@ -110,11 +110,17 @@ export function liveSummary(samples: LiveSample[], streams: Record<string, LiveS
 
 // La fiche « activité » qu'attendent les composants. `start_date_local` suit la convention
 // Strava (heure locale suffixée Z), ici celle de qui regarde.
-export function liveActivity(samples: LiveSample[], summary: LiveSummary) {
+const ACTIVITY_TYPES: Record<string, string> = {
+  cycling: 'Ride', mtb: 'MountainBikeRide', running: 'Run', hiking: 'Hike', snowshoe: 'Snowshoe',
+  nordic: 'NordicSki', skitour: 'BackcountrySki', alpine_ski: 'AlpineSki', snowboard: 'Snowboard',
+}
+
+// `sport` : celui du profil de sortie de l'appli ; inconnu, le vélo.
+export function liveActivity(samples: LiveSample[], summary: LiveSummary, sport: string | null = null) {
   const start = new Date((samples[0][0] as number) * 1000)
   const local = new Date(start.getTime() - start.getTimezoneOffset() * 60_000)
   return {
-    type: 'Ride',
+    type: ACTIVITY_TYPES[sport ?? ''] ?? 'Ride',
     start_date: start.toISOString(),
     start_date_local: local.toISOString(),
     distance: summary.distanceM,

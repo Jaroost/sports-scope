@@ -9,7 +9,7 @@ class LiveSharesController < ApplicationController
   before_action :no_store
   # Le flux public ne rend qu'une position : on n'ouvre pas de session (pas de Set-Cookie
   # sur une réponse que rien ne doit mettre en cache, et rien à y lier).
-  before_action :skip_session, only: %i[feed push history finish samples clear_samples sample_feed]
+  before_action :skip_session, only: %i[feed push history finish samples clear_samples sample_feed ski_feed]
   # Pas de session ici : la clé du partage, en en-tête, fait foi. Un site tiers ne la
   # connaît pas, le jeton CSRF n'aurait rien à protéger.
   skip_forgery_protection only: %i[push history finish samples clear_samples]
@@ -52,7 +52,7 @@ class LiveSharesController < ApplicationController
     # Le corps brut et non `params`, qui retire les `null` des tableaux : une mesure sans
     # puissance ni cadence perdrait ses colonnes.
     body = JSON.parse(request.raw_post)
-    @share.record_samples!(body["points"], reset: body["reset"] == true)
+    @share.record_samples!(body["points"], reset: body["reset"] == true, sport: body["sport"])
     head :no_content
   end
 
@@ -110,10 +110,34 @@ class LiveSharesController < ApplicationController
     share = LiveShare.find_live(params[:token])
     return render json: { error: "ended" }, status: :not_found unless share
 
-    render json: share.samples_since(params[:since].to_i)
+    since = params[:since].to_i
+    body = share.samples_since(since)
+    # Les seuils classent les efforts (sprints, seuil…) : seulement avec des capteurs partagés,
+    # et à la première lecture.
+    body[:thresholds] = effort_thresholds(share) if since.zero? && body[:points].any?
+    render json: body
+  end
+
+  # GET /api/live/:token/ski — analyse par descente, à ski et en snowboard.
+  def ski_feed
+    share = LiveShare.find_live(params[:token])
+    return render json: { error: "ended" }, status: :not_found unless share
+    return head(:no_content) unless share.downhill?
+
+    # Public et recalculée sur toute la sortie : une fois par arrivage de mesures.
+    analysis = Rails.cache.fetch([ "live_share_ski", share.token, share.samples_from, share.samples_at ],
+                                 expires_in: 10.minutes) { share.ski_analysis }
+    render json: { analysis: analysis }
   end
 
   private
+
+  def effort_thresholds(share)
+    Rails.cache.fetch([ "live_share_thresholds", share.token ], expires_in: 1.hour) do
+      thresholds = TrainingLoad.summary(share.user)[:thresholds] || {}
+      { ftp: thresholds[:ftp_current], lthr: thresholds[:lthr] }
+    end
+  end
 
   def record_position(share)
     ok = share.record_fix!(

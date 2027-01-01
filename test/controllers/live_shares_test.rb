@@ -118,6 +118,34 @@ class LiveSharesTest < ActionDispatch::IntegrationTest
     assert_equal [row], read_samples["points"]
   end
 
+  test "les seuils n'accompagnent que la première lecture de mesures" do
+    assert_not read_samples.key?("thresholds")
+    push_samples([sample(100), sample(101)])
+    assert_equal %w[ftp lthr], read_samples["thresholds"].keys
+    assert_not read_samples(100).key?("thresholds")
+  end
+
+  test "l'analyse des descentes ne vaut qu'à ski" do
+    # Une descente de 300 m en 100 s, à 10 m/s.
+    rows = Array.new(100) { |i| [1000 + i, 46.0 + i * 0.0001, 7.0, 2000 - i * 3, i * 10, 10, 120, nil, nil] }
+    push_samples(rows, sport: "cycling")
+    get "/api/live/#{@share.token}/ski"
+    assert_response :no_content
+
+    push_samples([], sport: "alpine_ski")
+    # Sans le catalogue des pistes : la base `osm` n'existe pas pour les tests en parallèle.
+    original = SkiAnalysis.method(:way_index)
+    SkiAnalysis.define_singleton_method(:way_index) { |_| nil }
+    begin
+      get "/api/live/#{@share.token}/ski"
+    ensure
+      SkiAnalysis.define_singleton_method(:way_index, original)
+    end
+    run = response.parsed_body.dig("analysis", "runs").first
+    assert_operator run["drop"], :>, 250
+    assert_equal Time.zone.at(1000 + run["startIdx"]).iso8601, run["startedAt"]
+  end
+
   test "reset repart de zéro" do
     push_samples([sample(100)])
     push_samples([sample(50)], reset: true)

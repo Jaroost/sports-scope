@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_01_200000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -140,6 +140,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_200000) do
     t.bigint "samples_from"
     t.bigint "samples_at"
     t.integer "samples_count", default: 0, null: false
+    t.string "sport"
     t.index ["token"], name: "index_live_shares_on_token", unique: true
     t.index ["user_id"], name: "index_live_shares_on_user_id", unique: true
   end

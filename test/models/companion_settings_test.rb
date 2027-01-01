@@ -583,4 +583,11 @@ class CompanionSettingsTest < ActiveSupport::TestCase
     { "row" => row, "col" => col, "row_span" => row_span, "col_span" => col_span,
       "block" => { "kind" => "metric", "metric" => metric } }
   end
+
+  test "le sport d'un profil est gardé s'il est connu" do
+    sports = [ "alpine_ski", "curling", nil ].map do |sport|
+      CompanionSettings.sanitize({ "presets" => [ { "name" => "P", "sport" => sport } ] })["presets"].first["sport"]
+    end
+    assert_equal [ "alpine_ski", nil, nil ], sports
+  end
 end

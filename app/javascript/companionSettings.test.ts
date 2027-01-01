@@ -69,6 +69,7 @@ const catalog: Catalog = {
   page_kinds: ['map', 'grid', 'list'],
   blocks: { metric: ['big', 'compact'], zones: ['bar'], empty: [] },
   zone_sources: ['hr', 'power'],
+  sports: [],
   battery_sensors: ['heart_rate', 'power'],
   metrics: ['speed', 'power'],
   band_metrics: ['speed', 'power'],

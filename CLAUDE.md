@@ -545,7 +545,15 @@ non d'une sortie.
   plein écran (`LiveActivityPanel.vue`, chargé à la demande) : tuiles du moment, puis
   `ActivityCharts` (`public-view` : pas de préréglages de compte, redessinés à chaque
   arrivage) et `ActivityStats`, nourris par `liveActivity.ts`. Rien de ce qui dépend d'un
-  compte (zones, TSS, records, segments). Le sport n'est pas connu : traité comme du vélo.
+  compte (zones, TSS, records, segments), sauf la **FTP et le seuil cardiaque**, joints à la
+  première page de mesures (`sample_feed`, `since=0`) pour classer les efforts (sprints, seuil…,
+  `rideEfforts.ts`) : quiconque a le lien peut les lire.
+- **Sport** : celui du **profil de sortie** (`sport`, éditeur « Sport » ; absent = le type
+  d'itinéraire du profil s'il est unique, sinon vélo), envoyé par l'appli avec chaque lot.
+  Ski alpin / snowboard : `GET /api/live/:token/ski` (`SkiAnalysis` sur les mesures, mis en cache
+  par arrivage) ; descentes colorées par piste sur la carte, section des descentes dans les
+  stats, sans cols ni efforts. Ni saisons ni records (sans compte). Le ski de randonnée n'a pas
+  son analyse (`TourAnalysis`) en direct.
 - Profil d'altitude repliable (`LiveShareProfile.vue`, seulement avec un itinéraire) : la page de
   navigation envoie le tracé en `[lng, lat, altitude]` (`routeForShare`, un point au moins tous les
   `max(50 m, total/900)`) ; km et D+ faits / restants par `liveProgress.ts`, qui rejoue la traînée

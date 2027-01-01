@@ -748,6 +748,10 @@ module CompanionSettings
   # rester un itinéraire vélo des deux côtés.
   ACTIVITIES = Route::ACTIVITIES
 
+  # Le sport d'un profil, transmis au partage en direct (page publique : analyse par descente
+  # à ski, par exemple). Absent : l'appli le déduit d'un type d'itinéraire unique.
+  SPORTS = %w[cycling mtb running hiking snowshoe nordic skitour alpine_ski snowboard].freeze
+
   # Quatre cases au bandeau : au-delà, les chiffres deviennent trop petits pour
   # être lus d'un coup d'œil en roulant, ce qui est son seul usage.
   # Mesures **propres aux cases de bandeau et d'encoche** : absentes de
@@ -904,6 +908,7 @@ module CompanionSettings
       "max_button_sets" => MAX_BUTTON_SETS,
       "sensors" => SENSORS,
       "activities" => ACTIVITIES,
+      "sports" => SPORTS,
       "max_band_metrics" => MAX_BAND_METRICS,
       "max_grid_side" => MAX_GRID_SIDE,
       "max_list_cols" => MAX_LIST_COLS,
@@ -1019,6 +1024,7 @@ module CompanionSettings
       # « aucun type particulier » : un profil qui n'a jamais touché à ce réglage
       # continue de se proposer partout, comme avant que la fonctionnalité existe.
       "activities" => activities.presence,
+      "sport" => (raw["sport"] if SPORTS.include?(raw["sport"])),
       "default_for" => sanitize_default_for(raw["default_for"], activities, default_seen).presence,
       "pages" => pages,
       "bands" => bands.presence || builtin_bands,

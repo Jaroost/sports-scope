@@ -1988,6 +1988,18 @@ async function save() {
           </div>
 
           <div class="mb-3">
+            <label class="form-label small mb-1" for="preset-sport">{{ t('companion.settings.sport_label') }}</label>
+            <select id="preset-sport" class="form-select form-select-sm" :value="preset.sport || ''"
+                    @change="preset.sport = ($event.target as HTMLSelectElement).value || undefined">
+              <option value="">{{ t('companion.settings.sport_auto') }}</option>
+              <option v-for="sport in catalog.sports" :key="sport" :value="sport">
+                {{ t(`companion.settings.sports.${sport}`) }}
+              </option>
+            </select>
+            <p class="text-body-secondary small mb-0">{{ t('companion.settings.sport_help') }}</p>
+          </div>
+
+          <div class="mb-3">
             <label class="form-label small mb-1">{{ t('companion.settings.activities_title') }}</label>
             <p class="text-body-secondary small mb-2">{{ t('companion.settings.activities_help') }}</p>
             <div class="d-flex flex-column gap-1">

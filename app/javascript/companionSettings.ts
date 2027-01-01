@@ -599,6 +599,8 @@ export interface Preset {
   // Un type ne peut être le défaut que d'un seul profil à la fois — voir
   // `setDefaultForActivity` dans CompanionDashboard.vue.
   default_for?: string[]
+  // Sport du profil, transmis au partage en direct. Absent : automatique.
+  sport?: string
   pages: Page[]
   bands: Band[]
   notch?: Notch[]
@@ -718,6 +720,7 @@ export interface Catalog {
   max_button_sets?: number
   sensors: string[]
   activities: string[]
+  sports: string[]
   max_band_metrics: number
   max_grid_side: number
   // Colonnes au plus pour une page `list` — voir `Page.cols`/`Block.col`.

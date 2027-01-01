@@ -8,6 +8,7 @@ import { NO_PROGRESS, advanceProgress } from '../liveProgress'
 import { buildDistancesM } from '../routeHelpers'
 import type { Coord, LngLat } from '../routeHelpers'
 import type { LiveSample } from '../liveActivity'
+import { pisteColor, type SkiReport } from '../skiRuns'
 
 // Chargé seulement si la personne suivie partage ses capteurs (Chart.js et stats d'activité).
 const LiveActivityPanel = defineAsyncComponent(() => import('./LiveActivityPanel.vue'))
@@ -34,6 +35,7 @@ interface Feed {
   // Mesures des capteurs, nulles tant qu'elles ne sont pas partagées.
   samples_from: number | null
   samples_at: number | null
+  sport: string | null
 }
 
 const POLL_MS = 10_000
@@ -74,6 +76,11 @@ const doneM = ref(0)
 let progress = NO_PROGRESS
 let trailStart = ''
 const samples = shallowRef<LiveSample[]>([])
+// FTP et seuil cardiaque de la personne suivie, reçus avec la première page de mesures.
+const thresholds = shallowRef<{ ftp: number | null; lthr: number | null } | null>(null)
+const ski = shallowRef<SkiReport['analysis'] | null>(null)
+// Arrivage de mesures déjà analysé : l'analyse porte sur toute la sortie.
+let skiKey = ''
 const statsOpen = ref(false)
 const hasStats = computed(() => status.value !== 'ended' && samples.value.length > 0)
 let samplesFrom: number | null = null
@@ -112,7 +119,7 @@ async function poll() {
     updateProgress(feed.value)
     status.value = 'live'
     draw()
-    void fetchSamples()
+    void fetchSamples().then(fetchSki)
   } catch {
     // Réseau coupé : on garde la dernière position affichée, le sondage suivant réessaiera.
     if (status.value === 'loading') status.value = 'error'
@@ -129,6 +136,7 @@ async function fetchSamples() {
   if (from !== samplesFrom) {
     samplesFrom = from
     samples.value = []
+    thresholds.value = null
   }
   if (until == null) return
 
@@ -142,8 +150,9 @@ async function fetchSamples() {
         credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
       })
       if (!res.ok) break
-      const page = (await res.json()) as { from: number | null; points: LiveSample[]; more: boolean }
+      const page = (await res.json()) as { from: number | null; points: LiveSample[]; more: boolean; thresholds?: typeof thresholds.value }
       if (page.from !== from || page.points.length === 0) break
+      if (page.thresholds) thresholds.value = page.thresholds
       received = received.concat(page.points)
       if (!page.more) break
     }
@@ -153,6 +162,46 @@ async function fetchSamples() {
   } finally {
     fetchingSamples = false
   }
+}
+
+// Ski alpin / snowboard : le site découpe la sortie en descentes et nomme les pistes.
+async function fetchSki() {
+  const sport = feed.value?.sport
+  if ((sport !== 'alpine_ski' && sport !== 'snowboard') || samples.value.length === 0) {
+    skiKey = ''
+    if (ski.value) { ski.value = null; drawPistes() }
+    return
+  }
+  const key = `${samplesFrom}-${samples.value.length}`
+  if (key === skiKey) return
+  try {
+    const res = await fetch(`/api/live/${encodeURIComponent(props.token)}/ski`, {
+      credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+    })
+    if (res.status !== 200) return
+    ski.value = ((await res.json()) as { analysis: SkiReport['analysis'] }).analysis
+    skiKey = key
+    drawPistes()
+  } catch {
+    // Le sondage suivant réessaiera.
+  }
+}
+
+// Les descentes sur la carte, à la couleur de la piste suivie (rose hors piste).
+function pisteFeatures() {
+  const features = (ski.value?.runs ?? []).flatMap((run) => run.sections.map(([from, to, difficulty]) => ({
+    type: 'Feature',
+    properties: { color: difficulty ? pisteColor(difficulty) : '#d63384' },
+    geometry: {
+      type: 'LineString',
+      coordinates: samples.value.slice(from, to + 1).filter((s) => s[1] != null).map((s) => [s[2], s[1]]),
+    },
+  })))
+  return { type: 'FeatureCollection', features: features.filter((f) => f.geometry.coordinates.length >= 2) }
+}
+
+function drawPistes() {
+  map?.getSource('pistes')?.setData(pisteFeatures())
 }
 
 // La traînée puis la position actuelle, rejouées sur l'itinéraire.
@@ -228,6 +277,12 @@ function installTrail() {
     id: 'trail-line', type: 'line', source: 'trail',
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': '#0d6efd', 'line-width': 4, 'line-opacity': 0.9 },
+  })
+  map.addSource('pistes', { type: 'geojson', data: pisteFeatures() })
+  map.addLayer({
+    id: 'pistes-line', type: 'line', source: 'pistes',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 5 },
   })
   drawRoute()
   draw()
@@ -343,7 +398,7 @@ onBeforeUnmount(() => {
         <button type="button" class="btn-close ms-auto" :aria-label="t('live_share.sensors.close')" @click="statsOpen = false"></button>
       </div>
       <div class="live-stats-body">
-        <LiveActivityPanel :samples="samples" />
+        <LiveActivityPanel :samples="samples" :thresholds="thresholds" :sport="feed?.sport" :ski="ski" />
       </div>
     </div>
   </div>

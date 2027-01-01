@@ -2345,12 +2345,14 @@ function toggleReadOnly() {
 
 // ─── Search ───────────────────────────────────────────────────────────────────
 
-// Résultat choisi : on recadre la carte dessus et on referme la liste. Le créateur ne fait
-// que déplacer la vue — poser un point reste un geste explicite de l'utilisateur.
+// Résultat choisi : on recadre la carte dessus, on referme la liste et on ouvre sur le lieu la
+// même tooltip qu'au clic droit — poser un point reste un geste explicite de l'utilisateur.
 function pickPlace(p: PlaceResult) {
   searchOpen.value = false
   searchQuery.value = placeShortName(p)
   flyToPlace(mapInstance, p)
+  const lat = parseFloat(p.lat), lng = parseFloat(p.lon)
+  if (!Number.isNaN(lat) && !Number.isNaN(lng)) showCoordPopup(lng, lat)
 }
 
 function clearSearch() {

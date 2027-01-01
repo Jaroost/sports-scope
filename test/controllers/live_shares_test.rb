@@ -110,6 +110,14 @@ class LiveSharesTest < ActionDispatch::IntegrationTest
     assert_equal 100, read_samples["from"]
   end
 
+  # Rails retire les `null` des tableaux de `params` : sans capteur de puissance ni de cadence,
+  # chaque mesure perdait des colonnes et était rejetée.
+  test "une mesure sans tous ses capteurs garde ses colonnes" do
+    row = [100, 46.99, 6.93, 500, 27, 0, 74, nil, nil]
+    push_samples([row])
+    assert_equal [row], read_samples["points"]
+  end
+
   test "reset repart de zéro" do
     push_samples([sample(100)])
     push_samples([sample(50)], reset: true)

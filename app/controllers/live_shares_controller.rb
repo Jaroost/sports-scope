@@ -49,7 +49,10 @@ class LiveSharesController < ApplicationController
   def samples
     return render json: { active: false }, status: :gone unless @share.live?
 
-    @share.record_samples!(params[:points], reset: params[:reset] == true)
+    # Le corps brut et non `params`, qui retire les `null` des tableaux : une mesure sans
+    # puissance ni cadence perdrait ses colonnes.
+    body = JSON.parse(request.raw_post)
+    @share.record_samples!(body["points"], reset: body["reset"] == true)
     head :no_content
   end
 

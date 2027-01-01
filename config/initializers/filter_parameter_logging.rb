@@ -6,3 +6,6 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc
 ]
+
+# Lots de positions et de mesures (cardio compris) du partage en direct : jamais dans les logs.
+Rails.application.config.filter_parameters += [ /\Apoints\z/ ]

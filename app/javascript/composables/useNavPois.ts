@@ -10,6 +10,7 @@ import { markerMeta, markerKindLabel } from '../routeMarkers'
 import type { RouteMarker } from '../routeMarkers'
 import { savedPoisStore } from '../stores/savedPoisStore'
 import { dataSaverActive } from '../companionBridge'
+import { createMarkerCuller } from '../markerCulling'
 
 // ─── Points d'intérêt de la navigation (POI ponctuels du profil) ───────────────
 // Sous-système autonome de RouteNavigation.vue : recherche Overpass des POI autour
@@ -76,6 +77,12 @@ export function useNavPois(deps: {
   // panneau POI. Vide tant qu'aucune recherche n'a abouti (aucun nombre affiché).
   const poiCounts = reactive<Record<string, number>>({})
 
+  const poiCuller = createMarkerCuller({
+    getMap: () => getMap(),
+    getMarkers: () => placeMarkers,
+    max: 150,
+    isHidden: (m) => m.getElement().style.display === 'none',
+  })
   let placeMarkers: any[] = []   // marqueurs POI ponctuels (filtrés par le panneau de séance)
   // POI ponctuels actuellement posés (réactif : alimente `visiblePlaces`, le parcours des
   // POI et la détection de proximité). Lien place → élément DOM du marqueur tenu en
@@ -274,9 +281,9 @@ export function useNavPois(deps: {
       // déclencher la mise en veille (tap carte) ni un déplacement de carte.
       el.addEventListener('click', (ev) => { ev.stopPropagation(); showPlacePopup(place, el) })
       el.addEventListener('pointerdown', (ev) => ev.stopPropagation())
+      // Pas d'addTo ici : c'est poiCuller qui décide lesquels sont posés.
       const marker = new maplibre.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([place.lng, place.lat])
-        .addTo(map)
       placeMarkers.push(marker)
       placeEls.set(placeKey(place), el)
     }
@@ -321,6 +328,7 @@ export function useNavPois(deps: {
       const key = el.dataset.poiKey
       el.style.display = key && poiVisible[key] === false ? 'none' : ''
     }
+    poiCuller.refresh()
   }
 
   function togglePoi(key: string) {

@@ -4,6 +4,7 @@ import { t } from '../i18n'
 import { findSummitAhead, summitStillAhead } from '../freeClimbSummit'
 import { ROUTE_LINE_LAYOUT, ROUTE_BORDER_PAINT, styleUsableForView, suggestedStyleForView, type ViewBounds } from '../mapStyles'
 import { useNavLineWidth, widthRunsCollection } from '../navLineWidth'
+import { createMarkerCuller } from '../markerCulling'
 import {
   buildDistancesM, detectClimbs, detectTurns, turnsFromVoiceHints, computeGainLoss,
   haversine, bearingBetween, bearingDelta, nearestGeomIndex, nearestGeomIndexPreferring, projectOnRoute,
@@ -727,6 +728,13 @@ let maplibre: any = null
 let locationMarker: any = null
 let watchId: number | null = null
 let turnMarkers: any[] = []    // marqueurs DOM des indicateurs de virage (au-dessus des POI)
+// Tous construits, seuls ceux de la vue sont posés (cf. markerCulling) ; le prochain toujours.
+const turnCuller = createMarkerCuller({
+  getMap: () => map,
+  getMarkers: () => turnMarkers,
+  max: 120,
+  isPinned: (_m, i) => i === nextTurnPtr,
+})
 // ─── Flux animé du surlignage de virage ───────────────────────────────────────
 // Le bout de tracé coloré autour du prochain virage porte un traitillé blanc qui défile
 // vers l'avant : le sens du virage se lit sur la CARTE, à l'endroit où il faut tourner,
@@ -2276,7 +2284,6 @@ function renderTurnMarkers() {
       el.appendChild(body)
       const marker = new maplibre.Marker({ element: el, anchor: 'center' })
         .setLngLat([geometry[tp.idx][0], geometry[tp.idx][1]])
-        .addTo(map)
       turnMarkers.push(marker)
     } else {
       // Virage normal : flèche directionnelle couchée sur le plan de la carte
@@ -2286,7 +2293,6 @@ function renderTurnMarkers() {
       el.appendChild(body)
       const marker = new maplibre.Marker({ element: el, anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' })
         .setLngLat([geometry[tp.idx][0], geometry[tp.idx][1]])
-        .addTo(map)
       marker.setRotation(bearing)
       turnMarkers.push(marker)
     }
@@ -2295,6 +2301,7 @@ function renderTurnMarkers() {
   visibleTurnIdx = -1   // force le recalcul : les marqueurs neufs sont visibles par défaut
   greenTurnIdx = -1     // marqueurs recréés : aucune pastille verte en cours
   updateTurnVisibility()
+  turnCuller.refresh()
 }
 
 // En suivi d'itinéraire, toutes les pastilles restent visibles sur le tracé, mais seul
@@ -2312,6 +2319,7 @@ function updateTurnVisibility() {
     el.classList.toggle('nav-turn-marker--inactive', i !== nextTurnPtr)
     el.classList.toggle('nav-turn-marker--selected', i === nextTurnPtr)
   })
+  turnCuller.refresh()
   refreshTurnHighlight()
 }
 

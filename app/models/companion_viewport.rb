@@ -42,4 +42,9 @@ module CompanionViewport
   # de page et les marges. **Recopié dans `companionSettings.ts`** (`PHONE_GRID`),
   # qui en a besoin avant même de recevoir les props.
   DEFAULT = { "width" => 328, "height" => 598 }.freeze
+
+  # Le même téléphone couché : large et surtout très bas. Estimation, remplacée
+  # par la mesure dès que l'appli a posé une grille en paysage. Recopiée dans
+  # `companionSettings.ts` (`PHONE_GRID_LANDSCAPE`).
+  LANDSCAPE_DEFAULT = { "width" => 768, "height" => 160 }.freeze
 end

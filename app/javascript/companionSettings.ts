@@ -479,6 +479,10 @@ export interface Page {
   // de l'appli est active (`RidePageSpec.hideOnDataSaver`, dépôt voisin) — sauf
   // la dernière page hors carte du défilement. Absent vaut « toujours là ».
   hide_on_data_saver?: boolean
+  // La disposition en paysage (grille ou colonnes) ; absente, celle du portrait
+  // sert dans les deux sens. Seuls `kind`, `layout`, `rows`, `cols`, `cells`,
+  // `dividers` et `blocks` y ont un sens — voir `sanitize_landscape` (Rails).
+  landscape?: Page
 }
 
 // La case « marquer un tour » du bandeau ou de l'encoche — seule case à
@@ -1032,6 +1036,9 @@ export function isChoiceOf(block: Block | null, choice: BlockChoice): boolean {
 // le site le retient, et l'éditeur travaille sur le vrai téléphone.
 export const PHONE_GRID = { width: 328, height: 598 }
 
+// Le même téléphone couché — `CompanionViewport::LANDSCAPE_DEFAULT` côté Rails.
+export const PHONE_GRID_LANDSCAPE = { width: 768, height: 160 }
+
 // La gouttière entre deux cases, en dur des deux côtés (`gridRectFor`). Elle ne
 // dépend pas de l'écran : c'est une valeur de dessin, pas une mesure.
 export const GRID_GAP = 8
@@ -1039,6 +1046,12 @@ export const GRID_GAP = 8
 export interface Viewport {
   width: number
   height: number
+}
+
+// Ce que l'appli a annoncé : la grille en portrait, et celle en paysage si une
+// page de grille y a déjà été posée.
+export interface PhoneViewport extends Partial<Viewport> {
+  landscape?: Viewport
 }
 
 export interface CellSize {
@@ -2036,4 +2049,26 @@ export function listSegments(blocks: Block[], cols: number): ListSegment[] {
   flushColumns()
 
   return segments
+}
+
+// Le point de départ d'une disposition paysage : celle du portrait, une grille
+// étant **transposée** (lignes ↔ colonnes) — recopiée telle quelle, une grille
+// haute donnerait des cases écrasées. La transposition ne crée ni recouvrement
+// ni débordement. Les blocs gardent leur `id` : un chrono reste le même chrono
+// quand on tourne le téléphone.
+export function landscapeFrom(page: Page): Page {
+  const copy = JSON.parse(JSON.stringify(page)) as Page
+  if (isGridLayout(copy)) {
+    return {
+      kind: copy.kind,
+      layout: copy.layout,
+      rows: copy.cols,
+      cols: copy.rows,
+      cells: (copy.cells || []).map((c) => ({
+        row: c.col, col: c.row, row_span: c.col_span, col_span: c.row_span, block: c.block,
+      })),
+      dividers: (copy.dividers || []).map((d) => ({ ...d, axis: d.axis === 'h' ? 'v' : 'h' })),
+    }
+  }
+  return { kind: copy.kind, cols: copy.cols, blocks: copy.blocks }
 }

@@ -590,4 +590,32 @@ class CompanionSettingsTest < ActiveSupport::TestCase
     end
     assert_equal [ "alpine_ski", nil, nil ], sports
   end
+
+  test "la disposition paysage d'une grille est assainie comme le portrait" do
+    pages = only([ preset("pages" => [ grid_page(rows: 2, cols: 2, cells: [ cell(0, 0, "speed") ]).merge(
+      "landscape" => { "rows" => 1, "cols" => 3, "cells" => [ cell(0, 2, "power", col_span: 4) ] }) ]) ])["pages"]
+
+    landscape = pages.first["landscape"]
+    assert_equal [ 1, 3 ], landscape.values_at("rows", "cols")
+    assert_equal 1, landscape["cells"].first["col_span"]
+  end
+
+  test "une disposition paysage vide est ignorée, la page reste" do
+    pages = only([ preset("pages" => [ grid_page(rows: 2, cols: 2, cells: [ cell(0, 0, "speed") ]).merge(
+      "landscape" => { "rows" => 2, "cols" => 2, "cells" => [] }) ]) ])["pages"]
+
+    assert_equal 1, pages.size
+    assert_nil pages.first["landscape"]
+  end
+
+  test "la carte en paysage suit le portrait" do
+    map = { "row" => 0, "col" => 0, "row_span" => 1, "col_span" => 1, "block" => { "kind" => "map" } }
+    lost = grid_page(rows: 2, cols: 2, cells: [ map ]).merge("landscape" => { "rows" => 1, "cols" => 2, "cells" => [ cell(0, 0, "speed") ] })
+    gained = grid_page(rows: 2, cols: 2, cells: [ cell(0, 0, "speed") ]).merge(
+      "landscape" => { "rows" => 1, "cols" => 2, "cells" => [ map, cell(0, 1, "power") ] })
+    pages = only([ preset("pages" => [ lost, gained ]) ])["pages"]
+
+    assert_nil pages.first["landscape"]
+    assert_equal [ "metric" ], pages.last["landscape"]["cells"].map { |c| c["block"]["kind"] }
+  end
 end

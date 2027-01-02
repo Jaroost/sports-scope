@@ -784,6 +784,21 @@ voile noir sur le reste de la page pendant la veille (tap = `requestWake`). Le
 rectangle est gardé quand le `PageView` démonte la page, pour ne pas
 redimensionner le WebView à chaque aller-retour.
 
+### Disposition paysage d'une page
+
+Une page `grid`, `list` ou `laps` peut porter `landscape` : le seul **contenu** en paysage
+(`rows`/`cols`/`cells`/`dividers`, ou `cols`/`blocks` ; `layout` pour les tours). Absente, le
+portrait sert dans les deux sens. Titre, menu, clé, bandeau et encoche sont communs.
+
+- `sanitize_landscape` (Rails) répète `kind` dedans pour que l'éditeur la manipule comme une
+  page (`viewOf`, onglets Portrait / Paysage) ; Dart le déduit de la page (`RidePageSpec.landscape`,
+  `layoutFor`).
+- **La carte suit le portrait** : la page qui la porte doit la porter en paysage (sinon la
+  disposition est ignorée), aucune autre ne peut l'y gagner (`_landscapeFor` côté Dart).
+- Un chrono ou un minuteur recopié garde son `id`, donc son état quand on tourne.
+- `companion_viewport["landscape"]` : grille mesurée en paysage (`grid_land=`, reconnue côté appli
+  à sa forme plus large que haute).
+
 ### Commandes de la carte (zoom, déplacement, recentrer)
 
 Sept jetons (`CompanionSettings::MAP_COMMANDS` : `map_zoom_in`, `map_zoom_out`,

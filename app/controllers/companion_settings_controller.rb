@@ -85,8 +85,11 @@ class CompanionSettingsController < ApplicationController
   # téléphone, et un `UPDATE` par lancement pour réécrire les mêmes deux nombres
   # ne sert personne.
   def record_viewport
-    viewport = CompanionViewport.parse(params[:grid])
-    return if viewport.nil? || viewport == current_user.companion_viewport
+    portrait = CompanionViewport.parse(params[:grid])
+    landscape = CompanionViewport.parse(params[:grid_land])
+    viewport = (current_user.companion_viewport || {}).merge(portrait || {})
+    viewport["landscape"] = landscape if landscape
+    return if viewport.empty? || viewport == current_user.companion_viewport
 
     current_user.update_column(:companion_viewport, viewport)
   end

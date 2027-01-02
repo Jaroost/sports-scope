@@ -1282,7 +1282,37 @@ module CompanionSettings
       "menu_auto_open" => (condition && page["menu_auto_open"] == true) || nil,
       "icon" => sanitize_page_icon(page), "leave_button" => leave_button_flag(page),
       "hide_workout_badge" => hide_workout_badge_flag(page),
-      "hide_on_data_saver" => (hide_on_data_saver_flag(page) unless hosts_map) }.compact
+      "hide_on_data_saver" => (hide_on_data_saver_flag(page) unless hosts_map),
+      "landscape" => sanitize_landscape(page, "grid", hosts_map: hosts_map) }.compact
+  end
+
+  # La disposition qu'une page prend quand le téléphone est en paysage —
+  # facultative : sans elle, celle du portrait sert dans les deux sens. Elle ne
+  # décrit que le contenu (grille ou colonnes) ; titre, icône, menu et le reste
+  # appartiennent à la page. `kind` est répété pour que l'éditeur la manipule
+  # comme une page ; l'appli l'ignore.
+  #
+  # La carte suit le portrait : une page qui la porte doit la porter aussi en
+  # paysage (sinon la disposition est ignorée — le WebView n'aurait plus de
+  # case), et aucune autre page ne peut l'y gagner.
+  def sanitize_landscape(page, kind, hosts_map: false)
+    raw = page["landscape"]
+    return nil unless raw.is_a?(Hash)
+
+    grid = kind == "grid" || (kind == "laps" && raw["layout"] == "grid")
+    unless grid
+      blocks = sanitize_lap_blocks(raw)
+      return blocks && { "kind" => kind }.merge(blocks)
+    end
+
+    rows = clamp_side(raw["rows"])
+    cols = clamp_side(raw["cols"])
+    cells = place_cells(raw["cells"], rows, cols, allow_map: hosts_map)
+    return nil if cells.empty?
+    return nil if hosts_map && cells.none? { |cell| cell["block"]["kind"] == "map" }
+
+    { "kind" => kind, "layout" => ("grid" if kind == "laps"), "rows" => rows, "cols" => cols,
+      "cells" => cells, "dividers" => sanitize_dividers(raw["dividers"], rows, cols).presence }.compact
   end
 
   # Les séparateurs qui tiennent dans la grille : une ligne (`"h"`) ou une colonne
@@ -1371,7 +1401,8 @@ module CompanionSettings
       "menu_auto_open" => (condition && page["menu_auto_open"] == true) || nil,
       "icon" => sanitize_page_icon(page), "leave_button" => leave_button_flag(page),
       "hide_workout_badge" => hide_workout_badge_flag(page),
-      "hide_on_data_saver" => hide_on_data_saver_flag(page) }.compact
+      "hide_on_data_saver" => hide_on_data_saver_flag(page),
+      "landscape" => sanitize_landscape(page, "list") }.compact
   end
 
   # Les blocs d'une page `list`, ou d'une page `laps` en liste défilante
@@ -1458,7 +1489,8 @@ module CompanionSettings
       "menu_auto_open" => (condition && page["menu_auto_open"] == true) || nil,
       "icon" => sanitize_page_icon(page), "leave_button" => leave_button_flag(page),
       "hide_workout_badge" => hide_workout_badge_flag(page),
-      "hide_on_data_saver" => hide_on_data_saver_flag(page) }.merge(layout).compact
+      "hide_on_data_saver" => hide_on_data_saver_flag(page),
+      "landscape" => sanitize_landscape(page, "laps") }.merge(layout).compact
   end
 
   def sanitize_lap_blocks(page)

@@ -16,13 +16,13 @@ import {
   bandThresholdsEligible, canHideBehindMenu, pageHostsMap, canMoveCell, climbLapSeries, DEFAULT_DIVIDER_COLOR,
   NEW_METRIC_LAYOUT, DEFAULT_TRAVELED_PATH_COLOR, fitCells,
   fitDividers, fitListBlocks, gaugeThresholdColor, gridSideOf, gutterRect, isGridLayout, listSegments,
-  MAP_AUTO_RECENTER_S, maxSpan, metricDropdownLabel, metricSample, NATURAL_LINE_SIZE, occupancy, phoneCell, previewScale, PHONE_GRID,
+  MAP_AUTO_RECENTER_S, maxSpan, metricDropdownLabel, metricSample, NATURAL_LINE_SIZE, occupancy, phoneCell, previewScale, PHONE_GRID, PHONE_GRID_LANDSCAPE, landscapeFrom,
   swapCells,
   type Band, type BandMarkLapSlot, type BandSlotValue, type Block, type Buttons, type ButtonChannel, type ButtonSet,
   type Catalog,
   type Cell,
   type CellSize, type Divider, type CompanionDocument, type MapControls, type MetricLayout, type MetricLayoutPreset, type Notch,
-  type Page, type Preset, type Reminder, type Viewport,
+  type Page, type Preset, type Reminder, type PhoneViewport, type Viewport,
 } from '../companionSettings'
 
 // L'éditeur des profils de sortie de l'app compagnon.
@@ -61,11 +61,20 @@ const props = defineProps<{
   // `null` tant qu'elle n'a rien dit, ce qui est le cas avant le premier
   // lancement. On dimensionne alors sur un téléphone ordinaire, et on l'annonce
   // plutôt que de laisser croire qu'on parle du sien.
-  viewport?: Viewport | null
+  viewport?: PhoneViewport | null
 }>()
 
-const grid = computed<Viewport>(() => props.viewport || PHONE_GRID)
-const measured = computed(() => !!props.viewport)
+// Le sens du téléphone qu'on compose. Les aperçus, et tout ce qui les
+// dimensionne, suivent.
+const orientation = ref<'portrait' | 'landscape'>('portrait')
+const measuredGrid = computed<Viewport | null>(() => {
+  const viewport = props.viewport
+  if (orientation.value === 'landscape') return viewport?.landscape || null
+  return viewport?.width && viewport.height ? { width: viewport.width, height: viewport.height } : null
+})
+const grid = computed<Viewport>(() => measuredGrid.value
+  || (orientation.value === 'landscape' ? PHONE_GRID_LANDSCAPE : PHONE_GRID))
+const measured = computed(() => !!measuredGrid.value)
 
 const presets = reactive<Preset[]>(structuredClone(props.document.presets))
 
@@ -306,6 +315,8 @@ const lapSeries = computed(() => {
     if (page.kind === 'laps') keys.add(page.series || 'default')
     page.blocks?.forEach(collect)
     page.cells?.forEach((cell) => collect(cell.block))
+    page.landscape?.blocks?.forEach(collect)
+    page.landscape?.cells?.forEach((cell) => collect(cell.block))
   })
   preset.value.bands.forEach((band) => band.metrics.forEach(collectSlot))
   ;(preset.value.notch || []).forEach((set) => {
@@ -701,6 +712,11 @@ function setPageLaps(page: Page, laps: boolean) {
     delete page.layout
     delete page.series
   }
+  if (page.landscape) {
+    page.landscape.kind = page.kind
+    if (page.kind === 'laps' && grid) page.landscape.layout = 'grid'
+    else delete page.landscape.layout
+  }
   selected.value = null
 }
 
@@ -726,7 +742,9 @@ function duplicatePage(index: number) {
   delete copy.key
   // La carte ne se duplique pas : la copie perdrait sa case au premier
   // « Enregistrer » (une seule carte par profil, `sanitize_pages`).
-  if (copy.cells) copy.cells = copy.cells.filter((cell) => cell.block.kind !== 'map')
+  for (const layout of [copy, copy.landscape]) {
+    if (layout?.cells) layout.cells = layout.cells.filter((cell) => cell.block.kind !== 'map')
+  }
   preset.value.pages.splice(index + 1, 0, copy)
   openPage.value = index + 1
   selected.value = null
@@ -839,6 +857,50 @@ function toggleHideOnDataSaver(page: Page) {
 const swipeCount = computed(
   () => preset.value.pages.filter((page) => !page.menu).length,
 )
+
+// ── portrait / paysage ─────────────────────────────────────────────────────
+
+// Ce que l'éditeur compose dans le sens choisi : la page elle-même en portrait,
+// sa disposition paysage sinon (`undefined` tant qu'elle n'en a pas).
+function viewOf(page: Page): Page | undefined {
+  return orientation.value === 'landscape' ? page.landscape : page
+}
+
+// Les sélections visent des cases d'une disposition : elles ne survivent pas au
+// passage à l'autre.
+function clearSelection() {
+  selected.value = null
+  selectedDivider.value = null
+  swapping.value = false
+  duplicating.value = false
+}
+
+function setOrientation(value: 'portrait' | 'landscape') {
+  orientation.value = value
+  clearSelection()
+}
+
+function createLandscape(page: Page) {
+  page.landscape = landscapeFrom(toRaw(page))
+}
+
+function removeLandscape(page: Page) {
+  delete page.landscape
+  clearSelection()
+}
+
+// La carte n'est proposée qu'à une grille : en portrait s'il n'y en a pas déjà
+// une ailleurs, en paysage seulement sur la page qui la porte en portrait.
+const mapAllowed = computed(() => {
+  const target = picker.value
+  const page = openPage.value === null ? undefined : preset.value.pages[openPage.value]
+  if (!target || !page || target.page.kind !== 'grid' || page.menu) return false
+  const replacing = pickerBlock.value?.kind === 'map'
+  if (orientation.value === 'portrait') return !hasMap.value || replacing
+  return pageHostsMap(page) && (!pageHostsMap(target.page) || replacing)
+})
+
+watch([current, openPage], () => { orientation.value = 'portrait' })
 
 // ── la grille ───────────────────────────────────────────────────────────────
 
@@ -2260,335 +2322,368 @@ async function save() {
               <p class="text-body-secondary small mb-0">{{ t('companion.settings.lap_series_cols_hint') }}</p>
             </div>
 
-            <!-- Liste défilante ou grille : même choix qu'entre une page
-                 `list` et une page `grid`, mais qui reste une page `laps` —
-                 seule la disposition du contenu du tour choisi change. -->
-            <div v-if="page.kind === 'laps'" class="mb-3">
-              <label class="small mb-1 d-block">{{ t('companion.settings.lap_layout') }}</label>
+            <!-- Portrait / paysage : la disposition paysage est facultative, et
+                 seul le contenu change — le reste des réglages vaut pour la
+                 page dans les deux sens. -->
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
               <div class="btn-group btn-group-sm" role="group">
-                <button type="button" class="btn"
-                        :class="isGridLayout(page) ? 'btn-outline-secondary' : 'btn-secondary'"
-                        @click="setLapLayout(page, 'list')">
-                  {{ t('companion.settings.page_kinds.list') }}
-                </button>
-                <button type="button" class="btn"
-                        :class="isGridLayout(page) ? 'btn-secondary' : 'btn-outline-secondary'"
-                        @click="setLapLayout(page, 'grid')">
-                  {{ t('companion.settings.page_kinds.grid') }}
+                <button v-for="side in (['portrait', 'landscape'] as const)" :key="side" type="button"
+                        class="btn" :class="orientation === side ? 'btn-secondary' : 'btn-outline-secondary'"
+                        :aria-pressed="orientation === side" @click="setOrientation(side)">
+                  <i class="fa-solid fa-mobile-screen me-1" :class="{ 'fa-rotate-90': side === 'landscape' }"
+                     aria-hidden="true"></i>{{ t(`companion.settings.orientation.${side}`) }}
+                  <i v-if="side === 'landscape' && page.landscape" class="fa-solid fa-check ms-1" aria-hidden="true"></i>
                 </button>
               </div>
+              <button v-if="orientation === 'landscape' && page.landscape" type="button"
+                      class="btn btn-sm btn-link text-danger p-0 ms-auto" @click="removeLandscape(page)">
+                {{ t('companion.settings.orientation.remove') }}
+              </button>
             </div>
+            <div v-if="orientation === 'landscape' && !page.landscape" class="mb-2">
+              <p class="text-body-secondary small mb-2">{{ t('companion.settings.orientation.none') }}</p>
+              <button type="button" class="btn btn-sm btn-outline-secondary" @click="createLandscape(page)">
+                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>{{ t('companion.settings.orientation.create') }}
+              </button>
+            </div>
+            <p v-if="orientation === 'landscape' && page.landscape && pageHostsMap(page) && !pageHostsMap(page.landscape)"
+               class="alert alert-warning small py-1 px-2 mb-2">
+              {{ t('companion.settings.orientation.map_missing') }}
+            </p>
 
-            <!-- Une grille -->
-            <template v-if="isGridLayout(page)">
-              <div v-if="showPageConfig" class="d-flex align-items-center gap-3 mb-2">
-                <!-- `change` et non `input` : la saisie n'est validée qu'une fois
-                     le champ quitté (ou Entrée), sinon effacer pour retaper
-                     rétrécit la grille à une ligne au passage. -->
-                <label class="small mb-0">{{ t('companion.settings.rows') }}
-                  <input class="form-control form-control-sm d-inline-block ms-1"
-                         style="width: 5rem" type="number" min="1"
-                         :max="catalog.max_grid_side" :value="page.rows"
-                         @change="commitSide(page, 'rows', $event.target as HTMLInputElement)">
-                </label>
-                <label class="small mb-0">{{ t('companion.settings.cols') }}
-                  <input class="form-control form-control-sm d-inline-block ms-1"
-                         style="width: 5rem" type="number" min="1"
-                         :max="catalog.max_grid_side" :value="page.cols"
-                         @change="commitSide(page, 'cols', $event.target as HTMLInputElement)">
-                </label>
-              </div>
-
-              <p class="text-body-secondary small mb-1">{{ t('companion.settings.grid_help') }}</p>
-
-              <!-- Sur PC : l'aperçu à gauche, le panneau de réglages de la case
-                   (déplacer, étendues, changer, échanger, retirer) à sa droite
-                   plutôt qu'en dessous, où il obligeait à faire l'aller-retour
-                   des yeux. Sous 768 px, `.companion-grid-edit` redevient un
-                   simple bloc : tout se réempile comme avant. -->
-              <div class="companion-grid-edit">
-              <div class="companion-grid-wrap mb-2">
-                <div class="companion-grid"
-                     :style="{ gridTemplateColumns: `repeat(${page.cols}, 1fr)`,
-                               gridTemplateRows: `repeat(${page.rows}, 1fr)`,
-                               aspectRatio: `${grid.width} / ${grid.height}` }">
-                  <!-- `selected` teste `!!slot.cell` d'abord : sans lui, une case
-                       vide (`null`) est « égale » à l'absence de sélection (`null`
-                       aussi), et **toutes** les cases libres s'allument dès qu'on
-                       ne sélectionne rien. -->
-                  <button v-for="slot in slots(page)" :key="slot.key" type="button"
-                          class="companion-cell"
-                          :class="{ filled: !!slot.cell, selected: !!slot.cell && slot.cell === selected,
-                                    'swap-target': (swapping || duplicating) && canSwapTo(slot.cell),
-                                    'swap-source': (swapping || duplicating) && slot.cell === selected,
-                                    'cell-muted': !!selected && !swapping && !duplicating && !!slot.cell && slot.cell !== selected }"
-                          :style="styleFor(page, slot.cell, slot.row, slot.col)"
-                          :title="slot.cell ? labelFor(slot.cell.block) : t('companion.settings.add_block')"
-                          @click="tapSlot(page, slot.row, slot.col, slot.cell)"
-                          @dblclick="dblTapSlot(page, slot.cell)">
-                    <CompanionBlockPreview v-if="slot.cell" :block="slot.cell.block"
-                                           :lap-scoped="page.kind === 'laps'" />
-                    <i v-else class="fa-solid fa-plus text-body-secondary" aria-hidden="true"></i>
+            <template v-for="view in [viewOf(page)]" :key="orientation">
+              <template v-if="view">
+              <!-- Liste défilante ou grille : même choix qu'entre une page
+                   `list` et une page `grid`, mais qui reste une page `laps` —
+                   seule la disposition du contenu du tour choisi change. -->
+              <div v-if="view.kind === 'laps'" class="mb-3">
+                <label class="small mb-1 d-block">{{ t('companion.settings.lap_layout') }}</label>
+                <div class="btn-group btn-group-sm" role="group">
+                  <button type="button" class="btn"
+                          :class="isGridLayout(view) ? 'btn-outline-secondary' : 'btn-secondary'"
+                          @click="setLapLayout(view, 'list')">
+                    {{ t('companion.settings.page_kinds.list') }}
                   </button>
-                </div>
-                <!-- Les gouttières, en survol par-dessus la grille : un séparateur
-                     traverse toujours toute la largeur/hauteur, un clic sur sa
-                     gouttière suffit donc à le poser. -->
-                <button v-for="gutter in gutters(page)" :key="gutter.key" type="button"
-                        class="companion-gutter"
-                        :class="[`companion-gutter-${gutter.axis}`,
-                                 { filled: !!gutter.divider, selected: !!gutter.divider && gutter.divider === selectedDivider }]"
-                        :style="styleForGutter(page, gutter.axis, gutter.at, gutter.divider?.color)"
-                        :title="t('companion.settings.divider_hint')"
-                        @click="tapGutter(page, gutter.axis, gutter.at, gutter.divider)">
-                </button>
-              </div>
-
-              <div class="companion-grid-edit-side">
-              <!-- Le mode échange s'annonce à côté de la grille (sous elle sur
-                   téléphone) : c'est la seule phrase qui dit ce que touchent
-                   maintenant les cases, y compris celles restées ternes (pas de
-                   cible valable). -->
-              <p v-if="duplicating" class="text-primary small mb-2">
-                <i class="fa-regular fa-clone me-1" aria-hidden="true"></i>{{ t('companion.settings.duplicate_hint') }}
-              </p>
-              <p v-if="swapping" class="text-primary small mb-2">
-                <i class="fa-solid fa-right-left me-1" aria-hidden="true"></i>{{ t('companion.settings.swap_hint') }}
-              </p>
-
-              <!-- À quelle échelle on vient de composer. La phrase change selon
-                   que l'appli a annoncé sa grille ou non : une mesure et une
-                   supposition ne se lisent pas pareil, et c'est toute la
-                   différence que cette annonce apporte. -->
-              <p class="text-body-secondary small">
-                {{ measured
-                  ? t('companion.settings.scale_measured', { width: grid.width, height: grid.height })
-                  : t('companion.settings.scale_assumed', { width: grid.width, height: grid.height }) }}
-              </p>
-
-              <div v-if="selected" class="border border-primary rounded p-2 bg-body-tertiary">
-                <!-- `flex-wrap` + groupe de boutons : sur un écran étroit,
-                     « Changer »/« Échanger » passent sous le nom du composant
-                     au lieu de le tronquer sur la même ligne. -->
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                  <i class="fa-solid fa-up-down-left-right text-primary" aria-hidden="true"></i>
-                  <span class="flex-grow-1 text-truncate small fw-semibold" style="min-width: 8rem">
-                    {{ labelFor(selected.block) }}
-                  </span>
-                  <div class="d-flex align-items-center gap-2 ms-auto">
-                    <i v-if="lapSeriesMismatch(page, selected.block)"
-                       class="fa-solid fa-triangle-exclamation text-warning"
-                       :title="t('companion.settings.lap_series_mismatch', { series: page.series || 'default' })"
-                       aria-hidden="true"></i>
-                    <button class="btn btn-sm btn-outline-secondary" type="button"
-                            @click="picker = { at: 'cell', page, cell: selected }">
-                      {{ t('companion.settings.change_block') }}
-                    </button>
-                    <button class="btn btn-sm btn-outline-secondary" type="button"
-                            :class="{ active: swapping }"
-                            @click="swapping = !swapping; duplicating = false">
-                      <i class="fa-solid fa-right-left me-1" aria-hidden="true"></i>{{ t('companion.settings.swap_cell') }}
-                    </button>
-                    <button class="btn btn-sm btn-outline-secondary" type="button"
-                            :class="{ active: duplicating }"
-                            @click="duplicating = !duplicating; swapping = false">
-                      <i class="fa-regular fa-clone me-1" aria-hidden="true"></i>{{ t('companion.settings.duplicate_cell') }}
-                    </button>
-                  </div>
-                </div>
-                <!-- Ce que ce composant montre, en une phrase : la même aide que
-                     la dialogue de choix, gardée sous les yeux pendant qu'on
-                     règle sa place et son étendue. -->
-                <p v-if="blockDescription(selected.block)"
-                   class="text-body-secondary small mb-0 mt-2">
-                  {{ blockDescription(selected.block) }}
-                </p>
-                <!-- L'étendue au pas : le « + » s'éteint dès que la voisine ou le
-                     bord de la grille est atteint, si bien que la place libre se
-                     voit sans avoir à la calculer. -->
-                <div class="d-flex align-items-end gap-3 mt-2 flex-wrap">
-                  <div>
-                    <div class="small mb-1">{{ t('companion.settings.move_cell') }}</div>
-                    <div class="companion-move-pad" role="group"
-                         :aria-label="t('companion.settings.move_cell')">
-                      <span></span>
-                      <button class="btn btn-sm btn-outline-secondary p-1" type="button"
-                              :disabled="!canMove(page, 'row', -1)"
-                              :aria-label="t('companion.settings.move_up')"
-                              @click="moveCell(page, 'row', -1)">
-                        <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
-                      </button>
-                      <span></span>
-                      <button class="btn btn-sm btn-outline-secondary p-1" type="button"
-                              :disabled="!canMove(page, 'col', -1)"
-                              :aria-label="t('companion.settings.move_left')"
-                              @click="moveCell(page, 'col', -1)">
-                        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-                      </button>
-                      <span class="companion-move-center text-body-secondary">
-                        <i class="fa-solid fa-up-down-left-right" aria-hidden="true"></i>
-                      </span>
-                      <button class="btn btn-sm btn-outline-secondary p-1" type="button"
-                              :disabled="!canMove(page, 'col', 1)"
-                              :aria-label="t('companion.settings.move_right')"
-                              @click="moveCell(page, 'col', 1)">
-                        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                      </button>
-                      <span></span>
-                      <button class="btn btn-sm btn-outline-secondary p-1" type="button"
-                              :disabled="!canMove(page, 'row', 1)"
-                              :aria-label="t('companion.settings.move_down')"
-                              @click="moveCell(page, 'row', 1)">
-                        <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
-                      </button>
-                      <span></span>
-                    </div>
-                  </div>
-                  <div v-for="axis in (['row', 'col'] as const)" :key="axis">
-                    <div class="small mb-1">{{ t(`companion.settings.${axis}_span`) }}</div>
-                    <div class="input-group input-group-sm companion-span">
-                      <button class="btn btn-outline-secondary" type="button"
-                              :disabled="spanOf(selected, axis) <= 1"
-                              :aria-label="t('companion.settings.span_decrease',
-                                             { axis: t(`companion.settings.${axis}_span`) })"
-                              @click="stepSpan(page, axis, -1)">
-                        <i class="fa-solid fa-minus" aria-hidden="true"></i>
-                      </button>
-                      <span class="input-group-text flex-grow-1 justify-content-center">
-                        {{ spanOf(selected, axis) }}
-                      </span>
-                      <button class="btn btn-outline-secondary" type="button"
-                              :disabled="spanOf(selected, axis) >= spanLimit(page, axis)"
-                              :aria-label="t('companion.settings.span_increase',
-                                             { axis: t(`companion.settings.${axis}_span`) })"
-                              @click="stepSpan(page, axis, 1)">
-                        <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                      </button>
-                    </div>
-                  </div>
-                  <button class="btn btn-sm btn-outline-danger ms-auto" type="button"
-                          @click="removeCell(page)">
-                    {{ t('companion.settings.remove_cell') }}
+                  <button type="button" class="btn"
+                          :class="isGridLayout(view) ? 'btn-secondary' : 'btn-outline-secondary'"
+                          @click="setLapLayout(view, 'grid')">
+                    {{ t('companion.settings.page_kinds.grid') }}
                   </button>
                 </div>
               </div>
 
-              <div v-if="selectedDivider" class="border rounded p-2 bg-body-tertiary d-flex align-items-center gap-2">
-                <span class="flex-grow-1 small">{{ t('companion.settings.divider_color') }}</span>
-                <CompanionColorPicker v-model="dividerColor" :fallback="DEFAULT_DIVIDER_COLOR"
-                                       :label="t('companion.settings.divider_color')" />
-                <button class="btn btn-sm btn-outline-danger" type="button" @click="removeDivider(page)">
-                  {{ t('companion.settings.remove_divider') }}
-                </button>
-              </div>
-              </div><!-- /.companion-grid-edit-side -->
-              </div><!-- /.companion-grid-edit -->
-            </template>
+              <!-- Une grille -->
+              <template v-if="isGridLayout(view)">
+                <div v-if="showPageConfig" class="d-flex align-items-center gap-3 mb-2">
+                  <!-- `change` et non `input` : la saisie n'est validée qu'une fois
+                       le champ quitté (ou Entrée), sinon effacer pour retaper
+                       rétrécit la grille à une ligne au passage. -->
+                  <label class="small mb-0">{{ t('companion.settings.rows') }}
+                    <input class="form-control form-control-sm d-inline-block ms-1"
+                           style="width: 5rem" type="number" min="1"
+                           :max="catalog.max_grid_side" :value="view.rows"
+                           @change="commitSide(view, 'rows', $event.target as HTMLInputElement)">
+                  </label>
+                  <label class="small mb-0">{{ t('companion.settings.cols') }}
+                    <input class="form-control form-control-sm d-inline-block ms-1"
+                           style="width: 5rem" type="number" min="1"
+                           :max="catalog.max_grid_side" :value="view.cols"
+                           @change="commitSide(view, 'cols', $event.target as HTMLInputElement)">
+                  </label>
+                </div>
 
-            <!-- Une page qui défile : les composants dans l'ordre où elle les
-                 empile, chacun dessiné tel qu'il paraîtra. Vaut aussi bien pour
-                 `list` que pour `laps` en liste défilante — même disposition
-                 des deux côtés, seule la série de tours change autour. -->
-            <template v-else>
-              <div v-if="showPageConfig" class="d-flex align-items-center gap-3 mb-2">
-                <label class="small mb-0">{{ t('companion.settings.cols') }}
-                  <input class="form-control form-control-sm d-inline-block ms-1"
-                         style="width: 5rem" type="number" min="1"
-                         :max="catalog.max_list_cols" :value="page.cols || 1"
-                         @change="commitListCols(page, $event.target as HTMLInputElement)">
-                </label>
-                <p v-if="(page.cols || 1) > 1" class="text-body-secondary small mb-0">
-                  {{ t('companion.settings.list_cols_help') }}
-                </p>
-              </div>
+                <p class="text-body-secondary small mb-1">{{ t('companion.settings.grid_help') }}</p>
 
-              <!-- L'aperçu : la même traversée que `DashboardListBody` côté
-                   appli (`listSegments`), en schéma plutôt qu'en rendu exact —
-                   une page qui défile n'a pas de largeur de téléphone à
-                   simuler comme une grille. Seulement à plus d'une colonne :
-                   à une seule, la liste ci-dessous en dessous dit déjà tout. -->
-              <div v-if="(page.cols || 1) > 1"
-                   class="companion-list-preview d-flex flex-column gap-1 border rounded p-2 mb-3 bg-body-tertiary">
-                <template v-for="(segment, si) in listSegments(page.blocks || [], page.cols || 1)" :key="si">
-                  <div v-if="segment.kind === 'full_width'"
-                       class="companion-list-preview-chip companion-list-preview-chip--full text-truncate">
-                    {{ labelFor(segment.block) }}
+                <!-- Sur PC : l'aperçu à gauche, le panneau de réglages de la case
+                     (déplacer, étendues, changer, échanger, retirer) à sa droite
+                     plutôt qu'en dessous, où il obligeait à faire l'aller-retour
+                     des yeux. Sous 768 px, `.companion-grid-edit` redevient un
+                     simple bloc : tout se réempile comme avant. -->
+                <div class="companion-grid-edit">
+                <div class="companion-grid-wrap mb-2" :class="{ landscape: orientation === 'landscape' }">
+                  <div class="companion-grid"
+                       :style="{ gridTemplateColumns: `repeat(${view.cols}, 1fr)`,
+                                 gridTemplateRows: `repeat(${view.rows}, 1fr)`,
+                                 aspectRatio: `${grid.width} / ${grid.height}` }">
+                    <!-- `selected` teste `!!slot.cell` d'abord : sans lui, une case
+                         vide (`null`) est « égale » à l'absence de sélection (`null`
+                         aussi), et **toutes** les cases libres s'allument dès qu'on
+                         ne sélectionne rien. -->
+                    <button v-for="slot in slots(view)" :key="slot.key" type="button"
+                            class="companion-cell"
+                            :class="{ filled: !!slot.cell, selected: !!slot.cell && slot.cell === selected,
+                                      'swap-target': (swapping || duplicating) && canSwapTo(slot.cell),
+                                      'swap-source': (swapping || duplicating) && slot.cell === selected,
+                                      'cell-muted': !!selected && !swapping && !duplicating && !!slot.cell && slot.cell !== selected }"
+                            :style="styleFor(view, slot.cell, slot.row, slot.col)"
+                            :title="slot.cell ? labelFor(slot.cell.block) : t('companion.settings.add_block')"
+                            @click="tapSlot(view, slot.row, slot.col, slot.cell)"
+                            @dblclick="dblTapSlot(view, slot.cell)">
+                      <CompanionBlockPreview v-if="slot.cell" :block="slot.cell.block"
+                                             :lap-scoped="view.kind === 'laps'" />
+                      <i v-else class="fa-solid fa-plus text-body-secondary" aria-hidden="true"></i>
+                    </button>
                   </div>
-                  <div v-else-if="segment.kind === 'columns'" class="d-flex gap-1 align-items-stretch">
-                    <div v-for="(column, ci) in segment.columns" :key="ci"
-                         class="d-flex flex-column gap-1 flex-fill" style="min-width: 0">
-                      <div v-for="(block, bi) in column" :key="bi"
-                           class="companion-list-preview-chip text-truncate">
-                        {{ labelFor(block) }}
+                  <!-- Les gouttières, en survol par-dessus la grille : un séparateur
+                       traverse toujours toute la largeur/hauteur, un clic sur sa
+                       gouttière suffit donc à le poser. -->
+                  <button v-for="gutter in gutters(view)" :key="gutter.key" type="button"
+                          class="companion-gutter"
+                          :class="[`companion-gutter-${gutter.axis}`,
+                                   { filled: !!gutter.divider, selected: !!gutter.divider && gutter.divider === selectedDivider }]"
+                          :style="styleForGutter(view, gutter.axis, gutter.at, gutter.divider?.color)"
+                          :title="t('companion.settings.divider_hint')"
+                          @click="tapGutter(view, gutter.axis, gutter.at, gutter.divider)">
+                  </button>
+                </div>
+
+                <div class="companion-grid-edit-side">
+                <!-- Le mode échange s'annonce à côté de la grille (sous elle sur
+                     téléphone) : c'est la seule phrase qui dit ce que touchent
+                     maintenant les cases, y compris celles restées ternes (pas de
+                     cible valable). -->
+                <p v-if="duplicating" class="text-primary small mb-2">
+                  <i class="fa-regular fa-clone me-1" aria-hidden="true"></i>{{ t('companion.settings.duplicate_hint') }}
+                </p>
+                <p v-if="swapping" class="text-primary small mb-2">
+                  <i class="fa-solid fa-right-left me-1" aria-hidden="true"></i>{{ t('companion.settings.swap_hint') }}
+                </p>
+
+                <!-- À quelle échelle on vient de composer. La phrase change selon
+                     que l'appli a annoncé sa grille ou non : une mesure et une
+                     supposition ne se lisent pas pareil, et c'est toute la
+                     différence que cette annonce apporte. -->
+                <p class="text-body-secondary small">
+                  {{ measured
+                    ? t('companion.settings.scale_measured', { width: grid.width, height: grid.height })
+                    : t('companion.settings.scale_assumed', { width: grid.width, height: grid.height }) }}
+                </p>
+
+                <div v-if="selected" class="border border-primary rounded p-2 bg-body-tertiary">
+                  <!-- `flex-wrap` + groupe de boutons : sur un écran étroit,
+                       « Changer »/« Échanger » passent sous le nom du composant
+                       au lieu de le tronquer sur la même ligne. -->
+                  <div class="d-flex align-items-center flex-wrap gap-2">
+                    <i class="fa-solid fa-up-down-left-right text-primary" aria-hidden="true"></i>
+                    <span class="flex-grow-1 text-truncate small fw-semibold" style="min-width: 8rem">
+                      {{ labelFor(selected.block) }}
+                    </span>
+                    <div class="d-flex align-items-center gap-2 ms-auto">
+                      <i v-if="lapSeriesMismatch(page, selected.block)"
+                         class="fa-solid fa-triangle-exclamation text-warning"
+                         :title="t('companion.settings.lap_series_mismatch', { series: page.series || 'default' })"
+                         aria-hidden="true"></i>
+                      <button class="btn btn-sm btn-outline-secondary" type="button"
+                              @click="picker = { at: 'cell', page: view, cell: selected }">
+                        {{ t('companion.settings.change_block') }}
+                      </button>
+                      <button class="btn btn-sm btn-outline-secondary" type="button"
+                              :class="{ active: swapping }"
+                              @click="swapping = !swapping; duplicating = false">
+                        <i class="fa-solid fa-right-left me-1" aria-hidden="true"></i>{{ t('companion.settings.swap_cell') }}
+                      </button>
+                      <button class="btn btn-sm btn-outline-secondary" type="button"
+                              :class="{ active: duplicating }"
+                              @click="duplicating = !duplicating; swapping = false">
+                        <i class="fa-regular fa-clone me-1" aria-hidden="true"></i>{{ t('companion.settings.duplicate_cell') }}
+                      </button>
+                    </div>
+                  </div>
+                  <!-- Ce que ce composant montre, en une phrase : la même aide que
+                       la dialogue de choix, gardée sous les yeux pendant qu'on
+                       règle sa place et son étendue. -->
+                  <p v-if="blockDescription(selected.block)"
+                     class="text-body-secondary small mb-0 mt-2">
+                    {{ blockDescription(selected.block) }}
+                  </p>
+                  <!-- L'étendue au pas : le « + » s'éteint dès que la voisine ou le
+                       bord de la grille est atteint, si bien que la place libre se
+                       voit sans avoir à la calculer. -->
+                  <div class="d-flex align-items-end gap-3 mt-2 flex-wrap">
+                    <div>
+                      <div class="small mb-1">{{ t('companion.settings.move_cell') }}</div>
+                      <div class="companion-move-pad" role="group"
+                           :aria-label="t('companion.settings.move_cell')">
+                        <span></span>
+                        <button class="btn btn-sm btn-outline-secondary p-1" type="button"
+                                :disabled="!canMove(view, 'row', -1)"
+                                :aria-label="t('companion.settings.move_up')"
+                                @click="moveCell(view, 'row', -1)">
+                          <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+                        </button>
+                        <span></span>
+                        <button class="btn btn-sm btn-outline-secondary p-1" type="button"
+                                :disabled="!canMove(view, 'col', -1)"
+                                :aria-label="t('companion.settings.move_left')"
+                                @click="moveCell(view, 'col', -1)">
+                          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                        </button>
+                        <span class="companion-move-center text-body-secondary">
+                          <i class="fa-solid fa-up-down-left-right" aria-hidden="true"></i>
+                        </span>
+                        <button class="btn btn-sm btn-outline-secondary p-1" type="button"
+                                :disabled="!canMove(view, 'col', 1)"
+                                :aria-label="t('companion.settings.move_right')"
+                                @click="moveCell(view, 'col', 1)">
+                          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </button>
+                        <span></span>
+                        <button class="btn btn-sm btn-outline-secondary p-1" type="button"
+                                :disabled="!canMove(view, 'row', 1)"
+                                :aria-label="t('companion.settings.move_down')"
+                                @click="moveCell(view, 'row', 1)">
+                          <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
+                        </button>
+                        <span></span>
                       </div>
                     </div>
+                    <div v-for="axis in (['row', 'col'] as const)" :key="axis">
+                      <div class="small mb-1">{{ t(`companion.settings.${axis}_span`) }}</div>
+                      <div class="input-group input-group-sm companion-span">
+                        <button class="btn btn-outline-secondary" type="button"
+                                :disabled="spanOf(selected, axis) <= 1"
+                                :aria-label="t('companion.settings.span_decrease',
+                                               { axis: t(`companion.settings.${axis}_span`) })"
+                                @click="stepSpan(view, axis, -1)">
+                          <i class="fa-solid fa-minus" aria-hidden="true"></i>
+                        </button>
+                        <span class="input-group-text flex-grow-1 justify-content-center">
+                          {{ spanOf(selected, axis) }}
+                        </span>
+                        <button class="btn btn-outline-secondary" type="button"
+                                :disabled="spanOf(selected, axis) >= spanLimit(view, axis)"
+                                :aria-label="t('companion.settings.span_increase',
+                                               { axis: t(`companion.settings.${axis}_span`) })"
+                                @click="stepSpan(view, axis, 1)">
+                          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <button class="btn btn-sm btn-outline-danger ms-auto" type="button"
+                            @click="removeCell(view)">
+                      {{ t('companion.settings.remove_cell') }}
+                    </button>
                   </div>
-                </template>
-              </div>
+                </div>
 
-              <div v-for="(block, i) in page.blocks" :key="i"
-                   class="d-flex align-items-center gap-2 mb-2">
-                <!-- Double clic / double tap sur l'aperçu : ouvre la dialogue de
-                     changement, comme le bouton « Changer » de la ligne (qui
-                     reste le chemin au clavier). -->
-                <div class="companion-block-preview flex-shrink-0"
-                     @dblclick="picker = { at: 'block', page, index: i }">
-                  <CompanionBlockPreview :block="block" :lap-scoped="page.kind === 'laps'" />
+                <div v-if="selectedDivider" class="border rounded p-2 bg-body-tertiary d-flex align-items-center gap-2">
+                  <span class="flex-grow-1 small">{{ t('companion.settings.divider_color') }}</span>
+                  <CompanionColorPicker v-model="dividerColor" :fallback="DEFAULT_DIVIDER_COLOR"
+                                         :label="t('companion.settings.divider_color')" />
+                  <button class="btn btn-sm btn-outline-danger" type="button" @click="removeDivider(view)">
+                    {{ t('companion.settings.remove_divider') }}
+                  </button>
                 </div>
-                <span class="flex-grow-1 text-truncate small">{{ labelFor(block) }}</span>
-                <!-- La série du bouton et celle de la page sont deux réglages
-                     indépendants (voir `LapListBody._block`, dépôt voisin) :
-                     un bouton qui ne porte pas la série affichée marque un
-                     tour ailleurs, sans que rien ne bouge sous les yeux. -->
-                <i v-if="lapSeriesMismatch(page, block)"
-                   class="fa-solid fa-triangle-exclamation text-warning"
-                   :title="t('companion.settings.lap_series_mismatch', { series: page.series || 'default' })"
-                   aria-hidden="true"></i>
-                <!-- Seulement quand la page a plus d'une colonne : à une
-                     seule, les deux ruptures n'auraient rien à côté de quoi
-                     rompre, et les afficher quand même ferait chercher un
-                     réglage qui ne change jamais rien. Un bloc reste sinon
-                     par défaut dans la colonne du précédent — ces deux
-                     boutons ne marquent que les ruptures. -->
-                <template v-if="(page.cols || 1) > 1">
+                </div><!-- /.companion-grid-edit-side -->
+                </div><!-- /.companion-grid-edit -->
+              </template>
+
+              <!-- Une page qui défile : les composants dans l'ordre où elle les
+                   empile, chacun dessiné tel qu'il paraîtra. Vaut aussi bien pour
+                   `list` que pour `laps` en liste défilante — même disposition
+                   des deux côtés, seule la série de tours change autour. -->
+              <template v-else>
+                <div v-if="showPageConfig" class="d-flex align-items-center gap-3 mb-2">
+                  <label class="small mb-0">{{ t('companion.settings.cols') }}
+                    <input class="form-control form-control-sm d-inline-block ms-1"
+                           style="width: 5rem" type="number" min="1"
+                           :max="catalog.max_list_cols" :value="view.cols || 1"
+                           @change="commitListCols(view, $event.target as HTMLInputElement)">
+                  </label>
+                  <p v-if="(view.cols || 1) > 1" class="text-body-secondary small mb-0">
+                    {{ t('companion.settings.list_cols_help') }}
+                  </p>
+                </div>
+
+                <!-- L'aperçu : la même traversée que `DashboardListBody` côté
+                     appli (`listSegments`), en schéma plutôt qu'en rendu exact —
+                     une page qui défile n'a pas de largeur de téléphone à
+                     simuler comme une grille. Seulement à plus d'une colonne :
+                     à une seule, la liste ci-dessous en dessous dit déjà tout. -->
+                <div v-if="(view.cols || 1) > 1"
+                     class="companion-list-preview d-flex flex-column gap-1 border rounded p-2 mb-3 bg-body-tertiary">
+                  <template v-for="(segment, si) in listSegments(view.blocks || [], view.cols || 1)" :key="si">
+                    <div v-if="segment.kind === 'full_width'"
+                         class="companion-list-preview-chip companion-list-preview-chip--full text-truncate">
+                      {{ labelFor(segment.block) }}
+                    </div>
+                    <div v-else-if="segment.kind === 'columns'" class="d-flex gap-1 align-items-stretch">
+                      <div v-for="(column, ci) in segment.columns" :key="ci"
+                           class="d-flex flex-column gap-1 flex-fill" style="min-width: 0">
+                        <div v-for="(block, bi) in column" :key="bi"
+                             class="companion-list-preview-chip text-truncate">
+                          {{ labelFor(block) }}
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+
+                <div v-for="(block, i) in view.blocks" :key="i"
+                     class="d-flex align-items-center gap-2 mb-2">
+                  <!-- Double clic / double tap sur l'aperçu : ouvre la dialogue de
+                       changement, comme le bouton « Changer » de la ligne (qui
+                       reste le chemin au clavier). -->
+                  <div class="companion-block-preview flex-shrink-0"
+                       @dblclick="picker = { at: 'block', page: view, index: i }">
+                    <CompanionBlockPreview :block="block" :lap-scoped="view.kind === 'laps'" />
+                  </div>
+                  <span class="flex-grow-1 text-truncate small">{{ labelFor(block) }}</span>
+                  <!-- La série du bouton et celle de la page sont deux réglages
+                       indépendants (voir `LapListBody._block`, dépôt voisin) :
+                       un bouton qui ne porte pas la série affichée marque un
+                       tour ailleurs, sans que rien ne bouge sous les yeux. -->
+                  <i v-if="lapSeriesMismatch(page, block)"
+                     class="fa-solid fa-triangle-exclamation text-warning"
+                     :title="t('companion.settings.lap_series_mismatch', { series: page.series || 'default' })"
+                     aria-hidden="true"></i>
+                  <!-- Seulement quand la page a plus d'une colonne : à une
+                       seule, les deux ruptures n'auraient rien à côté de quoi
+                       rompre, et les afficher quand même ferait chercher un
+                       réglage qui ne change jamais rien. Un bloc reste sinon
+                       par défaut dans la colonne du précédent — ces deux
+                       boutons ne marquent que les ruptures. -->
+                  <template v-if="(view.cols || 1) > 1">
+                    <button class="btn btn-sm btn-outline-secondary" type="button"
+                            :class="{ active: block.new_column }"
+                            :disabled="!!block.full_width"
+                            :title="t('companion.settings.block_new_column')"
+                            @click="toggleNewColumn(block)">
+                      <i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary" type="button"
+                            :class="{ active: block.full_width }"
+                            :title="t('companion.settings.block_full_width')"
+                            @click="toggleFullWidth(block)">
+                      <i class="fa-solid fa-arrows-left-right" aria-hidden="true"></i>
+                    </button>
+                  </template>
                   <button class="btn btn-sm btn-outline-secondary" type="button"
-                          :class="{ active: block.new_column }"
-                          :disabled="!!block.full_width"
-                          :title="t('companion.settings.block_new_column')"
-                          @click="toggleNewColumn(block)">
-                    <i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>
+                          @click="picker = { at: 'block', page: view, index: i }">
+                    {{ t('companion.settings.change_block') }}
                   </button>
-                  <button class="btn btn-sm btn-outline-secondary" type="button"
-                          :class="{ active: block.full_width }"
-                          :title="t('companion.settings.block_full_width')"
-                          @click="toggleFullWidth(block)">
-                    <i class="fa-solid fa-arrows-left-right" aria-hidden="true"></i>
+                  <div class="d-flex flex-column">
+                    <button class="btn btn-sm btn-link p-0" type="button"
+                            :disabled="i === 0" @click="moveBlock(view, i, -1)">
+                      <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+                    </button>
+                    <button class="btn btn-sm btn-link p-0" type="button"
+                            :disabled="i === (view.blocks?.length || 0) - 1"
+                            @click="moveBlock(view, i, 1)">
+                      <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                  <button class="btn btn-sm btn-link text-danger p-0" type="button"
+                          @click="view.blocks!.splice(i, 1)">
+                    <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
                   </button>
-                </template>
+                </div>
                 <button class="btn btn-sm btn-outline-secondary" type="button"
-                        @click="picker = { at: 'block', page, index: i }">
-                  {{ t('companion.settings.change_block') }}
+                        @click="addBlock(view)">
+                  <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>{{ t('companion.settings.add_block') }}
                 </button>
-                <div class="d-flex flex-column">
-                  <button class="btn btn-sm btn-link p-0" type="button"
-                          :disabled="i === 0" @click="moveBlock(page, i, -1)">
-                    <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
-                  </button>
-                  <button class="btn btn-sm btn-link p-0" type="button"
-                          :disabled="i === (page.blocks?.length || 0) - 1"
-                          @click="moveBlock(page, i, 1)">
-                    <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
-                  </button>
-                </div>
-                <button class="btn btn-sm btn-link text-danger p-0" type="button"
-                        @click="page.blocks!.splice(i, 1)">
-                  <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
-                </button>
-              </div>
-              <button class="btn btn-sm btn-outline-secondary" type="button"
-                      @click="addBlock(page)">
-                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>{{ t('companion.settings.add_block') }}
-              </button>
+              </template>
+              </template>
             </template>
           </div>
         </div>
@@ -3502,7 +3597,7 @@ async function save() {
     <CompanionBlockPicker v-if="picker" :block="pickerBlock" :catalog="catalog"
                           :cell="pickerCell" :known-series="lapSeries" :metric-layouts="metricLayouts"
                           :page-kind="picker.page.kind"
-                          :map-allowed="picker.page.kind === 'grid' && !picker.page.menu && (!hasMap || pickerBlock?.kind === 'map')"
+                          :map-allowed="mapAllowed"
                           @choose="applyPick" @close="picker = null" @save-layout="onSaveLayout" />
 
     <datalist id="companion-series-list">
@@ -3682,6 +3777,17 @@ async function save() {
     min-width: 0;
     max-width: 34rem;
   }
+}
+
+/* En paysage la grille est large et basse : à la largeur du portrait elle ne
+   serait qu'un ruban illisible. Le panneau de réglages repasse alors dessous. */
+.companion-grid-edit > .companion-grid-wrap.landscape {
+  flex: 1 1 auto;
+  max-width: 48rem;
+}
+
+.companion-grid-edit:has(> .companion-grid-wrap.landscape) {
+  display: block;
 }
 
 .companion-grid {

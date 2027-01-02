@@ -891,7 +891,7 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
               <i v-if="token === 'icon'" class="cbp-metric-icon" :class="icon" aria-hidden="true"></i>
               <span v-else-if="token === 'label'" class="cbp-metric-label">{{ block.label?.trim() || sample.name }}</span>
               <span v-else-if="token === 'unit'" class="cbp-metric-unit">{{ sample.unit }}</span>
-              <span v-else class="cbp-big" :class="{ 'cbp-big--gauge': gaugeKind }">{{ sample.value }}</span>
+              <span v-else class="cbp-big" :class="{ 'cbp-big--gauge': gaugeKind }" :style="{ '--cbp-chars': String(sample.value).length }">{{ sample.value }}</span>
             </template>
             <span
               v-if="col.secondary"
@@ -2313,6 +2313,15 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
 .cbp-big--gauge {
   font-size: 2.6em;
 }
+/* Borné à la largeur de la case : dans une grande rangée, le chiffre débordait et se
+   faisait rogner, là où le téléphone réduit la carte pour qu'il tienne. Un chiffre fait
+   environ 0,65 em de large. */
+.cbp-metric .cbp-big {
+  font-size: min(3.4em, calc(150cqw / var(--cbp-chars, 4)), 55cqh);
+}
+.cbp-metric .cbp-big--gauge {
+  font-size: min(2.6em, calc(150cqw / var(--cbp-chars, 4)), 45cqh);
+}
 
 /* La disposition d'un bloc `metric` : des rangées empilées, remplissant la
    carte du haut vers le bas — pas de `cbp-center` — chacune avec sa part de
@@ -2330,6 +2339,13 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
      ci-dessous chercherait un contexte d'empilement plus haut (potentiellement
      la page entière), au lieu de rester sous le seul contenu de cette carte. */
   isolation: isolate;
+  /* Pour borner le chiffre en largeur et en hauteur (`cqw`/`cqh`). La hauteur ne venant
+     plus du contenu, la base ci-dessous évite qu'un aperçu sans hauteur imposée s'écrase. */
+  container-type: size;
+}
+/* Une base et non un plancher : `cqh` doit la voir, et la carte doit pouvoir rétrécir. */
+.cbp-card.cbp-metric {
+  flex: 1 1 7em;
 }
 /* Le graphique de fond : plein cadre (bord à bord de la case, pas seulement
    la zone de contenu), derrière tout le reste — même z-index implicite que

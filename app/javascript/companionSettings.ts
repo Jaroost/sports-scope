@@ -237,6 +237,13 @@ const LEGACY_METRIC_LAYOUTS: Record<string, MetricLayout> = {
 // valeur que `CompanionSettings::DEFAULT_METRIC_LAYOUT`.
 export const DEFAULT_METRIC_LAYOUT: MetricLayout = { value: '0-center', unit: '1-center' }
 
+// La disposition d'un composant qu'on pose : icône et étiquette, puis le chiffre en grand.
+// Distincte du repli ci-dessus, qui doit continuer à dessiner les documents existants
+// comme l'appli les dessine.
+export const NEW_METRIC_LAYOUT: MetricLayout = {
+  icon: '0-center', label: '0-center', value: '1-center', row_heights: { '1': 'large' },
+}
+
 // La disposition d'un bloc `metric`, quelle que soit sa provenance : `layout`
 // s'il en a un, sinon la traduction de son `mode` (document d'avant ce
 // chantier), sinon le repli neutre. C'est elle que l'aperçu et l'éditeur
@@ -883,7 +890,7 @@ export function blockFor(
   }
   // La disposition et l'icône restent communes aux deux : même éditeur,
   // même état (`layout`/`iconChoice` côté `CompanionBlockPicker.vue`).
-  if (choice.kind === 'metric') block.layout = params.layout || DEFAULT_METRIC_LAYOUT
+  if (choice.kind === 'metric') block.layout = params.layout || NEW_METRIC_LAYOUT
   if (choice.kind === 'metric' && params.icon) block.icon = params.icon
   // Le fond par tranches ne tinte pas que la barre : il tinte la carte
   // elle-même (voir `MetricView._paint` côté appli), donc n'a pas besoin

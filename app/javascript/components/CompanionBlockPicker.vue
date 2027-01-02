@@ -32,7 +32,7 @@ import CompanionIconPicker from './CompanionIconPicker.vue'
 import {
   blockChoices, blockFor, defaultGaugeThresholds, gaugeThresholdBandIndex, gaugeThresholdColor,
   isDurationMetric, isDynamicGaugeMetric, isRangeGaugeMetric, isWindowableMetric,
-  DEFAULT_METRIC_LAYOUT, GAUGE_SEGMENTS_MAX, GAUGE_SEGMENTS_MIN, GAUGE_THRESHOLD_COUNT_RANGE,
+  NEW_METRIC_LAYOUT, GAUGE_SEGMENTS_MAX, GAUGE_SEGMENTS_MIN, GAUGE_THRESHOLD_COUNT_RANGE,
   LAYOUT_TOKEN_ORDER, MAX_COMPUTE_WINDOW_S, MAX_LAYOUT_ROWS,
   FUELING_CARBS_RANGE, FUELING_DEFAULTS, FUELING_INTERVAL_RANGE,
   MAX_SECONDARY_METRICS, METRIC_RANGE_DEFAULTS, metricDropdownLabel, metricLayout, metricSample,
@@ -143,7 +143,7 @@ const workoutTarget = ref<'current' | 'next'>(props.block?.upcoming ? 'next' : '
 const layout = ref<MetricLayout>(
   props.block?.kind === 'metric' || props.block?.kind === 'clock'
     ? metricLayout(props.block)
-    : { ...DEFAULT_METRIC_LAYOUT },
+    : { ...NEW_METRIC_LAYOUT },
 )
 const iconChoice = ref<string | undefined>(props.block?.icon)
 const labelChoice = ref<string>(props.block?.label || '')
@@ -753,13 +753,15 @@ function normalize(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
 
+const filterWords = computed(() => normalize(filter.value).split(/\s+/).filter(Boolean))
+
+function matches(text: string): boolean {
+  const hay = normalize(text)
+  return filterWords.value.every((w) => hay.includes(w))
+}
+
 const filteredGroups = computed(() => {
-  const words = normalize(filter.value).split(/\s+/).filter(Boolean)
-  if (!words.length) return groups.value
-  const matches = (text: string) => {
-    const hay = normalize(text)
-    return words.every((w) => hay.includes(w))
-  }
+  if (!filterWords.value.length) return groups.value
 
   return groups.value
     .map((group) => {
@@ -871,6 +873,27 @@ function select(key: string) {
 function confirm() {
   if (selectedTile.value) choose(selectedTile.value.block)
 }
+
+// Taper dans le filtre sélectionne la première réponse et ouvre ses réglages. Une mesure
+// nommée (« distance ») règle aussi le composant « Une mesure » sur elle, en préférant un
+// libellé qui commence par la saisie. Un titre ou un mode qui répond passe avant une
+// section retenue par son seul texte d'aide. Saisie vidée ou sans réponse : rien ne bouge.
+watch(filter, () => {
+  if (!filterWords.value.length) return
+  const query = filterWords.value.join(' ')
+  const found = primaryMetricChoices.value.filter((m) => matches(metricLabel(m)))
+  const named = found.find((m) => normalize(metricLabel(m)).startsWith(query)) ?? found[0]
+
+  const group = filteredGroups.value.find((g) =>
+    (g.kind === 'metric' && named)
+    || matches(groupLabel(g.kind))
+    || g.tiles.some((tile) => matches(tile.label)),
+  ) ?? filteredGroups.value[0]
+  if (!group) return
+
+  if (group.kind === 'metric' && named) metric.value = named
+  select((group.tiles.find((tile) => matches(tile.label)) ?? group.tiles[0]).key)
+})
 
 // L'aide propre à un genre, repliée avec sa description.
 const HINTS: Record<string, string> = {

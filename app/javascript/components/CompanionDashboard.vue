@@ -14,7 +14,7 @@ import type { Sport } from '../userPreferences'
 import CompanionThresholdEditor from './CompanionThresholdEditor.vue'
 import {
   bandThresholdsEligible, canHideBehindMenu, pageHostsMap, canMoveCell, climbLapSeries, DEFAULT_DIVIDER_COLOR,
-  DEFAULT_METRIC_LAYOUT, DEFAULT_TRAVELED_PATH_COLOR, fitCells,
+  NEW_METRIC_LAYOUT, DEFAULT_TRAVELED_PATH_COLOR, fitCells,
   fitDividers, fitListBlocks, gaugeThresholdColor, gridSideOf, gutterRect, isGridLayout, listSegments,
   MAP_AUTO_RECENTER_S, maxSpan, metricDropdownLabel, metricSample, NATURAL_LINE_SIZE, occupancy, phoneCell, previewScale, PHONE_GRID,
   swapCells,
@@ -589,7 +589,7 @@ function addPage(kind: string) {
     preset.value.pages.push({
       kind: 'grid', title: t('companion.settings.page_numbers'), rows: 2, cols: 2,
       cells: [{ row: 0, col: 0, row_span: 1, col_span: 1,
-                block: { kind: 'metric', metric: 'speed', layout: { ...DEFAULT_METRIC_LAYOUT } } }],
+                block: { kind: 'metric', metric: 'speed', layout: structuredClone(NEW_METRIC_LAYOUT) } }],
     })
   } else if (kind === 'laps') {
     // `lap_selector` d'abord — sans lui, la page ne montre jamais que le tour

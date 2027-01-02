@@ -13,6 +13,20 @@ body {
   min-height: 100vh;
 }
 
+// ── Dialogues ouvertes ─────────────────────────────────────────────────────────
+// La page ne défile pas sous une dialogue : la molette hors de sa zone défilante la
+// faisait bouger. `:has` suffit parce que toutes sont en `v-if` — ajouter ici le voile
+// d'une nouvelle dialogue (les modales Bootstrap pilotées en JS le font déjà seules).
+html:has(
+  .cbpk-backdrop, .rpe-backdrop, .raltd-backdrop, .rdbg-backdrop, .avoid-backdrop,
+  .tp-preview-backdrop, .move-backdrop, .planner-detail-backdrop, .poi-dialog-backdrop,
+  .modal-backdrop-custom, .modal-backdrop-picker, .modal-backdrop-newroute, .modal-backdrop-rfa,
+  .modal-backdrop-sharestyle, .modal-backdrop-companion-nav, .modal.d-block
+) {
+  overflow: hidden;
+  scrollbar-gutter: stable; // la place de l'ascenseur reste : la page ne saute pas
+}
+
 // ── Mode sombre ────────────────────────────────────────────────────────────────
 // Bootstrap 5.3 bascule ses variables sous `data-bs-theme="dark"` (cf. theme.ts).
 // Les styles des composants s'appuient sur ces variables ; ce bloc ne couvre que ce

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   occupancy, maxSpan, fitCells, gridSideOf, blockChoices, blockFor, isChoiceOf, metricSample,
-  canHideBehindMenu, phoneCell, PHONE_GRID, DEFAULT_METRIC_LAYOUT,
+  canHideBehindMenu, phoneCell, PHONE_GRID, NEW_METRIC_LAYOUT,
   type Catalog, type Cell, type Page,
 } from './companionSettings'
 
@@ -124,10 +124,10 @@ describe('blockFor', () => {
 
     // `metric` n'a plus de mode : sa disposition se compose librement
     // (`layout`), pas choisie parmi quelques formes figées — voir
-    // `DEFAULT_METRIC_LAYOUT`.
+    // `NEW_METRIC_LAYOUT`.
     const metric = blockFor({ kind: 'metric' }, { metric: 'speed', source: 'power' })
 
-    expect(metric).toEqual({ kind: 'metric', metric: 'speed', layout: DEFAULT_METRIC_LAYOUT })
+    expect(metric).toEqual({ kind: 'metric', metric: 'speed', layout: NEW_METRIC_LAYOUT })
   })
 
   it('n\'écrit pas de mode pour un genre qui n\'en a pas', () => {

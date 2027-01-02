@@ -461,6 +461,11 @@ Huit blocs, une seule classe côté Dart (`LiveInfoBlock` / `LiveInfoCard`, dép
 | `tour_slope`, `avalanche`, `ski_piste` | page de navigation (`companionMountain.ts`), éteints tant que l'appli ne les demande pas (`setTerrainSlope` / `setAvalanche` / `setSkiPiste`) |
 | `ski_record` | `SkiLive` → `SkiReport#reference_for` (`ski_day.record`) : jours précédents seulement |
 
+**Pistes sur la carte** : pendant une sortie à skis (`alpine_ski`, `snowboard`, `skitour`), la
+carte de navigation dessine les pistes alentour à la couleur de leur difficulté
+(`skiPisteLayer.ts`, mêmes données que le bloc `ski_piste`). L'appli le demande à chaque `ready`
+(`setSkiPisteMap`) ; muette (version ancienne), la page suit le sport du tracé (`skitour`).
+
 Bulletin : `AvalancheBulletin` (GeoJSON du SLF en cache 30 min, `/api/avalanche`, Suisse). Le bloc
 signale que le versant est cité, **jamais qu'il ne l'est pas**. Pistes autour : `/api/ski_pistes`
 (`skiPisteNow.ts`, table `ski_ways`). La pente est lissée par le relief : indicative.

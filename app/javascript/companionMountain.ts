@@ -1,6 +1,7 @@
 // Ce que la page de navigation calcule pour les blocs de montagne de l'appli compagnon :
-// pente sous les skis, bulletin d'avalanche et piste de ski en cours. Chacun est éteint tant
-// que l'appli ne l'a pas demandé (son profil porte le bloc) ; un échec réseau laisse le
+// pente sous les skis, bulletin d'avalanche et piste de ski en cours, plus les pistes
+// alentour dessinées sur la carte. Chacun est éteint tant que l'appli ne l'a pas demandé
+// (son profil porte le bloc, ou son sport est à skis) ; un échec réseau laisse le
 // dernier message, que l'appli date et finit par abandonner.
 import { haversine } from './routeHelpers'
 import type { LngLat } from './routeHelpers'
@@ -12,6 +13,8 @@ export interface MountainWants {
   slope: boolean
   avalanche: boolean
   piste: boolean
+  /** Pistes alentour sur la carte : le même chargement que `piste`, sans message. */
+  map: boolean
 }
 
 const SLOPE_MS = 4000
@@ -23,12 +26,13 @@ const RETRY_MS = 60_000
 const PISTE_SPAN = 0.04
 
 export function createCompanionMountain(publish: (message: Record<string, unknown>) => void) {
-  const wants: MountainWants = { slope: false, avalanche: false, piste: false }
+  const wants: MountainWants = { slope: false, avalanche: false, piste: false, map: false }
   let slopeAt = 0
   let pisteAt = 0
   let avalancheAt = 0
   let avalancheFrom: LngLat | null = null
   let ways: PisteWay[] = []
+  let waysListener: ((ways: PisteWay[]) => void) | null = null
   let waysFrom: LngLat | null = null
   let waysAt = 0
   const busy = new Set<string>()
@@ -73,9 +77,10 @@ export function createCompanionMountain(publish: (message: Record<string, unknow
       if (data) {
         ways = data.pistes
         waysFrom = here
+        waysListener?.(ways)
       }
     }
-    if (!waysFrom) return
+    if (!wants.piste || !waysFrom) return
     const match = matchPiste(here, ways)
     if (!match) {
       publish({ type: 'ski_piste', onPiste: false })
@@ -93,6 +98,11 @@ export function createCompanionMountain(publish: (message: Record<string, unknow
   }
 
   return {
+    /** La carte reçoit les pistes chargées, celles déjà là comprises. */
+    onWays(listener: ((ways: PisteWay[]) => void) | null) {
+      waysListener = listener
+      listener?.(ways)
+    },
     want(key: keyof MountainWants, enabled: boolean) {
       wants[key] = enabled
       // La page vient d'être (re)demandée : publier dès la prochaine position.
@@ -103,7 +113,7 @@ export function createCompanionMountain(publish: (message: Record<string, unknow
         slopeAt = now
         void once('slope', () => slope(here))
       }
-      if (wants.piste && now - pisteAt >= PISTE_MS) {
+      if ((wants.piste || wants.map) && now - pisteAt >= PISTE_MS) {
         pisteAt = now
         void once('piste', () => piste(here, now))
       }

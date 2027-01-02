@@ -47,8 +47,10 @@ import {
   inCompanionApp, registerOfflineMapsHandlers, pushOfflineMapsState, registerSleepHandlers,
   registerMapStyleHandlers, registerMapCameraHandlers, dataSaverActive,
   registerVoiceDestinationHandlers, navigationRouting, mapControls,
-  companionLiveShare, registerLiveShareHandlers, freeClimbDetectEnabled,
+  companionLiveShare, registerLiveShareHandlers, freeClimbDetectEnabled, skiPisteMap,
 } from '../companionBridge'
+import { drawSkiPistes } from '../skiPisteLayer'
+import type { PisteWay } from '../skiPisteNow'
 import { usePlaceSearch, placeShortName } from '../composables/usePlaceSearch'
 import { poiIntent, findNearestPoi, poiDisplayName, spokenDistance } from '../nearestPoi'
 import { companionStore } from '../stores/companionStore'
@@ -1096,7 +1098,27 @@ function installOrReorderTraveledPath() {
     map.moveLayer('nav-traveled-path', beforeId)
   }
   applyTraveledPathData()
+  applySkiPistes()
 }
+
+// ─── Pistes de ski alentour ────────────────────────────────────────────────────
+// Sous le tracé et le trajet parcouru. Chargées autour de la position par
+// `companionMountain` ; rien de nouveau n'est demandé en économie de données.
+let skiPisteWays: PisteWay[] = []
+const showSkiPistes = computed(() => skiPisteMap.value ?? routeSport.value === 'skitour')
+
+function applySkiPistes() {
+  if (!map) return
+  const beforeId = ['nav-route-border', 'nav-traveled-path'].find((id) => map.getLayer(id))
+  drawSkiPistes(map, showSkiPistes.value ? skiPisteWays : [], (px) => zoomWidthExpr(px, true), beforeId)
+}
+watch(showSkiPistes, applySkiPistes)
+watch([showSkiPistes, dataSaverActive], ([show, saving]) => companionMountain.want('map', show && !saving), { immediate: true })
+companionMountain.onWays((ways) => {
+  skiPisteWays = ways
+  applySkiPistes()
+})
+onBeforeUnmount(() => companionMountain.onWays(null))
 
 // Repeint la ligne du trajet parcouru à son style courant, sans effet avant la pose de
 // la couche (voir installOrReorderTraveledPath, qui la crée déjà aux bonnes valeurs).

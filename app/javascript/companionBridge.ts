@@ -265,6 +265,11 @@ const skiLive = createSkiLive((day) => {
   channel()?.postMessage(JSON.stringify({ type: 'ski_day', ...day }))
 })
 
+// Pistes colorées sur la carte : demandées par l'appli selon le sport du profil de sortie
+// (ski alpin et snowboard ne sont pas des sports d'itinéraire, la page ne peut pas le deviner).
+// `null` = appli qui ne dit rien : la page suit alors le sport du tracé.
+export const skiPisteMap = ref<boolean | null>(null)
+
 // Pente, avalanche et piste en cours (`companionMountain.ts`) : la page de navigation lui
 // donne chaque position, l'appli choisit ce qui est calculé.
 export const companionMountain = createCompanionMountain((message) => {
@@ -579,6 +584,7 @@ export function installCompanionBridge(): void {
       setTerrainSlope(enabled: boolean): void
       setAvalanche(enabled: boolean): void
       setSkiPiste(enabled: boolean): void
+      setSkiPisteMap(enabled: boolean): void
       pushSkiSamples(rows: unknown, reset: boolean): void
       setLiveShare(on: boolean): void
       liveShareStatus(): void
@@ -699,6 +705,9 @@ export function installCompanionBridge(): void {
     },
     setSkiPiste(enabled: boolean) {
       companionMountain.want('piste', enabled === true)
+    },
+    setSkiPisteMap(enabled: boolean) {
+      skiPisteMap.value = enabled === true
     },
     // Objet `map_controls` du profil tel quel : chaque champ inexploitable retombe
     // sur son défaut, jamais d'exception vers l'appli.

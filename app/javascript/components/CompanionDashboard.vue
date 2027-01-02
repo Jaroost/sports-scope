@@ -6,7 +6,7 @@ import CompanionBlockPicker from './CompanionBlockPicker.vue'
 import CompanionIconPicker from './CompanionIconPicker.vue'
 import CompanionBlockPreview from './CompanionBlockPreview.vue'
 import CompanionColorPicker from './CompanionColorPicker.vue'
-import SearchSelect from './SearchSelect.vue'
+import SearchSelect, { type SearchOption } from './SearchSelect.vue'
 import RoutingProfileSelect from './RoutingProfileSelect.vue'
 import { catalogDefaultForSport } from '../brouter'
 import { routeProfileForSport, SPORTS } from '../userPreferences'
@@ -370,7 +370,24 @@ function bandBellLabel(key: string): string {
   return `${t('companion.settings.blocks.bell')} · ${t(`companion.settings.bell_sounds.${sound}`)}`
 }
 
-// Ce que porte un `<select>` de case de bandeau/encoche : le jeton simple
+// Les options d'une case de bandeau/encoche, groupées par famille — la même liste pour
+// toutes les cases, filtrable dans `SearchSelect`.
+const bandSlotOptions = computed<SearchOption[]>(() => {
+  const group = (key: string, values: string[], label: (value: string) => string): SearchOption[] => {
+    const name = t(`companion.settings.${key}`)
+    return values.map((value) => ({ value, label: label(value), group: name }))
+  }
+  return [
+    ...group('band_actions_group', props.catalog.band_actions, bandActionLabel),
+    ...group('band_radar_group', props.catalog.band_radar, bandRadarLabel),
+    ...group('band_workout_group', props.catalog.band_workout, bandWorkoutLabel),
+    ...group('band_bell_group', props.catalog.band_bell, bandBellLabel),
+    ...group('band_lap_group', props.catalog.band_mark_lap, bandActionLabel),
+    ...group('band_metrics_group', sortedMetrics.value, metricLabel),
+  ]
+})
+
+// Ce que porte la liste d'une case de bandeau/encoche : le jeton simple
 // (chaîne) tel quel, le `kind` de l'objet « marquer un tour », ou le jeton
 // enveloppé d'une couleur (`BandColoredSlot.slot`) — c'est ce qui sélectionne
 // l'option correspondante dans le menu déroulant.
@@ -2643,40 +2660,10 @@ async function save() {
           <div class="row g-1 flex-grow-1">
             <div class="col-12 col-sm-6">
               <div class="d-flex flex-nowrap gap-1 align-items-center">
-                <select class="form-select form-select-sm flex-grow-1" :value="bandSlotKind(set.left)"
-                        @change="setNotchSlotKind(set, 'left', ($event.target as HTMLSelectElement).value)">
-                  <option value="">—</option>
-                  <optgroup :label="t('companion.settings.band_actions_group')">
-                    <option v-for="action in catalog.band_actions" :key="action" :value="action">
-                      {{ bandActionLabel(action) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_radar_group')">
-                    <option v-for="radar in catalog.band_radar" :key="radar" :value="radar">
-                      {{ bandRadarLabel(radar) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_workout_group')">
-                    <option v-for="workout in catalog.band_workout" :key="workout" :value="workout">
-                      {{ bandWorkoutLabel(workout) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_bell_group')">
-                    <option v-for="bell in catalog.band_bell" :key="bell" :value="bell">
-                      {{ bandBellLabel(bell) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_lap_group')">
-                    <option v-for="lap in catalog.band_mark_lap" :key="lap" :value="lap">
-                      {{ bandActionLabel(lap) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_metrics_group')">
-                    <option v-for="metric in sortedMetrics" :key="metric" :value="metric">
-                      {{ metricLabel(metric) }}
-                    </option>
-                  </optgroup>
-                </select>
+                <SearchSelect class="flex-grow-1" style="min-width: 0; width: auto"
+                              :muted="!bandSlotKind(set.left)"
+                              :model-value="bandSlotKind(set.left)" :options="bandSlotOptions" empty-label="—"
+                              @update:model-value="setNotchSlotKind(set, 'left', $event)" />
                 <CompanionColorPicker v-if="bandSlotKind(set.left) && !bandSlotThresholds(set.left)"
                                        :model-value="bandSlotColor(set.left)"
                                        fallback="#1f2226" :label="t('companion.settings.block_color')"
@@ -2699,40 +2686,10 @@ async function save() {
             </div>
             <div class="col-12 col-sm-6">
               <div class="d-flex flex-nowrap gap-1 align-items-center">
-                <select class="form-select form-select-sm flex-grow-1" :value="bandSlotKind(set.right)"
-                        @change="setNotchSlotKind(set, 'right', ($event.target as HTMLSelectElement).value)">
-                  <option value="">—</option>
-                  <optgroup :label="t('companion.settings.band_actions_group')">
-                    <option v-for="action in catalog.band_actions" :key="action" :value="action">
-                      {{ bandActionLabel(action) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_radar_group')">
-                    <option v-for="radar in catalog.band_radar" :key="radar" :value="radar">
-                      {{ bandRadarLabel(radar) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_workout_group')">
-                    <option v-for="workout in catalog.band_workout" :key="workout" :value="workout">
-                      {{ bandWorkoutLabel(workout) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_bell_group')">
-                    <option v-for="bell in catalog.band_bell" :key="bell" :value="bell">
-                      {{ bandBellLabel(bell) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_lap_group')">
-                    <option v-for="lap in catalog.band_mark_lap" :key="lap" :value="lap">
-                      {{ bandActionLabel(lap) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_metrics_group')">
-                    <option v-for="metric in sortedMetrics" :key="metric" :value="metric">
-                      {{ metricLabel(metric) }}
-                    </option>
-                  </optgroup>
-                </select>
+                <SearchSelect class="flex-grow-1" style="min-width: 0; width: auto"
+                              :muted="!bandSlotKind(set.right)"
+                              :model-value="bandSlotKind(set.right)" :options="bandSlotOptions" empty-label="—"
+                              @update:model-value="setNotchSlotKind(set, 'right', $event)" />
                 <CompanionColorPicker v-if="bandSlotKind(set.right) && !bandSlotThresholds(set.right)"
                                        :model-value="bandSlotColor(set.right)"
                                        fallback="#1f2226" :label="t('companion.settings.block_color')"
@@ -2820,41 +2777,10 @@ async function save() {
           <div class="row g-1 flex-grow-1">
             <div v-for="slot in catalog.max_band_metrics" :key="slot" class="col-12 col-sm-6 col-lg-3">
               <div class="d-flex flex-nowrap gap-1 align-items-center">
-                <select class="form-select form-select-sm flex-grow-1"
-                        :value="bandSlotKind(band.metrics[slot - 1])"
-                        @change="setBandSlotKind(band, slot - 1, ($event.target as HTMLSelectElement).value)">
-                  <option value="">—</option>
-                  <optgroup :label="t('companion.settings.band_actions_group')">
-                    <option v-for="action in catalog.band_actions" :key="action" :value="action">
-                      {{ bandActionLabel(action) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_radar_group')">
-                    <option v-for="radar in catalog.band_radar" :key="radar" :value="radar">
-                      {{ bandRadarLabel(radar) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_workout_group')">
-                    <option v-for="workout in catalog.band_workout" :key="workout" :value="workout">
-                      {{ bandWorkoutLabel(workout) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_bell_group')">
-                    <option v-for="bell in catalog.band_bell" :key="bell" :value="bell">
-                      {{ bandBellLabel(bell) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_lap_group')">
-                    <option v-for="lap in catalog.band_mark_lap" :key="lap" :value="lap">
-                      {{ bandActionLabel(lap) }}
-                    </option>
-                  </optgroup>
-                  <optgroup :label="t('companion.settings.band_metrics_group')">
-                    <option v-for="metric in sortedMetrics" :key="metric" :value="metric">
-                      {{ metricLabel(metric) }}
-                    </option>
-                  </optgroup>
-                </select>
+                <SearchSelect class="flex-grow-1" style="min-width: 0; width: auto"
+                              :muted="!bandSlotKind(band.metrics[slot - 1])"
+                              :model-value="bandSlotKind(band.metrics[slot - 1])" :options="bandSlotOptions" empty-label="—"
+                              @update:model-value="setBandSlotKind(band, slot - 1, $event)" />
                 <CompanionColorPicker v-if="bandSlotKind(band.metrics[slot - 1]) && !bandSlotThresholds(band.metrics[slot - 1])"
                                        :model-value="bandSlotColor(band.metrics[slot - 1])"
                                        fallback="#1f2226" :label="t('companion.settings.block_color')"

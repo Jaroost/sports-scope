@@ -30,6 +30,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const root = ref<HTMLElement | null>(null)
 const searchInput = ref<HTMLInputElement | null>(null)
 const listEl = ref<HTMLElement | null>(null)
+const panelEl = ref<HTMLElement | null>(null)
+// Le panneau s'aligne à droite du bouton quand, aligné à gauche, il sortirait de l'écran.
+const alignRight = ref(false)
 const open = ref(false)
 const query = ref('')
 const active = ref(0)
@@ -93,11 +96,14 @@ function scrollActiveIntoView() {
 function openPanel() {
   if (props.disabled) return
   query.value = ''
+  alignRight.value = false
   open.value = true
   resetActive()
   document.addEventListener('pointerdown', onOutside, true)
   nextTick(() => {
-    searchInput.value?.focus()
+    const panel = panelEl.value
+    alignRight.value = !!panel && panel.getBoundingClientRect().right > document.documentElement.clientWidth
+    searchInput.value?.focus({ preventScroll: true })
     scrollActiveIntoView()
   })
 }
@@ -173,7 +179,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
     >
       <span class="ss-btn-label">{{ currentLabel || ' ' }}</span>
     </button>
-    <div v-if="open" class="ss-panel" @keydown="onKeydown">
+    <div v-if="open" ref="panelEl" class="ss-panel" :class="{ 'ss-panel--right': alignRight }" @keydown="onKeydown">
       <input
         ref="searchInput"
         v-model="query"
@@ -246,6 +252,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   border: 1px solid var(--bs-border-color);
   border-radius: var(--bs-border-radius);
   box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.25);
+}
+.ss-panel--right {
+  left: auto;
+  right: 0;
 }
 .ss-list {
   list-style: none;

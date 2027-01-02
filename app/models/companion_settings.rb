@@ -372,6 +372,8 @@ module CompanionSettings
     daylight_remaining efficiency_factor variability_index decoupling
     wprime_balance phone_autonomy battery_margin
     ski_runs ski_descent ski_wait_last ski_wait_total ski_wait_avg
+    ski_speed_avg_last ski_speed_max_last ski_speed_avg ski_speed_max
+    ski_hr_avg_last ski_hr_max_last ski_hr_avg ski_hr_max ski_pause_last
   ].freeze
 
   # Commandes de la carte (zoom, déplacement, recentrage), partagées par les

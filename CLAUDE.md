@@ -440,9 +440,11 @@ Pistes et remontées : `ski.sh` (`pistes_network`, `ski_ways.py`) → table `ski
 
 ### Journée en cours sur le tableau de bord (appli compagnon)
 
-Mesures `ski_runs`, `ski_descent`, `ski_wait_last|total|avg` et composant `ski_pistes` (D− par
-couleur). L'appli (`lib/ride/ski_day.dart`) pousse chaque minute les points nouveaux à la page
-de navigation (`pushSkiSamples`, un point / 2 s), `skiLive.ts` cumule la trace et la poste
+Mesures `ski_runs`, `ski_descent`, `ski_wait_last|total|avg`, vitesse et cardio
+(`ski_speed_*`, `ski_hr_*` ; suffixe `_last` = la descente en cours ou la dernière, sans suffixe =
+toute la journée, moyennes pondérées par le temps skié), `ski_pause_last` (arrêts pendant cette
+descente) et composant `ski_pistes` (D− par couleur). L'appli (`lib/ride/ski_day.dart`) pousse chaque minute les points nouveaux à la page
+de navigation (`pushSkiSamples`, un point / 2 s, cardio compris), `skiLive.ts` cumule la trace et la poste
 gzippée à `POST /api/ski_live` (`SkiLive`, même `SkiAnalysis`, sans rien enregistrer), puis renvoie
 le message `ski_day`. Donc **carte dans le profil et réseau requis** ; sans réseau le dernier
 résultat reste. L'attente d'une remontée n'apparaît qu'une fois la montée détectée.

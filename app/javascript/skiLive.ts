@@ -10,6 +10,16 @@ export interface SkiDay {
   waitTotal: number
   waitAvg: number | null
   pistes: Record<string, number>
+  // Dernière descente puis toutes les descentes : vitesses en m/s, pause en secondes.
+  speedAvgLast: number | null
+  speedMaxLast: number | null
+  hrAvgLast: number | null
+  hrMaxLast: number | null
+  pauseLast: number | null
+  speedAvg: number | null
+  speedMax: number | null
+  hrAvg: number | null
+  hrMax: number | null
 }
 
 async function compressed(text: string): Promise<BodyInit> {

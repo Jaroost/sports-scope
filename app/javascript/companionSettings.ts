@@ -1329,6 +1329,15 @@ const METRIC_SAMPLES: Record<string, MetricSample> = {
   ski_wait_last: { value: '3:40', name: 'Dernière attente', unit: '', icon: 'fa-solid fa-person-skiing' },
   ski_wait_total: { value: '28:15', name: 'Attente totale', unit: '', icon: 'fa-solid fa-person-skiing' },
   ski_wait_avg: { value: '2:21', name: 'Attente moyenne', unit: '', icon: 'fa-solid fa-person-skiing' },
+  ski_speed_avg_last: { value: '38,4', name: 'Vit. moy. dern. descente', unit: 'km/h', icon: 'fa-solid fa-person-skiing', numeric: 38.4 },
+  ski_speed_max_last: { value: '62,1', name: 'Vit. max dern. descente', unit: 'km/h', icon: 'fa-solid fa-person-skiing', numeric: 62.1 },
+  ski_speed_avg: { value: '35,7', name: 'Vit. moy. descentes', unit: 'km/h', icon: 'fa-solid fa-person-skiing', numeric: 35.7 },
+  ski_speed_max: { value: '71,3', name: 'Vit. max descentes', unit: 'km/h', icon: 'fa-solid fa-person-skiing', numeric: 71.3 },
+  ski_hr_avg_last: { value: '138', name: 'Cardio moy. dern. descente', unit: 'bpm', icon: 'fa-solid fa-person-skiing', numeric: 138, background: '#E0C000' },
+  ski_hr_max_last: { value: '164', name: 'Cardio max dern. descente', unit: 'bpm', icon: 'fa-solid fa-person-skiing', numeric: 164, background: '#E0C000' },
+  ski_hr_avg: { value: '134', name: 'Cardio moy. descentes', unit: 'bpm', icon: 'fa-solid fa-person-skiing', numeric: 134, background: '#E0C000' },
+  ski_hr_max: { value: '176', name: 'Cardio max descentes', unit: 'bpm', icon: 'fa-solid fa-person-skiing', numeric: 176, background: '#E0C000' },
+  ski_pause_last: { value: '0:45', name: 'Pause dern. descente', unit: '', icon: 'fa-solid fa-person-skiing' },
   // Réserve W′ en kJ, avec jauge dynamique 0 → W′₀ (voir
   // `DYNAMIC_GAUGE_METRICS`). `numeric` sert à situer le curseur de la
   // vignette.

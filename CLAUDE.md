@@ -956,7 +956,9 @@ peut plus modifier.
 Une vignette par couple **genre × mode** et non par genre : c'est le mode qui décide du
 dessin. Le paramètre que le genre réclame — la mesure, la source — se règle en tête de
 son groupe et redessine ses vignettes aussitôt : on choisit *sa* mesure dessinée. Un
-tap pose le composant et referme.
+tap sélectionne la vignette et ouvre ses seuls réglages dans un panneau (à droite, sous
+la galerie sur téléphone, explications repliées sous « Aide ») ; « OK » pose le
+composant, un double-tap le pose directement.
 
 La vignette d'une case de grille est **à la taille de cette case**, pas à celle de la
 tuile qui la porte : une case de six colonnes fait 48 × 93 px sur le téléphone, et

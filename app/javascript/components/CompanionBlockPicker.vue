@@ -13,9 +13,8 @@
 // vignettes du groupe s'y mettent aussitôt : on choisit *sa* mesure dessinée,
 // pas une mesure d'exemple.
 //
-// Un tap pose le composant et referme. Pas de bouton « Choisir » à la suite :
-// le paramètre est déjà réglé au-dessus, et un aller-retour de plus pour poser
-// une case sur une grille de six se paierait à chaque case.
+// Un tap sélectionne la vignette et ouvre ses réglages à côté ; « OK » pose le
+// composant, un double-tap le pose directement.
 //
 // **La vignette a la taille de la case**, et pas celle de la tuile qui la porte.
 // Une case de six colonnes fait 48 × 93 px sur le téléphone : dessinée dans un
@@ -31,7 +30,7 @@ import CompanionColorPicker from './CompanionColorPicker.vue'
 import SearchSelect from './SearchSelect.vue'
 import CompanionIconPicker from './CompanionIconPicker.vue'
 import {
-  blockChoices, blockFor, defaultGaugeThresholds, gaugeThresholdBandIndex, gaugeThresholdColor, isChoiceOf,
+  blockChoices, blockFor, defaultGaugeThresholds, gaugeThresholdBandIndex, gaugeThresholdColor,
   isDurationMetric, isDynamicGaugeMetric, isRangeGaugeMetric, isWindowableMetric,
   DEFAULT_METRIC_LAYOUT, GAUGE_SEGMENTS_MAX, GAUGE_SEGMENTS_MIN, GAUGE_THRESHOLD_COUNT_RANGE,
   LAYOUT_TOKEN_ORDER, MAX_COMPUTE_WINDOW_S, MAX_LAYOUT_ROWS,
@@ -795,9 +794,9 @@ const filteredGroups = computed(() => {
 // La place qu'une tuile laisse à sa vignette : sa colonne (11 rem au moins) moins
 // ses marges intérieures, et la hauteur de `.cbpk-preview`. Une case plus large
 // que ça — une bande de six colonnes — est réduite pour tenir.
-const TILE_WIDTH = 250
-const TILE_HEIGHT = 260
-const TILE_FONT = 26
+const TILE_WIDTH = 180
+const TILE_HEIGHT = 200
+const TILE_FONT = 22
 
 const tileStyle = computed(() => {
   const cell = props.cell
@@ -838,23 +837,58 @@ function choose(block: Block) {
   emit('choose', block)
 }
 
+// La vignette sélectionnée. Elle ne pose rien tant qu'on n'a pas validé : on règle
+// d'abord, « OK » reconstruit le composant avec les réglages du moment. La clé est celle
+// du choix (`genre:mode`) — l'horloge se compose depuis « Une mesure » (`blockFor`).
+const selectedKey = ref<string | null>(
+  !props.block ? null : props.block.kind === 'clock' ? 'metric:' : `${props.block.kind}:${props.block.mode || ''}`,
+)
+
+// Pris dans `groups` et non `filteredGroups` : filtrer ne désélectionne rien.
+const selectedGroup = computed(
+  () => groups.value.find((g) => g.tiles.some((tile) => tile.key === selectedKey.value)) ?? null,
+)
+const selectedTile = computed(
+  () => selectedGroup.value?.tiles.find((tile) => tile.key === selectedKey.value) ?? null,
+)
+
+const tileEls = new Map<string, HTMLElement>()
+function setCurrentTileRef(el: Element | null, key: string) {
+  if (el) tileEls.set(key, el as HTMLElement)
+  else tileEls.delete(key)
+}
+
+// Le panneau de réglages prend de la place en s'ouvrant : on garde la vignette en vue.
+function select(key: string) {
+  selectedKey.value = key
+  nextTick(() => tileEls.get(key)?.scrollIntoView({ block: 'nearest' }))
+}
+
+function confirm() {
+  if (selectedTile.value) choose(selectedTile.value.block)
+}
+
+// L'aide propre à un genre, repliée avec sa description.
+const HINTS: Record<string, string> = {
+  lap_delta: 'companion.settings.lap_delta_hint',
+  fueling: 'companion.settings.fueling_hint',
+  stopwatch: 'companion.settings.stopwatch_hint',
+  timer: 'companion.settings.timer_hint',
+  battery: 'companion.settings.battery_sensor_hint',
+  mark_lap: 'companion.settings.lap_series_cols_hint',
+  altitude_profile: 'companion.settings.altitude_window_km_hint',
+  lap_altitude_profile: 'companion.settings.lap_altitude_window_km_hint',
+  metric_trend: 'companion.settings.metric_trend_window_s_hint',
+}
+
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
 }
 
-// La dialogue défile — voir l'en-tête du fichier. Sans ce réglage, elle
-// s'ouvre toujours en haut et il faut redescendre jusqu'au composant qu'on
-// modifie, à chaque fois qu'on revient l'ajuster.
-const currentTileEl = ref<HTMLElement | null>(null)
-function setCurrentTileRef(el: Element | null, tileBlock: Block) {
-  if (isChoiceOf(props.block, tileBlock)) currentTileEl.value = el as HTMLElement | null
-}
-
+// La dialogue s'ouvre sur le composant qu'on modifie, pas en haut de la liste.
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
-  if (props.block) {
-    nextTick(() => currentTileEl.value?.scrollIntoView({ block: 'center' }))
-  }
+  if (selectedKey.value) tileEls.get(selectedKey.value)?.scrollIntoView({ block: 'center' })
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
@@ -863,7 +897,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <div class="cbpk-backdrop">
     <div class="cbpk-dialog shadow-lg">
       <div class="cbpk-header">
-        <span class="cbpk-title">{{ t('companion.settings.pick_block') }}</span>
+        <div>
+          <span class="cbpk-title">{{ t('companion.settings.pick_block') }}</span>
+          <span v-if="cellNote" class="text-body-secondary small ms-2">{{ cellNote }}</span>
+        </div>
         <button
           type="button"
           class="cbpk-close"
@@ -874,25 +911,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </button>
       </div>
 
-      <div class="cbpk-body">
-        <p class="text-body-secondary small mb-2">{{ t('companion.settings.pick_block_help') }}</p>
-        <p v-if="cellNote" class="text-body-secondary small">{{ cellNote }}</p>
-
-        <!-- Le fond et le texte : un seul réglage pour toute la dialogue, quel que
-             soit le genre choisi ensuite — contrairement à la mesure ou à la
-             source, qui sont propres à un groupe. Les vignettes ci-dessous se
-             redessinent aussitôt, comme pour n'importe quel autre réglage ici. -->
-        <div class="cbpk-colors mb-3">
-          <label class="cbpk-color-field small">
-            {{ t('companion.settings.block_color') }}
-            <CompanionColorPicker v-model="color" fallback="#1f2226" :label="t('companion.settings.block_color')" />
-          </label>
-          <label class="cbpk-color-field small">
-            {{ t('companion.settings.block_text_color') }}
-            <CompanionColorPicker v-model="textColor" fallback="#ffffff" :label="t('companion.settings.block_text_color')" />
-          </label>
-        </div>
-
+      <div class="cbpk-main">
+        <div class="cbpk-body">
         <input
           v-model="filter"
           type="search"
@@ -905,18 +925,65 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </p>
 
         <section v-for="group in filteredGroups" :key="group.kind" class="cbpk-group">
-          <div class="cbpk-group-head">
-            <h3 class="h6 mb-0">{{ groupLabel(group.kind) }}</h3>
+          <h3 class="h6 mb-2">{{ groupLabel(group.kind) }}</h3>
 
-            <!-- Le paramètre du genre, en tête de son groupe : les vignettes
-                 en dessous le dessinent aussitôt. `metric` est le seul genre qui
-                 en a plusieurs : ils sont sortis d'ici (voir `.cbpk-metric-params`
-                 et `.cbpk-gauge-params` plus bas), où ils s'entassaient sur
-                 trois lignes dès qu'une jauge était posée. -->
+          <div class="cbpk-tiles">
+            <button
+              v-for="tile in group.tiles"
+              :key="tile.key"
+              type="button"
+              class="cbpk-tile"
+              :class="{ 'cbpk-tile--current': selectedKey === tile.key }"
+              :aria-pressed="selectedKey === tile.key"
+              :ref="(el) => setCurrentTileRef(el as Element | null, tile.key)"
+              @click="select(tile.key)"
+              @dblclick="choose(tile.block)"
+            >
+              <!-- La boîte extérieure garde la place d'une tuile pleine, celle de
+                   dedans a le rapport de la case : les tuiles restent alignées
+                   quand les vignettes, elles, n'ont plus la même forme. -->
+              <div class="cbpk-preview">
+                <div class="cbpk-cell" :style="tileStyle">
+                  <CompanionBlockPreview :block="tile.block" :lap-scoped="pageKind === 'laps'" />
+                </div>
+              </div>
+              <span class="cbpk-tile-label">{{ tile.label }}</span>
+            </button>
+          </div>
+        </section>
+
+        <datalist id="cbpk-series-list">
+          <option v-for="s in knownSeries" :key="s" :value="s" />
+        </datalist>
+        </div>
+
+        <!-- Les réglages du seul composant sélectionné : ceux de tous les genres à la
+             fois, chacun avec son texte d'aide, rendaient la galerie illisible. -->
+        <aside class="cbpk-panel" :class="{ 'cbpk-panel--empty': !selectedGroup }">
+          <p v-if="!selectedGroup" class="text-body-secondary small mb-0">
+            {{ t('companion.settings.pick_block_empty') }}
+          </p>
+
+          <template v-for="group in selectedGroup ? [selectedGroup] : []" :key="group.kind">
+          <h3 class="h6 mb-2">{{ groupLabel(group.kind) }}</h3>
+
+        <div class="cbpk-colors mb-3">
+          <label class="cbpk-color-field small">
+            {{ t('companion.settings.block_color') }}
+            <CompanionColorPicker v-model="color" fallback="#1f2226" :label="t('companion.settings.block_color')" />
+          </label>
+          <label class="cbpk-color-field small">
+            {{ t('companion.settings.block_text_color') }}
+            <CompanionColorPicker v-model="textColor" fallback="#ffffff" :label="t('companion.settings.block_text_color')" />
+          </label>
+        </div>
+
+
+          <div class="cbpk-params">
             <label
               v-if="group.kind === 'zones' || group.kind === 'lap_zones' ||
                 group.kind === 'metric_trend' || group.kind === 'lap_metric_trend'"
-              class="cbpk-param small"
+              class="cbpk-field small"
             >
               {{ t('companion.settings.source') }}
               <select v-model="source" class="form-select form-select-sm">
@@ -926,7 +993,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </select>
             </label>
 
-            <label v-if="group.kind === 'battery'" class="cbpk-param small">
+            <label v-if="group.kind === 'battery'" class="cbpk-field small">
               {{ t('companion.settings.battery_sensor') }}
               <select v-model="sensor" class="form-select form-select-sm">
                 <option value="">{{ t('companion.settings.battery_sensor_any') }}</option>
@@ -936,7 +1003,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </select>
             </label>
 
-            <label v-if="group.kind === 'bell'" class="cbpk-param small">
+            <label v-if="group.kind === 'bell'" class="cbpk-field small">
               {{ t('companion.settings.sound') }}
               <select v-model="sound" class="form-select form-select-sm">
                 <option v-for="s in catalog.bell_sounds" :key="s" :value="s">
@@ -945,7 +1012,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </select>
             </label>
 
-            <label v-if="group.kind === 'mark_lap'" class="cbpk-param small">
+            <label v-if="group.kind === 'mark_lap'" class="cbpk-field small">
               {{ t('companion.settings.lap_series') }}
               <input
                 v-model="series"
@@ -956,7 +1023,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </label>
 
             <template v-if="group.kind === 'timer'">
-              <label class="cbpk-param small">
+              <label class="cbpk-field small">
                 {{ t('companion.settings.timer_minutes') }}
                 <input
                   v-model.number="timerMinutes"
@@ -967,7 +1034,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   class="form-control form-control-sm"
                 >
               </label>
-              <label class="cbpk-param small">
+              <label class="cbpk-field small">
                 {{ t('companion.settings.timer_seconds') }}
                 <input
                   v-model.number="timerSeconds"
@@ -978,7 +1045,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   class="form-control form-control-sm"
                 >
               </label>
-              <label class="cbpk-param small">
+              <label class="cbpk-field small">
                 {{ t('companion.settings.timer_sound') }}
                 <select v-model="timerSound" class="form-select form-select-sm">
                   <option value="">{{ t('companion.settings.timer_sound_none') }}</option>
@@ -990,7 +1057,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </template>
 
             <template v-if="group.kind === 'stopwatch' || group.kind === 'timer'">
-              <label class="cbpk-param small">
+              <label class="cbpk-field small">
                 {{ t('companion.settings.stopwatch_label') }}
                 <input
                   v-model="stopwatchLabel"
@@ -1000,13 +1067,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   class="form-control form-control-sm"
                 >
               </label>
-              <label class="cbpk-param small">
+              <label class="cbpk-field small">
                 {{ t('companion.settings.stopwatch_id') }}
                 <input v-model="stopwatchId" type="text" class="form-control form-control-sm">
               </label>
             </template>
 
-            <label v-if="group.kind === 'altitude_profile' || group.kind === 'lap_altitude_profile'" class="cbpk-param small">
+            <label v-if="group.kind === 'altitude_profile' || group.kind === 'lap_altitude_profile'" class="cbpk-field small">
               {{ t('companion.settings.altitude_window_km') }}
               <input
                 v-model.number="windowKm"
@@ -1021,7 +1088,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               >
             </label>
 
-            <label v-if="group.kind === 'metric_trend'" class="cbpk-param small">
+            <label v-if="group.kind === 'metric_trend'" class="cbpk-field small">
               {{ t('companion.settings.metric_trend_window_s') }}
               <input
                 v-model.number="windowS"
@@ -1034,7 +1101,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               >
             </label>
 
-            <label v-if="group.kind === 'workout'" class="cbpk-param small">
+            <label v-if="group.kind === 'workout'" class="cbpk-field small">
               {{ t('companion.settings.workout_target') }}
               <select v-model="workoutTarget" class="form-select form-select-sm">
                 <option value="current">{{ t('companion.settings.workout_targets.current') }}</option>
@@ -1043,7 +1110,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </label>
 
             <template v-if="group.kind === 'fueling'">
-              <label class="cbpk-param small">
+              <label class="cbpk-field small">
                 {{ t('companion.settings.fueling_carbs') }}
                 <input
                   v-model.number="carbsPerHour"
@@ -1054,7 +1121,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   class="form-control form-control-sm"
                 >
               </label>
-              <label class="cbpk-param small">
+              <label class="cbpk-field small">
                 {{ t('companion.settings.fueling_interval') }}
                 <input
                   v-model.number="intervalMin"
@@ -1107,65 +1174,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 type="number"
                 min="0"
                 :max="MAX_COMPUTE_WINDOW_S"
+                :title="t('companion.settings.compute_window_s_hint')"
                 :placeholder="t('companion.settings.compute_window_s_placeholder')"
                 class="form-control form-control-sm"
               >
-              <span class="small text-body-secondary">{{ t('companion.settings.compute_window_s_hint') }}</span>
             </label>
           </div>
 
-          <!-- Ce que le composant montre, et d'où il tient sa donnée — une
-               phrase sous l'en-tête du groupe. Les hints plus bas restent pour
-               les pièges propres à un réglage. Pour `metric`, cette phrase
-               générique passe *sous* la section mesure (après le descriptif de
-               la mesure choisie), au plus près de « Configurer la disposition »
-               qu'elle évoque. -->
-          <p v-if="blockHelp(group.kind) && group.kind !== 'metric'" class="text-body-secondary small mb-2">
-            {{ blockHelp(group.kind) }}
-          </p>
-
-          <template v-if="group.kind === 'metric'">
-            <p v-if="metricHelp" class="text-body-secondary small mb-2">
-              {{ metricHelp }}
-            </p>
-            <p v-if="blockHelp('metric')" class="text-body-secondary small mb-2">
-              {{ blockHelp('metric') }}
-            </p>
-          </template>
-
-          <p v-if="group.kind === 'lap_delta'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.lap_delta_hint') }}
-          </p>
-
-          <p v-if="group.kind === 'fueling'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.fueling_hint') }}
-          </p>
-
-          <p v-if="group.kind === 'stopwatch' || group.kind === 'timer'" class="text-body-secondary small mb-2">
-            {{ t(group.kind === 'timer' ? 'companion.settings.timer_hint' : 'companion.settings.stopwatch_hint') }}
-          </p>
-
-          <p v-if="group.kind === 'battery'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.battery_sensor_hint') }}
-          </p>
-
-          <p v-if="group.kind === 'mark_lap'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.lap_series_cols_hint') }}
-          </p>
-
-          <p v-if="group.kind === 'metric' && props.pageKind === 'laps'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.metric_lap_scope_hint') }}
-          </p>
-
-          <p v-if="group.kind === 'altitude_profile'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.altitude_window_km_hint') }}
-          </p>
-          <p v-if="group.kind === 'lap_altitude_profile'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.lap_altitude_window_km_hint') }}
-          </p>
-
-          <p v-if="group.kind === 'metric_trend'" class="text-body-secondary small mb-2">
-            {{ t('companion.settings.metric_trend_window_s_hint') }}
+          <p v-if="group.kind === 'metric' && metricHelp" class="text-body-secondary small mb-2">
+            {{ metricHelp }}
           </p>
 
           <!-- L'éditeur de disposition d'un bloc `metric` : une grille à 3
@@ -1569,37 +1586,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </template>
           </div>
 
-          <div class="cbpk-tiles">
-            <button
-              v-for="tile in group.tiles"
-              :key="tile.key"
-              type="button"
-              class="cbpk-tile"
-              :class="{ 'cbpk-tile--current': isChoiceOf(block, tile.block) }"
-              :ref="(el) => setCurrentTileRef(el as Element | null, tile.block)"
-              @click="choose(tile.block)"
-            >
-              <!-- La boîte extérieure garde la place d'une tuile pleine, celle de
-                   dedans a le rapport de la case : les tuiles restent alignées
-                   quand les vignettes, elles, n'ont plus la même forme. -->
-              <div class="cbpk-preview">
-                <div class="cbpk-cell" :style="tileStyle">
-                  <CompanionBlockPreview :block="tile.block" :lap-scoped="pageKind === 'laps'" />
-                </div>
-              </div>
-              <span class="cbpk-tile-label">{{ tile.label }}</span>
-            </button>
-          </div>
-        </section>
-
-        <datalist id="cbpk-series-list">
-          <option v-for="s in knownSeries" :key="s" :value="s" />
-        </datalist>
+          <details v-if="blockHelp(group.kind) || HINTS[group.kind]" class="small text-body-secondary">
+            <summary class="mb-1">{{ t('companion.settings.pick_block_details') }}</summary>
+            <p v-if="blockHelp(group.kind)" class="mb-2">{{ blockHelp(group.kind) }}</p>
+            <p v-if="HINTS[group.kind]" class="mb-2">{{ t(HINTS[group.kind]) }}</p>
+            <p v-if="group.kind === 'metric' && props.pageKind === 'laps'" class="mb-2">
+              {{ t('companion.settings.metric_lap_scope_hint') }}
+            </p>
+          </details>
+          </template>
+        </aside>
       </div>
 
       <div class="cbpk-footer">
         <button type="button" class="btn btn-sm btn-outline-secondary" @click="emit('close')">
           {{ t('companion.settings.cancel') }}
+        </button>
+        <button type="button" class="btn btn-sm btn-primary px-4" :disabled="!selectedTile" @click="confirm">
+          {{ t('companion.settings.pick_block_ok') }}
         </button>
       </div>
     </div>
@@ -1620,8 +1624,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .cbpk-dialog {
   background: var(--bs-body-bg);
   border-radius: 0.75rem;
-  width: min(1100px, 96vw);
-  max-height: 92vh;
+  width: min(1200px, 96vw);
+  height: 92vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1646,39 +1650,45 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   cursor: pointer;
   padding: 0 0.25rem;
 }
+.cbpk-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
 .cbpk-body {
   padding: 0.9rem 1.1rem;
   overflow-y: auto;
   flex: 1;
+  min-width: 0;
   min-height: 0;
+}
+.cbpk-panel {
+  flex: none;
+  width: 25rem;
+  padding: 0.9rem 1.1rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--bs-border-color);
+}
+.cbpk-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.7rem;
+}
+.cbpk-params:not(:has(*)) {
+  display: none;
 }
 .cbpk-footer {
   flex: none;
   display: flex;
   justify-content: flex-end;
+  gap: 0.5rem;
   padding: 0.7rem 1.1rem;
   border-top: 1px solid var(--bs-border-color);
 }
 
 .cbpk-group + .cbpk-group {
   margin-top: 1.2rem;
-}
-.cbpk-group-head {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.5rem;
-}
-.cbpk-param {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-left: auto;
-  color: var(--bs-secondary-color);
-}
-.cbpk-param select {
-  width: auto;
 }
 /* Les réglages de la mesure et de la jauge : une grille de champs étiquetés
    (libellé au-dessus du contrôle), là où l'en-tête du groupe les alignait à la
@@ -1991,7 +2001,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
    différentes se liraient comme deux importances différentes. */
 .cbpk-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
   gap: 0.6rem;
 }
 .cbpk-tile {
@@ -2020,7 +2030,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
    C'est aussi le budget dans lequel `tileStyle` fait tenir la case : les deux
    valeurs sont les mêmes des deux côtés (`TILE_WIDTH`, `TILE_HEIGHT`). */
 .cbpk-preview {
-  height: 16.5rem;
+  height: 13rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2052,14 +2062,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     max-height: 100%;
     border-radius: 0;
   }
-  /* Le sélecteur passe sous le titre du groupe : la ligne serait sinon trop
-     serrée pour viser au doigt. */
-  .cbpk-param {
-    margin-left: 0;
-    width: 100%;
+  /* Les réglages passent sous la galerie : à côté, ni l'une ni l'autre ne tiendrait. */
+  .cbpk-main {
+    flex-direction: column;
   }
-  .cbpk-param select {
-    flex: 1;
+  .cbpk-panel {
+    width: auto;
+    max-height: 55%;
+    border-left: 0;
+    border-top: 1px solid var(--bs-border-color);
+  }
+  .cbpk-panel--empty {
+    display: none;
   }
 }
 </style>

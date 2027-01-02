@@ -791,12 +791,14 @@ const filteredGroups = computed(() => {
 //
 // Sans case — une page qui défile — la vignette reste à la taille de la tuile :
 // la hauteur y est libre sur le téléphone aussi, rien ne s'y retire.
-// La place qu'une tuile laisse à sa vignette : sa colonne (11 rem au moins) moins
-// ses marges intérieures, et la hauteur de `.cbpk-preview`. Une case plus large
-// que ça — une bande de six colonnes — est réduite pour tenir.
-const TILE_WIDTH = 180
-const TILE_HEIGHT = 200
-const TILE_FONT = 22
+// Le budget d'une vignette : la largeur de sa colonne moins les marges, et une hauteur
+// maximale. Une case plus grande est réduite pour tenir. Les colonnes s'élargissent pour
+// une case en bande (et pour une page qui défile, pleine largeur sur le téléphone) : dans
+// une colonne étroite, son texte devenait illisible ou débordait.
+const wideTiles = computed(() => !props.cell || props.cell.width > props.cell.height * 1.5)
+const tileColumn = computed(() => (wideTiles.value ? '17rem' : '11rem'))
+const TILE_HEIGHT = 180
+const TILE_FONT = 20
 
 const tileStyle = computed(() => {
   const cell = props.cell
@@ -809,11 +811,13 @@ const tileStyle = computed(() => {
   const lineSize = NATURAL_LINE_SIZE * previewScale(cell)
   const scale = Math.min(
     (TILE_FONT * 1.15) / lineSize,
-    TILE_WIDTH / cell.width,
+    (wideTiles.value ? 250 : 160) / cell.width,
     TILE_HEIGHT / cell.height,
   )
 
   return {
+    // Le plancher de `.cbpk-cell` ne vaut que sans case : il déformerait une bande plate.
+    minHeight: '0',
     width: `${Math.round(cell.width * scale)}px`,
     height: `${Math.round(cell.height * scale)}px`,
     fontSize: `${((lineSize / 1.15) * scale).toFixed(2)}px`,
@@ -927,7 +931,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <section v-for="group in filteredGroups" :key="group.kind" class="cbpk-group">
           <h3 class="h6 mb-2">{{ groupLabel(group.kind) }}</h3>
 
-          <div class="cbpk-tiles">
+          <div class="cbpk-tiles" :style="{ '--cbpk-col': tileColumn }">
             <button
               v-for="tile in group.tiles"
               :key="tile.key"
@@ -2001,7 +2005,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
    différentes se liraient comme deux importances différentes. */
 .cbpk-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--cbpk-col), 100%), 1fr));
+  align-items: start;
   gap: 0.6rem;
 }
 .cbpk-tile {
@@ -2022,15 +2027,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   outline: 2px solid var(--bs-primary);
   outline-offset: -2px;
 }
-/* Assez haut pour que le plus grand des composants — la barre des zones **et**
-   sa légende de cinq lignes — tienne en entier : une vignette qui coupe sa
-   dernière ligne se lit comme un bogue d'affichage, pas comme un composant plus
-   grand que sa case.
-
-   C'est aussi le budget dans lequel `tileStyle` fait tenir la case : les deux
-   valeurs sont les mêmes des deux côtés (`TILE_WIDTH`, `TILE_HEIGHT`). */
+/* La boîte suit la hauteur de la vignette : une hauteur fixe laissait un grand vide
+   autour des cases basses et larges, les plus courantes. */
 .cbpk-preview {
-  height: 13rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2041,8 +2040,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
    `font-size` de repli qui vaut — celle d'avant, où la hauteur était libre. */
 .cbpk-cell {
   width: 100%;
-  height: 100%;
-  font-size: 1.15rem;
+  min-height: 5rem;
+  font-size: 0.9rem;
 }
 .cbpk-cell :deep(.cbp) {
   font-size: inherit;

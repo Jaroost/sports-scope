@@ -3015,6 +3015,7 @@ en:
         none: "No landscape layout: the portrait one is shown both ways."
         create: "Build a landscape layout"
         remove: "Delete the landscape layout"
+        stretched: "Preview made taller to stay readable: on the phone, the cells are flatter."
         map_missing: "This page holds the map in portrait: without a map cell here, the landscape layout will be ignored."
       scale_measured: "Previews are drawn to your phone's scale: the app reported a %{width} × %{height} px grid."
       scale_assumed: "Previews are drawn to an ordinary phone's scale (%{width} × %{height} px): the app has not reported yours yet. It will on its next launch, once a data page has been shown."

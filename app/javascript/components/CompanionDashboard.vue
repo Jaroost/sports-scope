@@ -75,6 +75,12 @@ const measuredGrid = computed<Viewport | null>(() => {
 const grid = computed<Viewport>(() => measuredGrid.value
   || (orientation.value === 'landscape' ? PHONE_GRID_LANDSCAPE : PHONE_GRID))
 const measured = computed(() => !!measuredGrid.value)
+// La grille telle qu'on la **dessine**. En paysage elle est près de cinq fois
+// plus large que haute : aux proportions exactes, l'aperçu n'était qu'un ruban
+// illisible. On le hausse donc jusqu'à 2 pour 1 au plus, et on le dit.
+const drawnGrid = computed<Viewport>(() => (orientation.value === 'landscape'
+  ? { width: grid.value.width, height: Math.max(grid.value.height, grid.value.width / 2) }
+  : grid.value))
 
 const presets = reactive<Preset[]>(structuredClone(props.document.presets))
 
@@ -1209,7 +1215,7 @@ function moveCell(page: Page, axis: 'row' | 'col', delta: number) {
 function styleFor(page: Page, cell: Cell | null, row: number, col: number) {
   const rowSpan = cell?.row_span || 1
   const colSpan = cell?.col_span || 1
-  const size = phoneCell(page.rows || 1, page.cols || 1, rowSpan, colSpan, grid.value)
+  const size = phoneCell(page.rows || 1, page.cols || 1, rowSpan, colSpan, drawnGrid.value)
 
   return {
     gridRow: `${row + 1} / span ${rowSpan}`,
@@ -1235,7 +1241,7 @@ function sizeFor(page: Page, cell: Cell): CellSize {
 // (`aspect-ratio`), d'où la conversion directe en pourcentage plutôt qu'une
 // mesure du DOM.
 function styleForGutter(page: Page, axis: 'h' | 'v', at: number, color: string | undefined) {
-  const rect = gutterRect(axis, at, page.rows || 1, page.cols || 1, grid.value)
+  const rect = gutterRect(axis, at, page.rows || 1, page.cols || 1, drawnGrid.value)
   return {
     left: `${rect.left}%`, top: `${rect.top}%`, width: `${rect.width}%`, height: `${rect.height}%`,
     backgroundColor: color,
@@ -2203,8 +2209,8 @@ async function save() {
             </select>
             <!-- Réglages de page repliés ici pour alléger le panneau : nom,
                  icône, bouton retour, condition de retour au défilement +
-                 bascule auto, et (plus bas, même `v-if`) le nombre de lignes /
-                 colonnes. À l'ouverture on voit d'abord l'aperçu, pas une pile
+                 bascule auto, et (plus bas, même `v-if`) les colonnes d'une liste —
+                 celles d'une grille, avec ses lignes, restent toujours à portée. À l'ouverture on voit d'abord l'aperçu, pas une pile
                  de champs. -->
             <button type="button"
                     class="btn btn-sm btn-outline-secondary mb-2 d-inline-flex align-items-center gap-2"
@@ -2374,7 +2380,7 @@ async function save() {
 
               <!-- Une grille -->
               <template v-if="isGridLayout(view)">
-                <div v-if="showPageConfig" class="d-flex align-items-center gap-3 mb-2">
+                <div class="d-flex align-items-center gap-3 mb-2">
                   <!-- `change` et non `input` : la saisie n'est validée qu'une fois
                        le champ quitté (ou Entrée), sinon effacer pour retaper
                        rétrécit la grille à une ligne au passage. -->
@@ -2404,7 +2410,7 @@ async function save() {
                   <div class="companion-grid"
                        :style="{ gridTemplateColumns: `repeat(${view.cols}, 1fr)`,
                                  gridTemplateRows: `repeat(${view.rows}, 1fr)`,
-                                 aspectRatio: `${grid.width} / ${grid.height}` }">
+                                 aspectRatio: `${drawnGrid.width} / ${drawnGrid.height}` }">
                     <!-- `selected` teste `!!slot.cell` d'abord : sans lui, une case
                          vide (`null`) est « égale » à l'absence de sélection (`null`
                          aussi), et **toutes** les cases libres s'allument dès qu'on
@@ -2458,6 +2464,9 @@ async function save() {
                     ? t('companion.settings.scale_measured', { width: grid.width, height: grid.height })
                     : t('companion.settings.scale_assumed', { width: grid.width, height: grid.height }) }}
                 </p>
+                  <p v-if="drawnGrid.height > grid.height" class="text-body-secondary small">
+                    {{ t('companion.settings.orientation.stretched') }}
+                  </p>
 
                 <div v-if="selected" class="border border-primary rounded p-2 bg-body-tertiary">
                   <!-- `flex-wrap` + groupe de boutons : sur un écran étroit,

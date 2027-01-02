@@ -3015,6 +3015,7 @@ fr:
         none: "Pas de disposition paysage : celle du portrait s'affiche dans les deux sens."
         create: "Composer une disposition paysage"
         remove: "Supprimer la disposition paysage"
+        stretched: "Aperçu rehaussé pour rester lisible : sur le téléphone, les cases sont plus plates."
         map_missing: "Cette page porte la carte en portrait : sans case carte ici, la disposition paysage sera ignorée."
       scale_measured: "Aperçus à l'échelle de votre téléphone : l'application a annoncé une grille de %{width} × %{height} px."
       scale_assumed: "Aperçus à l'échelle d'un téléphone ordinaire (%{width} × %{height} px) : l'application n'a pas encore annoncé la taille du vôtre. Elle le fera au prochain lancement, une fois une page de mesures affichée."

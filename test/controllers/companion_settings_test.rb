@@ -176,4 +176,15 @@ class CompanionSettingsApiTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
   end
+
+  test "une grille plus large que haute est rangée en paysage, d'où qu'elle vienne" do
+    wide = { "width" => 834, "height" => 251 }
+    tall = { "width" => 379, "height" => 706 }
+
+    # Déjà écrite au mauvais endroit : reclassée, sans inventer de portrait.
+    assert_equal({ "landscape" => wide }, CompanionViewport.merge(wide))
+    assert_equal tall.merge("landscape" => wide), CompanionViewport.merge(wide, tall)
+    assert_equal tall.merge("landscape" => wide), CompanionViewport.merge(tall, wide)
+    assert_nil CompanionViewport.merge(nil)
+  end
 end

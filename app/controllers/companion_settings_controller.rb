@@ -67,7 +67,7 @@ class CompanionSettingsController < ApplicationController
   def edit
     @document = CompanionSettings.for(current_user)
     @catalog = CompanionSettings.catalog
-    @viewport = current_user.companion_viewport
+    @viewport = CompanionViewport.merge(current_user.companion_viewport)
   end
 
   private
@@ -85,11 +85,11 @@ class CompanionSettingsController < ApplicationController
   # téléphone, et un `UPDATE` par lancement pour réécrire les mêmes deux nombres
   # ne sert personne.
   def record_viewport
-    portrait = CompanionViewport.parse(params[:grid])
-    landscape = CompanionViewport.parse(params[:grid_land])
-    viewport = (current_user.companion_viewport || {}).merge(portrait || {})
-    viewport["landscape"] = landscape if landscape
-    return if viewport.empty? || viewport == current_user.companion_viewport
+    sizes = [ params[:grid], params[:grid_land] ].filter_map { |raw| CompanionViewport.parse(raw) }
+    return if sizes.empty?
+
+    viewport = CompanionViewport.merge(current_user.companion_viewport, *sizes)
+    return if viewport == current_user.companion_viewport
 
     current_user.update_column(:companion_viewport, viewport)
   end

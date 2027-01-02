@@ -1037,7 +1037,7 @@ export function isChoiceOf(block: Block | null, choice: BlockChoice): boolean {
 export const PHONE_GRID = { width: 328, height: 598 }
 
 // Le même téléphone couché — `CompanionViewport::LANDSCAPE_DEFAULT` côté Rails.
-export const PHONE_GRID_LANDSCAPE = { width: 768, height: 160 }
+export const PHONE_GRID_LANDSCAPE = { width: 834, height: 251 }
 
 // La gouttière entre deux cases, en dur des deux côtés (`gridRectFor`). Elle ne
 // dépend pas de l'écran : c'est une valeur de dessin, pas une mesure.

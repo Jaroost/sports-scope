@@ -37,6 +37,27 @@ module CompanionViewport
     { "width" => width, "height" => height }
   end
 
+  # La mesure rangée dans son sens, **reconnu à sa forme** (plus large que haute :
+  # paysage) et non au nom sous lequel elle arrive : une appli qui ne distingue
+  # pas les deux envoie la grille couchée comme la grille tout court, et
+  # l'éditeur dessinait alors le portrait aux proportions du paysage. `stored`
+  # est reclassé au passage, ce qui répare une valeur déjà écrite ainsi.
+  #
+  # Rend `{ "width", "height", "landscape" => { … } }`, chaque sens absent tant
+  # qu'il n'a pas été mesuré, ou `nil` si rien ne l'a été.
+  def self.merge(stored, *sizes)
+    stored = stored.to_h
+    known = [ stored.slice("width", "height"), stored["landscape"], *sizes ]
+
+    known.compact.reject(&:empty?).each_with_object({}) do |size, result|
+      if size["width"] > size["height"]
+        result["landscape"] = size
+      else
+        result.merge!(size)
+      end
+    end.presence
+  end
+
   # Le téléphone ordinaire dont le site se contente tant qu'aucun n'a parlé :
   # 360 × 800 px logiques, moins la barre système, le bandeau du bas, l'en-tête
   # de page et les marges. **Recopié dans `companionSettings.ts`** (`PHONE_GRID`),
@@ -46,5 +67,5 @@ module CompanionViewport
   # Le même téléphone couché : large et surtout très bas. Estimation, remplacée
   # par la mesure dès que l'appli a posé une grille en paysage. Recopiée dans
   # `companionSettings.ts` (`PHONE_GRID_LANDSCAPE`).
-  LANDSCAPE_DEFAULT = { "width" => 768, "height" => 160 }.freeze
+  LANDSCAPE_DEFAULT = { "width" => 834, "height" => 251 }.freeze
 end

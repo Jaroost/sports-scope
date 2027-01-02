@@ -16,6 +16,7 @@ import type {
 } from './navHelpers'
 import { csrfToken } from './csrf'
 import { createSkiLive } from './skiLive'
+import { createCompanionMountain } from './companionMountain'
 import {
   useTrainingPlan,
   athleteFromSummary,
@@ -262,6 +263,12 @@ export const sunAheadEnabled = ref(false)
 
 const skiLive = createSkiLive((day) => {
   channel()?.postMessage(JSON.stringify({ type: 'ski_day', ...day }))
+})
+
+// Pente, avalanche et piste en cours (`companionMountain.ts`) : la page de navigation lui
+// donne chaque position, l'appli choisit ce qui est calculé.
+export const companionMountain = createCompanionMountain((message) => {
+  channel()?.postMessage(JSON.stringify(message))
 })
 
 // ─── POI : commandes venues de l'appli ───────────────────────────────────────
@@ -569,6 +576,9 @@ export function installCompanionBridge(): void {
       setFreeClimbProfile(enabled: boolean): void
       setFreeClimbDetect(enabled: boolean): void
       setSunAhead(enabled: boolean): void
+      setTerrainSlope(enabled: boolean): void
+      setAvalanche(enabled: boolean): void
+      setSkiPiste(enabled: boolean): void
       pushSkiSamples(rows: unknown, reset: boolean): void
       setLiveShare(on: boolean): void
       liveShareStatus(): void
@@ -680,6 +690,15 @@ export function installCompanionBridge(): void {
     // Seul `true` allume : le calcul est coûteux, éteint par défaut.
     setSunAhead(enabled: boolean) {
       sunAheadEnabled.value = enabled === true
+    },
+    setTerrainSlope(enabled: boolean) {
+      companionMountain.want('slope', enabled === true)
+    },
+    setAvalanche(enabled: boolean) {
+      companionMountain.want('avalanche', enabled === true)
+    },
+    setSkiPiste(enabled: boolean) {
+      companionMountain.want('piste', enabled === true)
     },
     // Objet `map_controls` du profil tel quel : chaque champ inexploitable retombe
     // sur son défaut, jamais d'exception vers l'appli.

@@ -9,7 +9,7 @@ class SkiLiveController < ApplicationController
     points = payload
     return render json: { error: "malformed" }, status: :bad_request unless points
 
-    render json: SkiLive.summary(points)
+    render json: SkiLive.summary(points, user: current_user)
   end
 
   private

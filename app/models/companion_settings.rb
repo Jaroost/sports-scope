@@ -335,6 +335,26 @@ module CompanionSettings
     # peint au fond de la pile, est recadré dessous (`MapBlock`, `map_hole.dart`
     # côté Dart). Au plus une carte par profil, page `map` comprise, et
     # seulement dans une page `grid` (`sanitize_pages`, `place_cells`).
+    # La puissance et le cardio du moment dans la plage visée par le tronçon du
+    # programme d'entraînement en cours. Calculé sur le téléphone, sans réseau.
+    "workout_target" => %w[full compact],
+    # La puissance conseillée dans le col en cours face à la puissance réelle, et le
+    # temps restant jusqu'au sommet. La cible vient du plan d'effort du site
+    # (`climbPlan.ts`), jointe à `route_climbs` : tracé requis, donc une carte.
+    "climb_pacing" => [],
+    # Ski de randonnée : la montée en cours (D+, vitesse ascensionnelle, D+ restant et
+    # temps jusqu'au sommet avec un tracé) et le bilan montées / transitions. Calculés
+    # sur le téléphone, donc disponibles sans réseau ni carte.
+    "tour_climb" => [],
+    "tour_summary" => [],
+    # Pente et orientation du terrain sous les skis (tuiles de relief, indicatif),
+    # bulletin d'avalanche du SLF à la position, piste de ski alpin où l'on se trouve
+    # avec le D− jusqu'en bas. Calculés par la page de navigation : carte et réseau.
+    "tour_slope" => [],
+    "avalanche" => [],
+    "ski_piste" => [],
+    # La dernière descente contre le meilleur temps au même endroit (`SkiLive`).
+    "ski_record" => [],
     "map" => [],
     "empty" => []
   }.freeze

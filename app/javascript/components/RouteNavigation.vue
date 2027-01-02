@@ -43,7 +43,7 @@ import NavPlaceSearch from './NavPlaceSearch.vue'
 import NavRoutePicker from './NavRoutePicker.vue'
 import {
   companionScreen, companionNav, companionClimbProfile, companionRouteClimbs, companionRouteProfile,
-  companionPois, companionResupply, companionSunAhead, sunAheadEnabled, registerPoiHandlers,
+  companionPois, companionResupply, companionSunAhead, sunAheadEnabled, companionMountain, registerPoiHandlers,
   inCompanionApp, registerOfflineMapsHandlers, pushOfflineMapsState, registerSleepHandlers,
   registerMapStyleHandlers, registerMapCameraHandlers, dataSaverActive,
   registerVoiceDestinationHandlers, navigationRouting, mapControls,
@@ -53,6 +53,8 @@ import { usePlaceSearch, placeShortName } from '../composables/usePlaceSearch'
 import { poiIntent, findNearestPoi, poiDisplayName, spokenDistance } from '../nearestPoi'
 import { companionStore } from '../stores/companionStore'
 import { userPreferences, persistNavigationStyle, sportPreferences, setActiveSport, isLoggedIn, routeProfileForSport } from '../userPreferences'
+import { useAthleteState } from '../composables/useAthleteState'
+import { climbPlan } from '../climbPlan'
 import type { Sport } from '../userPreferences'
 import { catalogDefaultForSport, isProfileValidForSport } from '../brouter'
 import NavRoutingPicker from './NavRoutingPicker.vue'
@@ -362,6 +364,26 @@ async function publishCompanionSunAhead() {
     sunBusy = false
   }
 }
+
+// ─── Cols et cibles de puissance ─────────────────────────────────────────────
+// La cible de chaque col (bloc `climb_pacing`) vient du plan d'effort du créateur, à
+// l'effort « normal » et sur la durée estimée du tracé à l'allure habituelle.
+const athlete = inCompanionApp() ? useAthleteState().athlete : ref(null)
+const PLAN_DEFAULT_KMH = 22
+
+function publishRouteClimbs() {
+  const total = cumDistM.length ? cumDistM[cumDistM.length - 1] : 0
+  const targets = climbPlan(climbs, {
+    sport: routeSport.value,
+    ftp: athlete.value?.ftp,
+    weightKg: athlete.value?.weightKg,
+    rideS: (total / 1000 / (athlete.value?.typicalSpeedKmh || PLAN_DEFAULT_KMH)) * 3600,
+    effort: 'normal',
+  })
+  companionRouteClimbs(buildCompanionRouteClimbs(climbs, alts, cumDistM, targets))
+}
+// L'athlète arrive après le tracé, ou le sport change : les cibles suivent.
+watch(() => athlete.value, () => { if (climbs.length) publishRouteClimbs() })
 
 // Le jeu affiché change (nouvelle recherche « autour de moi », bascule de filtre,
 // retrait du tracé → liste vide) → on republie. companionPois dédoublonne.
@@ -974,6 +996,7 @@ const {
 // Au passage, les modules hors composant qui lisent les préférences par sport (seuils de
 // détection de cols dans routeHelpers) suivent le sport de la séance.
 watch(routeSport, (sport) => {
+  if (climbs.length) publishRouteClimbs()
   setActiveSport(sport)
   applyRouteLinePaint()
   renderTurnMarkers()
@@ -1464,7 +1487,7 @@ function rebuildRouteState(newGeometry: Coord[], hints: VoiceHint[]) {
   cumDistM = buildDistancesM(geometry)
   ;({ line: displayLine, wscale: displayWScale } = buildOffsetDisplayLine(geometry, cumDistM))
   climbs = attachClimbNames(detectClimbs(alts, cumDistM), geometry, routeClimbNames)
-  companionRouteClimbs(buildCompanionRouteClimbs(climbs, alts, cumDistM))
+  publishRouteClimbs()
   companionRouteProfile(buildCompanionRouteProfile(alts, cumDistM))
   // Un autre tracé : le calcul du soleil de l'ancien ne vaut plus, on repart.
   sunGen++
@@ -2942,6 +2965,7 @@ function onPosition(pos: GeolocationPosition) {
   hasFix.value = true
   bumpPosTick()
   liveShare.onFix(pos)
+  if (appOwnsChrome) companionMountain.onFix(here)
   // Garde le fond de carte cohérent avec la zone où l'on roule (fond régional hors de
   // sa zone → fond du pays traversé). No-op tant qu'on reste dans la couverture.
   maybeAdjustBaseForCoverage(here[0], here[1])

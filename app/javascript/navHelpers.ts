@@ -786,6 +786,9 @@ export interface CompanionRouteClimb {
   name: string | null
   points: CompanionClimbPoint[]  // ré-échantillonnés, distM relatif au départ du col
   segmentGrades: number[]        // length = points.length - 1
+  /** Plan d'effort (bloc `climb_pacing`) : puissance conseillée et durée prévue du col. */
+  targetW?: number
+  targetS?: number
 }
 
 // La liste ordonnée des cols du tracé en cours, avec la distance totale du
@@ -815,6 +818,8 @@ export function buildCompanionRouteClimbs(
   climbs: Climb[],
   alts: (number | null)[],
   cumDistM: number[],
+  // Cibles du plan d'effort (`climbPlan.ts`), vides hors vélo ou sans FTP ni poids.
+  targets: { climb: Climb, watts: number, durationS: number }[] = [],
 ): CompanionRouteClimbs {
   return {
     type: 'route_climbs',
@@ -832,9 +837,15 @@ export function buildCompanionRouteClimbs(
         name: climb.name || null,
         points,
         segmentGrades,
+        ...targetOf(climb, targets),
       }
     }),
   }
+}
+
+function targetOf(climb: Climb, targets: { climb: Climb, watts: number, durationS: number }[]) {
+  const target = targets.find((t) => t.climb.startIdx === climb.startIdx)
+  return target ? { targetW: target.watts, targetS: target.durationS } : {}
 }
 
 // ─── POI poussés à l'application mobile ───────────────────────────────────────

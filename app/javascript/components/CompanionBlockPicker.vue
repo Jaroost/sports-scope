@@ -662,6 +662,11 @@ const GROUPED_KINDS: Record<string, string> = {
   workout_segment: 'workout',
   workout_remaining: 'workout',
   workout_status: 'workout',
+  workout_target: 'workout',
+  tour_climb: 'tour',
+  tour_summary: 'tour',
+  tour_slope: 'tour',
+  avalanche: 'tour',
   precip_radar: 'weather',
   precip_forecast: 'weather',
   weather_forecast: 'weather',
@@ -675,6 +680,7 @@ const GROUPED_KINDS: Record<string, string> = {
 const GROUP_LABELS: Record<string, string> = {
   workout: 'companion.settings.workout_title',
   weather: 'companion.settings.weather_group_title',
+  tour: 'companion.settings.tour_group_title',
 }
 
 // Le titre d'une section — celui du genre pour une section ordinaire, ou le

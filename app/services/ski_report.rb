@@ -152,6 +152,24 @@ class SkiReport
       season: known.count { |k| k[:seasons].include?(season) }, all: known.size }
   end
 
+  # Journée en cours : la plus récente des descentes `runs` déjà faite un autre jour au même
+  # endroit, avec le meilleur temps sans pause d'avant `before`. nil sans référence.
+  def reference_for(runs, before:)
+    day = before.beginning_of_day
+    past = entries.select { |e| e.started_at && e.started_at < day }.flat_map do |e|
+      e.analysis["runs"].map { |run| [ e, run ] }
+    end
+    runs.reverse_each do |run|
+      same = past.select { |_, other| !other["pausedSeconds"].positive? && self.class.same_run?(run, other) }
+      next if same.empty?
+
+      entry, best = same.min_by { |_, other| other["duration"] }
+      return { run: run["index"], duration: run["duration"], paused: run["pausedSeconds"],
+               best: best["duration"], date: entry.started_at.to_date.iso8601, count: same.size }
+    end
+    nil
+  end
+
   private
 
   def same_piste?(a, b)

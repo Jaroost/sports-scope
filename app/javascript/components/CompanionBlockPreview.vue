@@ -1704,6 +1704,56 @@ const backgroundChartLineColor = computed(() => props.block.background_chart_lin
       <div class="cbp-line">Bleue 35 % · Rouge 45 % · Noire 12 %</div>
     </div>
 
+    <!-- Blocs d'entraînement et de montagne : valeurs inventées ici, titres recopiés de l'appli. -->
+    <div v-else-if="block.kind === 'workout_target'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Cible</div>
+      <div class="cbp-line">243 W · 230–260</div>
+      <div class="cbp-line">152 bpm · 140–158</div>
+    </div>
+
+    <div v-else-if="block.kind === 'climb_pacing'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Allure de col</div>
+      <div class="cbp-line">236 W / 245 W</div>
+      <div class="cbp-line">Sommet dans 12 min</div>
+    </div>
+
+    <div v-else-if="block.kind === 'tour_climb'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Montée</div>
+      <div class="cbp-line">+420 m · 510 m/h</div>
+      <div class="cbp-line">Reste +310 m · 38 min</div>
+    </div>
+
+    <div v-else-if="block.kind === 'tour_summary'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Montées et transitions</div>
+      <div class="cbp-line">2 montées · +980 m</div>
+      <div class="cbp-line">Montée 2 h 05 · Descente 24 min</div>
+      <div class="cbp-line">Transitions 11 min · Pauses 18 min</div>
+    </div>
+
+    <div v-else-if="block.kind === 'tour_slope'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Pente</div>
+      <div class="cbp-line">32° · NE</div>
+      <div class="cbp-line">2140 m</div>
+    </div>
+
+    <div v-else-if="block.kind === 'avalanche'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Avalanche SLF</div>
+      <div class="cbp-line">3 Marqué</div>
+      <div class="cbp-line">Ton versant NE est concerné</div>
+    </div>
+
+    <div v-else-if="block.kind === 'ski_piste'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Piste</div>
+      <div class="cbp-line">La Combe · Rouge</div>
+      <div class="cbp-line">Reste 340 m D− · 1,8 km</div>
+    </div>
+
+    <div v-else-if="block.kind === 'ski_record'" class="cbp-card" :style="overrideStyle">
+      <div class="cbp-title">Record</div>
+      <div class="cbp-line">Descente 5 : 3:42</div>
+      <div class="cbp-line">+0:08 sur 3:34</div>
+    </div>
+
     <!-- Profil du col ---------------------------------------------------
          Le graphique gradué complet du col en cours (D+ restant, pente
          colorée, curseur de progression) — même dessin que la carte de col

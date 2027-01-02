@@ -15,8 +15,10 @@ module SkiLive
     "advanced" => "black", "expert" => "black", "extreme" => "black", "freeride" => "yellow"
   }.freeze
 
-  def summary(points)
-    data = LiveShare.streams_from(rows(points))
+  # `user` : pour comparer la dernière descente à son historique (`record`).
+  def summary(points, user: nil)
+    ordered = rows(points)
+    data = LiveShare.streams_from(ordered)
     analysis = data.empty? ? SkiAnalysis.empty_result : SkiAnalysis.compute(data)
     waits = analysis["lifts"].map { |lift| lift["wait"].to_i }
 
@@ -39,7 +41,8 @@ module SkiLive
       speedAvg: skiing_mean(runs, "avgSpeed")&.round(2),
       speedMax: analysis["totals"]["maxSpeed"],
       hrAvg: skiing_mean(runs, "avgHr")&.round,
-      hrMax: runs.filter_map { |run| run["maxHr"] }.max
+      hrMax: runs.filter_map { |run| run["maxHr"] }.max,
+      record: user && ordered.any? ? SkiReport.new(user).reference_for(runs, before: Time.zone.at(ordered.first[0])) : nil
     }
   end
 

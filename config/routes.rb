@@ -91,6 +91,8 @@ Rails.application.routes.draw do
   # tuiles, lues à URL fixe par le front (cf. ForestTilesController).
   get "/api/ski_network", to: "ski_network#index"
   get "/api/road_closures", to: "road_closures#index"
+  get "/api/avalanche", to: "avalanche#show"
+  get "/api/ski_pistes", to: "ski_pistes#index"
   get "/api/heatmap", to: "heatmaps#show"
 
   get "/forest/:z/:x/:y", to: "forest_tiles#show", format: false,
